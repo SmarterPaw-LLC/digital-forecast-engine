@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.60** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.61** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,88 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.61 - the card that received the upload repaints itself, at once
+
+- **Jason:** *"the checks here don't seem to update in real time after i
+  upload new data"* ... *"for any of the uploads"*
+
+### /!\ MEASURED: NINE OF THE 23 UPLOAD PATHS NEVER TOUCHED THE GRID AT ALL
+The coverage grid refreshes only as the **last step of
+`refreshUploadDataRanges`**, and each uploader has to remember to call it.
+A census of every `logAudit('upload.*')` site:
+
+| | paths |
+|---|---|
+| reach a repaint (via `refreshUploadDataRanges`) | 12 |
+| **reach nothing** | **9** |
+| no card to repaint (`walmart_catalog`, `chewy_catalog`) | 2 |
+
+The nine include **FBA Inventory** - the card in his screenshot - plus Sales &
+Traffic, SP Campaign, both FBA Shipment cards, EU SKU Economics, Digital
+Sales, Amazon Ads and Walmart Sales.
+
+**And the status line and the `last loaded` line are set by the handler
+itself**, with `setSt` and `setLast`. That is exactly why those two read
+`snapshot 2026-11-30` while the grid under them was unchanged: the two live
+lines and the stale grid are painted by different code, and only one of them
+was wired to the upload.
+
+### /!\ THE OTHER TWELVE ARE NOT FAST EITHER
+`renderAllUploadCoverage` walks `Object.keys(DZ_RECENT_SOURCES)` **in registry
+order, sequentially, awaiting each** - 22 rollups, **13.3s** by v11.76's own
+measurement, and `sku_economics` alone takes 2.1s and `amazon_ad_spend` 3.3s.
+The card you just uploaded to can be twenty-first in that queue. So "not in
+real time" is true of all 23 paths, which is what *"for any of the uploads"*
+is describing.
+
+### `uploadDidLand(table)`
+One helper, called by all 21 paths that have a card, immediately after the
+audit entry. It drops the rail cache, then repaints that table's card(s) and
+nothing else.
+
+- /!\ **KEYED ON THE TABLE, NOT THE CARD.** `fba_inventory_snapshots` backs
+  **two** cards (US and EU/UK) and `amazon_query_performance_asin` backs two
+  more (ASIN view and Brand view). A `dzId` argument would leave the sibling
+  showing the state from before the upload, which is hard rule #1 one card
+  apart.
+- /!\ **THE RAIL CACHE IS DROPPED FIRST.** `renderDzRecentUploads` reads
+  `_dzRecentCache`; repainting without invalidating redraws the rows from
+  before the upload that just landed.
+- /!\ **IT DOES NOT RUN THE PAGE-WIDE SWEEP.** The twelve handlers that call
+  `refreshUploadDataRanges` still do, and it still follows behind. This is the
+  one card the operator is looking at and it must not queue behind 21 others.
+- A renderer that throws does not take the sibling card down with it, and a
+  card that is not in the DOM is skipped.
+- **Either** Sales & Traffic table resolves the same card, because that
+  uploader routes to one of two depending on the date range picked.
+
+### Verification
+- `node --check` clean - **191 suites green** - new `tests/test_v1261.py` (24).
+- **The real `uploadDidLand` driven against the real `DZ_RECENT_SOURCES`**:
+  the two-card FBA case, the two-card SQP case, both Sales & Traffic tables,
+  a table with no card, an empty argument, a card off screen, and a throwing
+  renderer.
+- /!\ **THE CENSUS IS THE REAL GUARANTEE.** Section C walks every
+  `logAudit('upload.*')` site in the file and fails the build on any that does
+  not repaint, with the two card-less exclusions named. A new uploader that
+  forgets the call cannot ship - which is the defect this release exists to
+  stop recurring, since it was introduced nine times by hand.
+- Every table handed to the helper is checked against the registry: a typo
+  would resolve to no cards and silently do nothing (v10.19).
+
+### Still open
+- /!\ **THE PAGE-WIDE SWEEP IS STILL 13.3s, SEQUENTIAL, IN REGISTRY ORDER.**
+  Untouched here. The targeted repaint means nobody waits on it for the card
+  they just used, but the OTHER 21 grids still refresh at that pace after an
+  upload, and the attention strip behind them.
+- /!\ **THE TWELVE PATHS NOW PAY FOR ONE EXTRA ROLLUP** - the targeted one,
+  then the same card again inside the sweep. One `exec_sql` per upload, and
+  the first one is what the operator sees.
+- /!\ **`dz-shopify` AND `dz-sales-chewy` HAVE NO `logAudit('upload.*')`** so
+  they are outside the census entirely. Neither was reported; worth a look if
+  either card goes stale.
+- Everything on the v12.60 list.
 
 ## v12.60 - a seasonality save that matched NOTHING looked exactly like one that saved
 
