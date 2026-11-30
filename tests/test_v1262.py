@@ -153,20 +153,20 @@ let breakevenRows = [
   { 'SKU': 'SKU1', 'ASIN': 'B1', 'Brand': 'Meowijuana',    'Product Title': 'Catnip Spray',
     'Non-Ad Profit': '4.0000', 'Net Units window': 1000, 'Net Sales window': '10000.00',
     'Actual Ad Spend window': '1000.00', 'Break Even ACOS pct': '40.00',
-    'Actual ACOS pct': '10.00', 'Confidence Flag': '' },
+    'Actual TACoS pct': '10.00', 'Confidence Flag': '' },
   { 'SKU': 'SKU2', 'ASIN': 'B2', 'Brand': 'Doggijuana',    'Product Title': 'Juananip Bites',
     'Non-Ad Profit': 1, 'Net Units window': '100', 'Net Sales window': 1000,
     'Actual Ad Spend window': 300, 'Break Even ACOS pct': 10,
-    'Actual ACOS pct': 30, 'Confidence Flag': 'LOW VOLUME - cost per unit unreliable' },
+    'Actual TACoS pct': 30, 'Confidence Flag': 'LOW VOLUME - cost per unit unreliable' },
   { 'SKU': 'SKU3', 'ASIN': 'B3', 'Brand': 'Kitty Ka-Zoom', 'Product Title': 'Zoom Sticks',
     'Non-Ad Profit': '2.0000', 'Net Units window': '50', 'Net Sales window': '500.00',
     'Actual Ad Spend window': '50.00', 'Break Even ACOS pct': '20.00',
-    'Actual ACOS pct': '10.00', 'Confidence Flag': '' },
+    'Actual TACoS pct': '10.00', 'Confidence Flag': '' },
   // No product row for B9 at all: brand came off its own row, nothing else can.
   { 'SKU': 'SKU9', 'ASIN': 'B9', 'Brand': 'Meowijuana',    'Product Title': 'Orphan',
     'Non-Ad Profit': '1.0000', 'Net Units window': '10', 'Net Sales window': '100.00',
     'Actual Ad Spend window': '10.00', 'Break Even ACOS pct': '10.00',
-    'Actual ACOS pct': '10.00', 'Confidence Flag': '' },
+    'Actual TACoS pct': '10.00', 'Confidence Flag': '' },
 ];
 
 const EL = {};
@@ -331,7 +331,10 @@ eq("E1  /!\\ pnlCard, not a tenth bespoke card markup (hard rule #1, v10.49)",
    CARDS.count("pnlCard({"), 1)
 ok("sc-lbl" not in CARDS and "sc-val" not in CARDS,
    "E1b ...and no hand-rolled card classes")
-for lbl in ["Ad Spend", "Net Sales", "BE ACOS %", "Actual ACOS %",
+# v12.63 re-point: the Actual card is 'Actual TACoS %' now. Its denominator
+# is sum(se.net_sales), which is TOTAL sell-through, so the old label named a
+# measure the number was not. test_v1263 owns that guarantee.
+for lbl in ["Ad Spend", "Net Sales", "BE ACOS %", "Actual TACoS %",
             "ACOS Headroom pts", "Past Break-Even"]:
     ok(("'%s'" % lbl) in CARDS, "E2  the strip carries %s" % lbl)
 ok("'BE ACOS %'" in js and "'BE ACOS %'" in open(

@@ -13,7 +13,7 @@
 --   + FBA reimbursement applied as a credit
 --   + Amazon's own net_proceeds_total exposed as a reconciliation check
 --   + non-SP ad spend (Sponsored Brands / Display / DSP / TV) folded into
---     Actual Ad Spend and Actual ACOS, per ASIN
+--     Actual Ad Spend and Actual TACoS, per ASIN
 --   + Low Volume flag so sub-25-unit SKUs are not misread as unprofitable
 -- ============================================================================
 with params as (
@@ -164,7 +164,7 @@ base as (
     round(coalesce(a.nonsp_ad_spend,0), 2)                      as nonsp_ad_spend,
     round(e.sp_ad_spend + coalesce(a.nonsp_ad_spend,0), 2)      as total_ad_spend,
     round((e.sp_ad_spend + coalesce(a.nonsp_ad_spend,0))
-          / nullif(e.net_sales,0) * 100, 2)                     as actual_acos_pct,
+          / nullif(e.net_sales,0) * 100, 2)                     as actual_tacos_pct,
     pr.fin_rate, pr.soh_target_mo, pr.min_units_for_confidence
   from econ e
   cross join params pr
@@ -235,7 +235,12 @@ select
   sp_ad_spend          as "Ad Spend SP",
   nonsp_ad_spend       as "Ad Spend non-SP",
   total_ad_spend       as "Actual Ad Spend window",
-  actual_acos_pct      as "Actual ACOS pct",
+  -- v12.63 /!\ THE DENOMINATOR IS e.net_sales - TOTAL sell-through for the
+  -- ASIN over the window, not the ad-attributed slice. Spend over total
+  -- sales is TACoS, which is the word this app already uses for it on the
+  -- Ads cards and the Page Performance tile. The Chewy Break-Even tab
+  -- divides by REALISED (ad-attributed) sales and keeps the name ACOS.
+  actual_tacos_pct     as "Actual TACoS pct",
   -- product dimensions + size tier, from Amazon FBA Fee Preview
   product_size_tier    as "Size Tier",
   item_package_weight  as "Pkg Weight",

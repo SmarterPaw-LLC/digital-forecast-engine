@@ -86,7 +86,7 @@ ok(embedCols == fileCols,
 for c in ['SKU', 'ASIN', 'Price', 'Should be FBA Fee', 'FBA Fee Variance',
           'Referral Fees', 'COGS+Shipping+Storage', 'Finance cost Adjustment',
           'Total Cost', 'Non-Ad Profit', 'Break Even ACOS pct',
-          'Break Even ROAS', 'Confidence Flag', 'Actual ACOS pct',
+          'Break Even ROAS', 'Confidence Flag', 'Actual TACoS pct',
           'Stock Cover Months', 'Excess Stock']:
     ok(c in embedCols, 'column present: %s' % c)
 

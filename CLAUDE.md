@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.62** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.63** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,98 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.63 - spend over TOTAL sales is a TACoS, on this tab too
+
+- **Jason:** *"i think net sales here is total sales, not ad-attributed,
+  right? so the 'actual ACOS' is a TACOS, right?"* ... *"it says ACoS still
+  and not TACOS for the actual"*
+
+He is right on both counts, and the label had been wrong since v10.19.
+
+### /!\ ONE LABEL, TWO MEASURES, ONE TAB APART
+Read out of the code rather than recalled:
+
+| | denominator | |
+|---|---|---|
+| Amazon Break-Even `Actual ACOS pct` | `sum(se.net_sales)` | **TOTAL sell-through** |
+| the Ads tab's **TACoS** card | `amzFeeAgg().tot.netSales` | **the same rows** |
+| **Chewy** Break-Even `Actual ACOS %` | realised sales (direct + recurring autoship) | **AD-ATTRIBUTED** |
+
+So the Amazon column and the Ads card are the **same formula under two
+names**, and the Amazon column and the Chewy column are **two measures under
+one name**. `Actual TACoS pct` closes both: TACoS is the word this app has
+used for spend over net sales since v12.21, so nothing is coined (rule #3).
+
+- /!\ **CHEWY'S IS NOT RENAMED.** Its denominator really is the attributed
+  slice, so it is a true ACOS. Renaming it would be the same error mirrored.
+- /!\ **AND ITS TOOLTIP CLAIMED THIS TAB'S BASIS.** *"...so it can be read
+  against BE ACOS % the way Amazon Break-Even does"* - which was false the
+  moment the two bases diverged. It now names its own denominator and says
+  why the Amazon column has a different name.
+
+### /!\ AND `test_v1042` WAS ASSERTING THE TWO WERE THE SAME MEASURE
+`('actualAcos', 'Actual ACOS %', 'Actual ACOS pct')` sat in a `PAIRS` list
+headed *"Same measures as the Amazon columns beside them"*. The census that
+exists to stop one label carrying two meanings was **pinning the divergence
+in place**. It asserts the difference now, in both directions.
+
+### What moved, and what deliberately did not
+| | |
+|---|---|
+| scorecard | `Actual ACOS %` -> **`Actual TACoS %`** |
+| table column + **CSV header** | `Actual ACOS pct` -> **`Actual TACoS pct`** |
+| the SQL alias, in **both** files | `actual_acos_pct` -> `actual_tacos_pct` |
+| `Break Even ACOS pct` | **unchanged** |
+| `ACOS Headroom pts` | **unchanged** |
+
+- /!\ **THE CSV HEADER CHANGE WAS JASON'S CALL, ASKED BEFORE IT WAS MADE.**
+  That file is what Blake's monthly financial-controls sheet reads. He chose
+  the full rename and declined the headroom column, so **exactly one header
+  in Blake's file changed.**
+- /!\ **`Break Even ACOS pct` IS GENUINELY AN ACOS.** It is
+  `(price - total cost) / price`: a per-UNIT ceiling as a share of price,
+  which is what a break-even ACOS means. It is also Blake's column name.
+- /!\ **BOTH FILES, IN LOCKSTEP.** `index.html`'s embedded `BREAKEVEN_SQL_BODY`
+  and `query_amazon_breakeven_acos.sql` are compared column-for-column by the
+  v10.19 drift guard. Renaming one would have failed the build - which is the
+  guard doing its job.
+- /!\ **AND THE COLUMN PICKER'S GROUP TEST.** `BREAKEVEN_COL_GROUPS` matches
+  the Advertising group by keyword. A rename without it leaves the column
+  **permanently unreachable** once it defaults to hidden (the v6.61 bug).
+
+### The sentence that was missing
+The card now names its denominator: *"Ad spend over TOTAL net sales... not the
+ad-attributed slice, which is why it is TACoS and not ACOS."* The consequence
+is worth stating plainly, because it is what the old label hid: **a SKU can
+read clear here and still be underwater on its ad-driven units alone**, with
+organic sales absorbing the spend. Meowijuana's 38.7% break-even against
+15.9% actual means *ads cost 40% of what the margin can carry*, not *every
+ad-driven unit pays*.
+
+### Verification
+- `node --check` clean - **193 suites green** - new `tests/test_v1263.py` (31).
+- **The real `breakevenTotals` driven on both keys**: a row carrying only
+  `Actual TACoS pct` is compared against break-even; a row carrying only the
+  old key is not compared at all. A reader left on the old name would have
+  silently stopped counting anything past break-even, and C1b is what makes
+  C1 a real test rather than a coincidence.
+- The denominators above read out of `BREAKEVEN_SQL_BODY`, `adsTacosFor` and
+  `CHEWY_BE_COLUMNS` in the shipped file.
+- **Three suites re-pointed, none loosened**: `test_v1019`'s list of Blake's
+  named deliverables, `test_v1042`'s measure pairing (above) and
+  `test_v1262`'s fixture keys.
+
+### Still open
+- /!\ **BLAKE'S SHEET READS `Actual ACOS pct`.** One header, renamed. Nothing
+  in the app can fix his formula; the CSV context line names the window and
+  the filters, not the rename.
+- /!\ **A SAVED BREAK-EVEN VIEW THAT HID THE OLD COLUMN NO LONGER MATCHES IT**,
+  so the column comes back visible in that view. Harmless, and not worth a
+  migration for one name.
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.62 list.
 
 ## v12.62 - the page's own filters reach Break-Even, and the strip follows them
 

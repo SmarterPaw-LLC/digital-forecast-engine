@@ -80,7 +80,6 @@ PAIRS = [
     ('vendorContrib', 'Ad Vendor Contrib', 'Contribution Profit'),
     ('gmPct',         'GM %',          'Contribution %'),
     ('beAcos',        'BE ACOS %',     'Break Even ACOS pct'),
-    ('actualAcos',    'Actual ACOS %', 'Actual ACOS pct'),
 ]
 for key, label, amz in PAIRS:
     row = [l for l in cols.split('\n') if "key: '%s'" % key in l]
@@ -88,14 +87,37 @@ for key, label, amz in PAIRS:
     ok(bool(row) and "label: '%s'" % label in row[0], '  labelled %s' % label)
     ok('"%s"' % amz in sqlf, '  Amazon really does emit %s' % amz)
 
+# v12.63 re-point. ('actualAcos', 'Actual ACOS %', 'Actual ACOS pct') was in
+# PAIRS above, declared as the SAME measure. It is not, and this suite was the
+# thing asserting otherwise:
+#
+#     Chewy   spend / REALISED sales (direct + recurring autoship) - ATTRIBUTED
+#     Amazon  spend / sum(se.net_sales)                            - TOTAL
+#
+# Chewy's really is an ACOS and keeps the name. Amazon's is spend over total
+# sales, which this app already calls TACoS on the Ads cards and the Page
+# Performance tile, so that column is 'Actual TACoS pct' now.
+_aa = [l for l in cols.split(chr(10)) if "key: 'actualAcos'" in l]
+ok(bool(_aa) and "label: 'Actual ACOS %'" in _aa[0],
+   "Chewy KEEPS 'Actual ACOS %' - its denominator really is ad-attributed")
+ok(bool(_aa) and 'Autoship actualised' in _aa[0],
+   '  and names that denominator in its own tooltip')
+ok('"Actual TACoS pct"' in sqlf,
+   "  Amazon emits 'Actual TACoS pct', because its denominator is not")
+ok('"Actual ACOS pct"' not in sqlf and "'Actual ACOS pct'" not in js,
+   '  the old Amazon spelling is GONE from the .sql file and from the app')
+ok('TOTAL net sales' in js,
+   "  and Amazon's tooltip names ITS denominator, so the two cannot be read "
+   'as one measure again')
+
 # Chewy had these; Amazon now does too — computed in JS, not SQL.
 amz_fn = fn('breakevenAttachAdUnitEcon')
 ok("'Ad Cost / Unit'" in js, 'Amazon has Ad Cost / Unit (Chewy: Cost/unit)')
 ok("'ACOS Headroom pts'" in js, 'Amazon has ACOS Headroom pts (Chewy: Headroom)')
 ok("r['Actual Ad Spend window']" in amz_fn and "r['Net Units window']" in amz_fn,
    '  built from columns the query already returns')
-ok("r['Break Even ACOS pct']" in amz_fn and "r['Actual ACOS pct']" in amz_fn,
-   '  headroom from the two ACOS columns')
+ok("r['Break Even ACOS pct']" in amz_fn and "r['Actual TACoS pct']" in amz_fn,
+   '  headroom from the break-even ACOS and the TACoS being run')
 # ⚠ The v10.19 drift guard compares the .sql file against the embedded copy.
 # Adding these to the SQL would have been the obvious wrong move.
 ok('Ad Cost / Unit' not in sqlf and 'ACOS Headroom' not in sqlf,
