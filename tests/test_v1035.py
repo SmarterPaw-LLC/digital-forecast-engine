@@ -184,7 +184,12 @@ if not _hidden:
     raise SystemExit('FAIL: cannot find let breakevenHiddenCols')
 harness = harness.replace('BE_HIDDEN', _hidden.group(0))
 harness = (harness
-           .replace('CARDBTN', fn('breakevenCardBtn'))
+           # v12.62 - the button resolves through the tab's shared ASIN/SKU
+           # index now, so the slice has to carry it or the real function
+           # throws on a name the harness never defined.
+           .replace('CARDBTN', chr(10).join([fn('breakevenProdIndex'),
+                                             fn('breakevenProductFor'),
+                                             fn('breakevenCardBtn')]))
            .replace('SNAPSHOT', fn('breakevenSnapshotView'))
            .replace('PERSIST', fn('breakevenPersistViews'))
            .replace('APPLY', fn('breakevenApplyView')))
@@ -200,7 +205,7 @@ if r.returncode != 0:
 # ═════════ C. the card button is wired into the row render ═════════
 print('\nC. row render')
 rend = fn('renderBreakeven')
-ok("c === 'Product Title'" in rend and 'breakevenCardBtn(r)' in rend,
+ok("c === 'Product Title'" in rend and 'breakevenCardBtn(r, sel.idx)' in rend,
    'the card button renders in the Product Title cell')
 ok('${card}' in rend, '  and is actually emitted into the cell')
 

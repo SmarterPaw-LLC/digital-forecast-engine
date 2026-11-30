@@ -76,7 +76,7 @@ PAGES = ['forecast', 'inventory', 'seasonality', 'products', 'sales',
 # site: table render + selection/visible records + CSV export + export dialog).
 EXPECTED_SITES = {
     'forecast': 1, 'inventory': 4, 'seasonality': 2, 'products': 1, 'sales': 1,
-    'pnl_amazon': 3, 'pnl_shopify': 1, 'pnl_walmart': 1, 'pnl_chewy': 1, 'cogs': 1,
+    'pnl_amazon': 1, 'pnl_shopify': 1, 'pnl_walmart': 1, 'pnl_chewy': 1, 'cogs': 1,
 }
 static = [
     ('all 10 pages are in the registry',

@@ -190,11 +190,17 @@ eq("A10 v11.71 covers 4 of 4",
 print("\nB. ONE registry, and the retired spellings are GONE")
 # ---------------------------------------------------------------------------
 reg = const_obj("PNL_AMZN_LIVE_VIEWS")
-eq("B1  the registry holds exactly four views",
+# v12.62 re-point: Break-Even reads the page's Brand / Category / Seasonal
+# bar now, so a filter change has to repaint it - which is exactly what this
+# registry is for. The guarantee is unchanged (one registry, no second
+# spelling of "repaint the open sub-view"); the membership grew by one.
+eq("B1  the registry holds exactly five views",
    sorted(re.findall(r"(?m)^\s{2}(\w+):\s*\{ render:", reg)),
-   ["diagnostics", "fees", "opportunities", "performance"])
-eq("B1b ONE of them survives an empty source, and it is Fees",
-   re.findall(r"(?m)^\s{2}(\w+):\s*\{ render:[^}]*onEmpty: true", reg), ["fees"])
+   ["breakeven", "diagnostics", "fees", "opportunities", "performance"])
+eq("B1b the two that survive an empty source are the two that do NOT read "
+   "the Summary's aggregate",
+   sorted(re.findall(r"(?m)^\s{2}(\w+):\s*\{ render:[^}]*onEmpty: true", reg)),
+   ["breakeven", "fees"])
 ok("fees:" in reg.replace(" ", ""), "B2  'fees' IS in the registry - the whole release")
 for name in ["renderPnlDiagnostics", "renderPnlPerformance",
              "renderPnlOpportunities", "renderAmazonFees"]:
@@ -231,9 +237,15 @@ ok("if (view === 'breakeven')   { renderBreakeven(); }" in js,
    "B13 Break-Even stays ENTRY-only - it runs its own SQL")
 ok("if (view === 'changelog')" in js,
    "B14 Change Log stays entry-only")
-for k in ["breakeven", "changelog", "summary", "ads"]:
+# v12.62 - breakeven moved OUT of this list: it is both, and deliberately.
+# The entry call paints the last result when the tab opens (B13); the registry
+# repaints it when a filter above the sub-tab strip changes. Neither re-runs
+# the SQL, so the two together are one render, not two.
+for k in ["changelog", "summary", "ads"]:
     ok(("%s:" % k) not in reg.replace(" ", ""),
        "B15 '%s' is NOT a filter-driven view" % k)
+ok("breakeven:" in reg.replace(" ", "") and "renderBreakeven()" in reg,
+   "B15b ...and Break-Even IS one now, through the same registry")
 
 # ---------------------------------------------------------------------------
 print("\nC. the real pnlRenderAmazonView")

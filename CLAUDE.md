@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.61** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.62** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,145 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.62 - the page's own filters reach Break-Even, and the strip follows them
+
+- **Jason:** *"i can't filter by brand on the break-even analysis page. other
+  page filters should be here too. also, i should have scorecards showing the
+  BE ACOS average based on the filtered products."*
+
+### /!\ v10.19 HID NINE CONTROLS TO SILENCE THREE
+`#pnl-amzn-controls` was hidden on this tab for a good reason - the query is
+**US only** and takes its window from the **Window (days)** box, so Region and
+Period can do nothing here. **Brand, Category and Seasonal can**, and they went
+with them. That is the v10.19 rule applied to the wrong half: a working control
+taken off the page because its neighbours could not answer.
+
+| control | on Break-Even |
+|---|---|
+| Brand / Category / Seasonal | **apply** (new) |
+| the global search bar | applied already, through `be-search` |
+| a **Top Products chip** | **applies** (new) |
+| category VISIBILITY (v10.6) | **applies** (new) |
+| Region / Period / Quick | **disabled, with the reason** (v11.33) |
+
+- /!\ **DISABLED, NOT HIDDEN, AND NOT MERELY DIMMED.** `el.disabled` as well
+  as the opacity, or it reads as inert and still fires.
+- /!\ **EACH CONTROL'S OWN TOOLTIP AND CURSOR ARE STASHED AND PUT BACK.**
+  `pnl-reg-eu` carries a real `title` and the region buttons carry
+  `cursor:pointer` inline; clearing either to `''` on the way out would lose it
+  for good.
+- The bar carries one 26-character chip, `US only (dot) window set below`, so
+  the reason is on screen rather than only inside a disabled control.
+
+### /!\ AND BRAND IS THE ROW'S OWN COLUMN
+The Break-Even SQL does `join products p on p.asin = e.asin`, so the `Brand`
+cell the table prints **is** `products.brand`. Filtering on a second resolution
+through `allProducts` would let the cell and the filter disagree about one SKU.
+Category, Seasonal and the chip are product facts the query does not return, so
+those resolve through the ASIN - and a row the catalog cannot resolve is
+**withheld and counted**, never silently dropped (v11.16). Measured: **163 of
+163 ASINs resolve** today, so that branch is insurance.
+
+### The scorecards, over the filtered set
+`Ad Spend` - `Net Sales` - `BE ACOS %` - `Actual ACOS %` -
+`ACOS Headroom pts` - `Past Break-Even`, through **`pnlCard`** (hard rule #1).
+`BE ACOS %` and `Past Break-Even` are the **Chewy** Break-Even tab's declared
+labels and `ACOS Headroom pts` is this tab's own column (v10.41), so nothing is
+re-coined (rule 3a).
+
+### /!\ SALES-WEIGHTED, NOT A MEAN OF THE COLUMN
+Measured on the live database, 2026-11-30, 90d window, min units 25:
+
+| | blended | straight mean | rows |
+|---|---|---|---|
+| all | **36.9%** | 39.4% | 163 |
+| Meowijuana | 38.7% | 41.2% | 99 |
+| Doggijuana | 34.2% | 38.6% | 44 |
+| **Kitty Ka-Zoom** | **21.2%** | **32.2%** | 20 |
+
+**103 of the 163 rows are under the min-units threshold** and the table already
+dims them as unreliable. A straight mean lets each of those carry the same
+weight as a SKU selling thousands - and on Kitty Ka-Zoom the two are **eleven
+points apart**, so bidding to the higher one spends past break-even. The card
+says `sales-weighted` on its own sub-line so it cannot be read as the mean of
+the column beside it.
+
+- /!\ **BOTH RATIOS OVER THE SAME DENOMINATOR.** `BE ACOS` and `Actual ACOS`
+  divide by the same net sales, so `Headroom` is their difference rather than a
+  subtraction across two populations (the v12.44 trap). A row that cannot
+  produce a Non-Ad Profit is excluded from **both** sides and counted.
+- /!\ **`Past Break-Even` IS PER SKU** and does not move with the blended
+  figures beside it. Today: blended headroom **+21.8 pts** and **28 SKUs** past
+  their own break-even. Both true.
+
+### One spelling of three filters that were spelled three times
+`cat` + `catVisPass('pnl_amazon')` + `pnlSeasonalMatches` were **three
+identical lines in three aggregation loops** - `renderPnl`, `buildPnlPrevAgg`
+and the fee aggregation - and this release would have been a fourth.
+`pnlProdAttrPass(prod, cat, season)` is the one answer; the census pins
+`catVisPass('pnl_amazon'` at **1**.
+
+- /!\ **THE BRAND TEST IS DELIBERATELY NOT FOLDED IN.** The three sites
+  disagree about placeholder rows **on purpose** - `renderPnl` captures them as
+  hidden orphans, `buildPnlPrevAgg` lets them through, the fee loop buckets
+  them - and that difference is theirs to keep.
+- The Opportunities engine keeps its own category line: it carries **no**
+  visibility and **no** seasonal test, so folding it in would change what it
+  returns. `test_v1262.py` C3 pins the count at 3 and names both survivors (the
+  v12.55 rule).
+
+### Three things the filter exposed
+- /!\ **`N spending past break-even` COUNTED THE WHOLE RESULT**, beside a line
+  reading `163 of 163 SKUs`. The moment a filter could narrow the table, one
+  sentence would have described two populations. Both counts read `rows` now.
+- /!\ **THE CSV FOLLOWS THE ROWS ON SCREEN**, through the same predicate, and
+  names the filters in its context line - a Top Products chip **persists in
+  localStorage across sessions**, so Blake could otherwise be handed a one-SKU
+  file that looks like the set. Every COLUMN still ships, which is his
+  contract. **With no filter set the file is byte-identical to v12.61.**
+- /!\ **A CHIP CLEARS `be-search` TOO.** `clearPageFiltersForTopProductChip`
+  reset nine pages' search boxes and not this one, so a chip clicked here would
+  have landed on an empty table - which is the exact thing v8.76 exists to stop.
+
+### /!\ AND A FILTER HAS TO REPAINT THE TAB IT IS STANDING ON
+`breakeven` is in `PNL_AMZN_LIVE_VIEWS` now, `onEmpty: true` - its rows come
+from its **own** query, so a region with no `sku_economics` rows stops the
+Summary and must not stop this table. Without it, changing Brand would have
+left the grid showing the previous filter's rows: **the v12.57 defect, shipped
+again.** The entry-only call stays beside it and paints the last result on tab
+entry; neither re-runs the SQL.
+
+### Verification
+- `node --check` clean - **192 suites green** - new `tests/test_v1262.py` (85).
+- **The real `breakevenVisibleRows`, `breakevenTotals`, `breakevenFilterNote`,
+  `pnlProdAttrPass` and `breakevenProductFor` driven** over rows shaped the way
+  PostgREST returns them (half the numerics as **strings**), across ten filter
+  states: each filter alone, two composed, one matching nothing, an orphan row
+  with no product, and category visibility with no filter set.
+- /!\ **B6c REQUIRES THE BLEND AND THE MEAN TO DIFFER BY MORE THAN 15 POINTS**
+  on the fixture, so a future switch to a mean fails the build rather than
+  quietly changing what the card means.
+- **Four suites went red and each was right to**: `test_v106`'s predicate
+  census (3 -> 1), `test_v1019`'s hide-the-bar assertion, `test_v1035`'s
+  card-button slice, and `test_v1171`'s registry membership. Each re-pointed to
+  the guarantee, not loosened.
+- Every figure in the tables above read off the live database by running the
+  **shipped** `BREAKEVEN_SQL_BODY`, not a restatement of it.
+
+### Still open
+- /!\ **QUICK IS DISABLED, NOT PORTED.** Its rankings are spelled against the
+  Summary tab's aggregate (`net_proceeds`, `sponsored`, `units`); re-spelling
+  them over the Break-Even columns would be a second implementation of one
+  ranking (rule 3a). Worth doing if Jason wants it; it is a real feature, not
+  an oversight.
+- /!\ **TWO SAVED-VIEW SYSTEMS NOW GOVERN ONE TABLE.** `breakevenCaptureView`
+  holds this tab's search / toggles / columns; `pnlCaptureView` holds the bar's
+  brand / cat / season / quick. Neither knows about the other, so restoring a
+  Break-Even view leaves the bar where it was.
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.61 list.
 
 ## v12.61 - the card that received the upload repaints itself, at once
 

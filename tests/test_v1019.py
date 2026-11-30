@@ -184,12 +184,23 @@ ok('exec_sql' in runner and 'supabase_create_exec_sql.sql' in runner,
 ok("sb.rpc('exec_sql'" in runner,
    'routed through the Supabase client so the JWT is attached (the v4.85 lesson)')
 
-# The shared Amazon P&L filter strip (Region / Period / Brand / Category) does
-# nothing on this view — it is US-only with its own window. A live-looking
-# control that is ignored is worse than no control, so it is hidden.
+# v12.62 re-point. v10.19 hid the WHOLE bar here because Region and Period
+# cannot apply to a US-only query with its own window. Brand, Category and
+# Seasonal can, and do now - so hiding all nine controls to silence three was
+# the v10.19 rule applied to the wrong half. The guarantee is the same one,
+# stated on the controls rather than on the bar: nothing live-looking on this
+# tab may be ignored.
 ok('id="pnl-amzn-controls"' in src, 'the shared controls bar is addressable')
-ok("ctrls.style.display = view === 'breakeven' ? 'none' : 'flex'" in js,
-   'the shared controls bar is hidden on Break-Even and restored elsewhere')
+ok("if (ctrls) ctrls.style.display = 'flex';" in js
+   and "ctrls.style.display = view === 'breakeven' ? 'none' : 'flex'" not in js,
+   'the shared controls bar STAYS on Break-Even')
+ok("breakevenScopeControls(view === 'breakeven')" in js,
+   '  and the tab declares which of its controls cannot answer')
+for _id in ['pnl-reg-us', 'pnl-reg-ca', 'pnl-reg-eu', 'pnl-period', 'pnl-quick']:
+    ok(("'%s'" % _id) in js[js.index('BE_INERT_CONTROLS'):js.index('BE_INERT_CONTROLS') + 600],
+       '  %s goes inert' % _id)
+ok("el.disabled = !!on;" in js, '  inert means DISABLED, not merely dimmed')
+ok('id="pnl-be-scope-note"' in src, '  and the reason is on the bar, not only in a tooltip')
 
 # Audit columns hidden on screen, never dropped from the export.
 ok("BREAKEVEN_AUDIT_PREFIX = 'aud '" in js, 'audit columns are identified by prefix')
