@@ -290,8 +290,14 @@ ok(not B['b4_undef'], 'B4c nor an undefined trend')
 ok('New' in B['b4_label']['txt'], 'B4d a new SKU keeps its own label', B['b4_label']['txt'])
 ok(B['b5_rankSame'], 'B5 THE DECISION: rank is carried through unchanged')
 eq('B5b so the sort key is the pre-v11.37 value', B['b5_sortSame'], 4146)
-eq('B5c the CSV follows the SCREEN, glyph stripped like every other label',
-   B['b5_csv'], 'Season +146%')
+# /!\ RE-POINTED IN v12.65, AND IT WAS PINNING A DEFECT.
+# This asserted the export carried the magnitude and NOT the demand move - so
+# the census that exists to keep the CSV following the screen was requiring it
+# to drop the one figure the cell adds on a divergent row. On a Season row
+# whose underlying label is Steady there is no magnitude either, and the export
+# was the bare word "Season" (Jason, 2026-12-01). See test_v1265 section C.
+eq('B5c the CSV follows the SCREEN, demand move included',
+   B['b5_csv'], 'Season +146% -24% dmd')
 ok('Surging' in B['b5_csvReal'], 'B5d an agreeing row exports Surging, unchanged', B['b5_csvReal'])
 ok('≈' not in B['b5_csv'], 'B5e and no raw glyph reaches the export', B['b5_csv'])
 ok(not B['b6_zeroRaw'] and not B['b6_zeroSea'], 'B6 a zero component is not a sign flip')
@@ -373,8 +379,14 @@ ok("group:'vel-trend'" not in _col,
 eq('D4c3 exactly one group key carries the SEASONALITY header',
    len(set(re.findall(r"group:'([^']+)', groupHdr:'SEASONALITY'",
                       re.sub(r'(?m)^\s*//.*$', '', js)))), 1)
-ok(_col.count('seaForwardAvg(r, 30)') >= 2,
+# /!\ RE-POINTED IN v12.65. The guarantee is that sort and csv read the SAME
+# helper the cell renders; the hardcoded 30 was incidental and wrong - the
+# Horizon dropdown defaults to 90, so the column disagreed with the Need
+# columns beside it. All three call sites take the active horizon now.
+ok(_col.count('seaForwardAvg(r, ipHorizonDays())') >= 2,
    'D4d sort and csv read the same helper the cell renders')
+ok('seaForwardAvg(r, 30)' not in _col,
+   'D4d2 and none of them is nailed to 30 any more')
 
 eq('D5 the migration flag is unique', js.count('ipSeaFwdAutoShownV1137'), 2)
 ok("ipVisibleCols.push('sea_fwd')" in js, 'D5b and it surfaces the column once')

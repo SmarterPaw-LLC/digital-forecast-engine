@@ -68,7 +68,15 @@ ok("document.getElementById('page-inventory').style.display" in js,
 ok("page-inventory')?.classList.contains('active')" not in js,
    "A3  /!\\ no class test against it survives anywhere")
 eq("A4  one helper answers it", js.count("function ipPageVisible() {"), 1)
-eq("A5  ...read by all three call sites", js.count("ipPageVisible()"), 4)
+# v12.65 - applyVelocityWindow became the fourth caller. It ended in a bare
+# renderAll(), which is this suite's whole subject: the moment the velocity
+# window control appeared on Inventory Planning it would have repainted the
+# Demand Forecast page instead. Count bumped to 5 and the new caller named, so
+# a future one is noticed rather than absorbed.
+eq("A5  ...read by every call site", js.count("ipPageVisible()"), 5)
+ok("ipPageVisible()" in fn_flat("applyVelocityWindow"),
+   "A5b /!\ including applyVelocityWindow (v12.65) - a model input whose "
+   "repaint had the v12.57 shape exactly")
 ok("el.style.display !== 'none'" in fn_flat("ipPageVisible"),
    "A6  and it tests what the page actually uses")
 

@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.64** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.65** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,140 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.65 - the window and the horizon reach the columns they drive
+
+- **Jason:** *"the VEL VS drop-down does not affect the vel/day measure"* ...
+  *"the season x says over next 30 days, but there is a horizon drop down -
+  same issue"* ... *"also note the csv sometimes exports incomplete
+  information - eg the 'season' in col E."*
+
+Three defects in one column group. He also asked the design question - bake in
+`L30 / L60 / L90 / L120` columns instead of a dropdown? - and the answer is
+below, because it decided the shape of all three fixes.
+
+### /!\ (1) `Vel vs` WAS RIGHT. THE CONTROL IT DEPENDS ON WAS ON ANOTHER PAGE.
+`Vel vs` sets the comparison OFFSET for the ten VELOCITY TREND columns and has
+never touched `Vel/day`. Its own tooltip says so. What was missing:
+
+| | lives on |
+|---|---|
+| **Vel vs** - the comparison offset | Inventory Planning **and** Demand Forecast |
+| **Velocity** - the window LENGTH (`fVelocityWindow`) | **Demand Forecast ONLY** |
+
+So Inventory Planning carried the offset **with no way to set the length it is
+an offset of**, and `ipVelWindowDays()` reached across to a select on a page
+the operator was not looking at. `Vel/day` carried no window in its label
+either, so the number silently meant 60d with nothing on that page saying so.
+
+- /!\ **THE WINDOW IS A MODEL INPUT, NOT A DISPLAY TOGGLE.** It re-derives
+  `blended_daily`, which drives `Vel/day`, every Need column, Gap, Order Qty,
+  Status and the Amazon Reorder tab. That is why it cannot be replaced by four
+  columns - you would need four of each of those too.
+- /!\ **AND SO BAKING IT IN WOULD BE 44 COLUMNS.** Eleven window-dependent
+  columns (`Vel/day` plus the ten in VELOCITY TREND) times four windows, and a
+  dropdown would STILL be needed to say which one drives Need. **The app
+  already answered this**: `FC_HORIZONS` generates `Vel 30d / 60d / 90d / 120d`
+  in a VELOCITY LOOKBACK group, default off, with a **★ LIVE** tag on
+  whichever the dropdown has selected. One control sets what is live; baked-in
+  columns show what the alternatives would say. Reused, not re-invented.
+
+### /!\ AND IT REPAINTED THE WRONG PAGE - v12.57, ABOUT TO SHIP AGAIN
+`applyVelocityWindow` ended in `renderAll()`, which paints the Demand Forecast
+scorecards, table and chart and **never touches the Inventory grid**. Harmless
+while the control existed only on Demand Forecast; the moment it appeared on
+Inventory Planning it would have been the v12.57 defect verbatim. It goes
+through `ipPageVisible()` now, exactly as `setVelCmpMode` has since v12.57.
+
+- Both selects go through **one** `applyVelocityWindow`, the way both `Vel vs`
+  selects go through one `setVelCmpMode` (hard rule #1).
+- **Boot restore reaches both**, or the Inventory select reads 60d while the
+  model is running on the saved 90d.
+- **A junk value does nothing at all** - no save, no recompute, no repaint.
+
+### /!\ (2) Season × HARDCODED 30 IN THREE PLACES
+`sortVal`, `csv` and `render` all called `seaForwardAvg(r, 30)` while the
+Horizon dropdown **defaults to 90**. `seaForwardAvg(r, horizonDays)` has always
+taken the horizon; only the call sites were nailed shut.
+
+So the column disagreed with the Need columns beside it **and with its own
+siblings** `Units Needed` and `Cases Needed`, whose tooltips already say *"over
+the ACTIVE horizon (30/60/90/120d dropdown)"*. It was the odd one out on its
+own page. The header carries the horizon now - `Season × 90d`.
+
+### /!\ AND THE HORIZON WAS SPELLED INLINE 13 TIMES, IN TWO FORMS
+    parseInt(document.getElementById('ip-horizon')?.value) || 90     x7
+    parseInt(document.getElementById('ip-horizon')?.value || '90')   x6
+
+**The two disagree on a value of 0** - the first yields 90, the second 0. Not
+reachable today (there is no 0 option), and it is exactly the kind of
+difference that becomes real the moment somebody adds one. `ipHorizonDays()` is
+the one spelling; fourteen call sites go through it, `ipSparkHorizon` included,
+and `test_v1265` A2 pins the inline count at **one - the declaration itself**.
+
+### /!\ (3) THE TREND CSV DROPPED THE ONLY NUMBER A Season ROW CARRIES
+His spreadsheet, column E, row 6: **`Season`**. Nothing else. The screen on that
+row reads `≈ Season ↑34% dmd`.
+
+`velTrendCell` has carried the demand move since v11.37 and `velTrendCsv`
+never did. On a divergent row the magnitude `mag` is suppressed when the
+underlying label is **Steady** - and on such a row the demand figure is the
+**only** number on the cell. So the export wrote one word:
+
+| | screen | CSV before | CSV now |
+|---|---|---|---|
+| CF007 Meowi-Waui | `≈ Season ↑34% dmd` | **`Season`** | `Season +34% dmd` |
+| CF103 Pawty Mix | `≈ Season +129% ↓2% dmd` | `Season +129%` | `Season +129% -2% dmd` |
+| any ordinary row | `🔥 Surging +189%` | `Surging +189%` | **unchanged** |
+
+- /!\ **THE ARROW BECOMES A SIGN, BECAUSE `sanitizeCell` STRIPS NON-ASCII.**
+  Exporting `↑34% dmd` would have landed as `34% dmd` - a number with no
+  direction, which is worse than no number. C6 drives the real `sanitizeCell`
+  over every case and requires the string to survive intact.
+- /!\ **A DIVERGENT ROW WITH NO DEMAND SPLIT ADDS NOTHING** (v11.16: absent is
+  not zero), and **every non-divergent row is byte-identical**.
+
+### The CSV carries the windows too
+Jason: *"it also needs to export in the csv showing this."* `labelOf()` prefers
+`headHtml` over `label`, so writing the window into the header gives the screen
+and the export the same string from **one** place rather than two:
+
+    Vel/day 60d        Season x 90d
+
+The `ctx` both the renderer and the exporter build gained `velWin`, so the
+header and the file cannot name different windows.
+
+- The **Demand Forecast** `Vel/day` was converted in the same change. One label
+  meaning 60d on one page and anything on the other is rule 3a, one tab apart.
+
+### Verification
+- `node --check` clean - **195 suites green** - new `tests/test_v1265.py` (70).
+- **The pre-v12.65 `velTrendCsv` reproduced verbatim beside the shipped one**
+  and driven over five rows: it prints `Season` on Jason's row where the
+  shipped one prints the demand move, and is identical on every other.
+- **The real `applyVelocityWindow` and `restoreVelocityWindowPref` driven**
+  against a stand-in DOM over four states - picked from Inventory, picked from
+  Demand Forecast with no argument, a junk value, and boot restore - asserting
+  which renderer fires in each.
+- **The real `sea_fwd` and `adj_daily` column objects lifted and driven** at all
+  four horizons and all four windows, requiring the horizon asked for to be the
+  active one and **only** that one.
+
+### Still open
+- /!\ **THE `Vel Xd` LOOKBACK COLUMNS ARE STILL DEMAND-FORECAST ONLY.** Jason
+  declined porting them for now; the window is settable and labelled on
+  Inventory Planning, but comparing four windows side by side still means
+  switching to the other page. A small, self-contained follow-up.
+- /!\ **THE VELOCITY WINDOW IS DELIBERATELY NOT IN THE SAVED VIEW**, while the
+  `Vel vs` offset is (v9.86). Restoring an Inventory view would otherwise
+  re-derive `blended_daily` for every record on BOTH pages - a model input and
+  a display offset are not the same magnitude of side effect. Written down
+  rather than quietly made consistent; F1 pins it.
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- /!\ **CA FBA INVENTORY IS STILL 8 DAYS STALE** (v12.64). A CA re-upload is
+  the whole fix.
+- Everything on the v12.64 list.
 
 ## v12.64 - the seasonality curve is fit on the channel you pick
 

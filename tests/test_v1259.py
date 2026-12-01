@@ -81,7 +81,12 @@ ok("VEL_SPARK_WEEKS" not in js,
    "H1  /!\\ the fixed 12-week constant is GONE, not left beside the new rule")
 ok("ipSparkHorizon()" in js and "fcSparkHorizon()" in js,
    "H2  each page reads ITS OWN horizon control")
-ok("'ip-horizon'" in fn_flat("ipSparkHorizon")
+# v12.65 - ipSparkHorizon reads ip-horizon THROUGH ipHorizonDays now (13
+# inline copies of that read were consolidated). The guarantee is unchanged and
+# is what is checked: each page resolves to its OWN control, so one cannot
+# answer for the other. Following the indirection rather than loosening it.
+ok("ipHorizonDays()" in fn_flat("ipSparkHorizon")
+   and "'ip-horizon'" in fn_flat("ipHorizonDays")
    and "'fHorizon'" in fn_flat("fcSparkHorizon"),
    "H3  ...and they are different controls, so one cannot answer for the other")
 

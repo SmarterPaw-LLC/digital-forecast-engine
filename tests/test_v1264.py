@@ -469,15 +469,20 @@ ok((BS + "u00b7") in js,
    "G4  /!\\ THE MIDDOT IS THE ESCAPE FORM INSIDE JS STRING LITERALS "
    "(RULES.md #21, the trap that shipped a literal chip in v12.42)")
 chip = re.search(r"v(\d+\.\d+)\s*" + MDOT + r"\s*(\d{4}-\d{2}-\d{2})", s)
-ok(chip is not None and chip.group(1) == "12.64",
+# /!\ RE-POINTED IN v12.65. This was pinned to the literal "12.64", so it went
+# red on the next release for a reason that has nothing to do with what it
+# guards. The guarantee is that the chip is a REAL character in markup and that
+# it AGREES with CLAUDE.md - neither of which needs a hardcoded number.
+ok(chip is not None,
    "G5  ...and the version chip is a REAL character in markup",
    chip.group(0) if chip else None)
 C_ = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read()
 decl = re.search(r"current version \*\*v(\d+\.\d+)\*\*", C_)
-ok(decl is not None and decl.group(1) == "12.64",
+ok(decl is not None and chip is not None and decl.group(1) == chip.group(1),
    "G6  the chip and CLAUDE.md name the SAME release",
-   decl.group(1) if decl else None)
-ok("v12.64" in C_, "G7  CLAUDE.md carries the entry")
+   "chip %s / doc %s" % (chip and chip.group(1), decl and decl.group(1)))
+ok(decl is not None and ("## v" + decl.group(1)) in C_,
+   "G7  CLAUDE.md carries that release's entry")
 
 for f in ("_v1264_a.js", "_v1264_b.js", "_v1264_c.js", "_v1264_d.js", "_v1264_e.js", "_v1264_f.js"):
     try: os.remove(os.path.join(SP, f))
