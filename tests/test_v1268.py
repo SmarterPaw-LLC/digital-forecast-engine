@@ -248,12 +248,16 @@ ok(E["temp"] and E["autoBlank"], "E1  placeholders and unenriched auto-creates c
 ok(not E["autoDone"] and not E["normal"], "E1b an enriched one does not")
 ok("created_at" not in pred, "E2  /!\\ the count is NOT narrowed by the new column")
 
-ok(("v12.68 " + MDOT + " 2026-12-01") in s, "E3  version chip is v12.68")
+# /!\ NOT PINNED TO A VERSION NUMBER (the test_v1264 lesson): the guarantee is
+# that the chip is a real character in markup and agrees with CLAUDE.md.
+chip = re.search(r"v(\d+\.\d+)\s*" + MDOT + r"\s*\d{4}-\d{2}-\d{2}</span>", s)
+ok(chip is not None, "E3  the version chip carries a real middot in markup")
 cm = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read()
 decl = re.search(r"current version \*\*v(\d+\.\d+)\*\*", cm)
-ok(decl is not None and decl.group(1) == "12.68", "E4  CLAUDE.md names the same release",
-   decl.group(1) if decl else None)
-ok("## v12.68" in cm, "E5  and carries its entry")
+ok(decl is not None and chip is not None and decl.group(1) == chip.group(1),
+   "E4  the chip and CLAUDE.md name the SAME release",
+   "chip %s / doc %s" % (chip and chip.group(1), decl and decl.group(1)))
+ok("## v12.68 -" in cm, "E5  and this release's own entry is still there")
 
 for p in ("_v1268_col.js", "_v1268_mig.js", "_v1268_sort.js", "_v1268_pred.js"):
     try: os.remove(os.path.join(SP, p))

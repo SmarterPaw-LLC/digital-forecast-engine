@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.68** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.69** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,103 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.69 - one seasonal filter, and an option that EXCLUDES
+
+- **Jason:** *"what does this drop down do? i need a way to filter out products
+  marked as seasonal on the product card"*
+
+### What it does, which is two different fields
+| option | matches |
+|---|---|
+| 🌱 Seasonal products only | `products.seasonal` - the **product-card checkbox** |
+| 📈 With seasonality only | `products.seasonal_type` in (seasonal, seasonal_limited) |
+| 🎃 Narrow-peak (limited) only | `products.seasonal_type = seasonal_limited` |
+| — Neither (flat) only | neither of the above |
+| **🚫 Exclude seasonal products** | **new** - the checkbox is OFF |
+
+Every one of them was an **INCLUDE**. There was no way to say "everything
+except", which is exactly what he asked for.
+
+- /!\ **IT IS NOT THE SAME AS "Neither".** `neither` also drops the year-round
+  products that merely have a seasonal SHAPE; this keeps them. On today's data
+  the two return the same 604 rows, because both products carrying a
+  seasonality type also carry the checkbox - a coincidence of the data, not of
+  the definitions, and C2 pins the difference on a fixture where they diverge.
+
+### /!\ AND READING IT FOUND THREE OF ITS FOUR COPIES WERE DEAD
+v7.79 split one "seasonal" concept into two and renamed the option values -
+`seasonal` / `standard` became `seasonal_product` / `has_seasonality` /
+`neither` - and updated **one** of the four sites that read this control:
+
+| site | before |
+|---|---|
+| the main Inventory render filter | correct |
+| `getVisibleInventory` (selection bar, chart, scorecards) | **v7.78 values** |
+| the CSV export path | **v7.78 values** |
+| the export dialog's **row counter** | **v7.78 values** |
+
+So **three of the five choices narrowed the table and nothing else.** Pick
+*Seasonal products only* and the grid showed 62 rows while the CSV wrote all
+666, and the dialog counted all 666 - under a comment reading *"mirrors main
+render + export path so the dialog's counter matches the actual export row
+count"*. Only `limited` ever worked outside the main table, because it is the
+one value the rename did not touch.
+
+`ipSeasonalPass(r)` is the one reader now, delegating to **`pnlSeasonalMatches`
+- the predicate the P&L already used** (hard rule #1: reuse it, do not copy
+it). A3 pins the reader count at **one**.
+
+### /!\ AND THE PAIR OF ASSERTIONS THAT WOULD HAVE CAUGHT IT
+`test_v1269` D2/D3 read the option values straight out of **both** dropdowns
+and the handled modes straight out of the predicate, and require the two sets
+to be **equal in both directions**:
+
+- an option the predicate does not handle is a control that does nothing;
+- a mode no dropdown offers is an unreachable branch.
+
+Either one fails the build. That is the check the v7.79 rename needed and did
+not have. D1 additionally requires the Inventory and P&L dropdowns to offer the
+same list, since they are two surfaces of one filter (rule 3a).
+
+### Verification
+- `node --check` clean - **199 suites green** - new `tests/test_v1269.py` (28).
+- /!\ **THE DEAD COPY IS REPRODUCED VERBATIM BESIDE THE SHIPPED PREDICATE** and
+  driven over five product shapes at all six modes. B1 requires the old one to
+  return **every row** for the three renamed values, which is the defect as a
+  list rather than a claim.
+- A synthetic `_placeholder` row is still excluded from every non-"all" mode -
+  its seasonal state is unknown, not confirmed "not seasonal" - and the new
+  mode is not an exception to that (C3).
+- Populations read off the live database, 2026-12-01: 666 products, **62** with
+  the checkbox, 2 with a seasonality type, 1 narrow-peak.
+
+### Also done in this session, outside the code
+- /!\ **SP-0560 Rudolph's Rollies was switched from `seasonal_limited` to
+  `seasonal`** at Jason's instruction. `seasonal_limited` peaks **W43 (~Oct 20)**
+  and runs 0.80x / 0.40x / 0.20x over W50-52, so a Christmas item was forecast
+  to peak in late October. `seasonal` peaks W46 and holds 2.00x / 2.50x / 1.50x
+  through Christmas week. Written through PostgREST with
+  `Prefer: return=representation` and verified by the returned row plus a fresh
+  re-read - a 204 is not a save (v12.60). **No audit_log entry**, because it did
+  not go through the app.
+
+### Still open
+- /!\ **THE PEAK WEEK CONTROL IS BUILT BUT NOT SHIPPED.** Jason asked for it:
+  one number per product that rotates the fallback template so its peak lands
+  on the right week, covering Halloween, Christmas, Easter and summer without a
+  curve per holiday. `supabase_v12_69_sea_peak_week.sql` is written and **Jason
+  has to run it**; the resolver work is next.
+- /!\ **`resolveFallbackCurve` AND THE RESOLVER'S OWN TAIL PICK THE CATEGORY
+  TEMPLATE DIFFERENTLY.** The helper uses `CATEGORY_CURVE_MAP` with
+  subcategory-wins plus the `products.seasonal` flag; the tail uses the raw
+  category name with neither. So a `mix` product and a `category-default`
+  product in the same category can get different curves. Found while reading
+  for the peak-week work, **not fixed** - converging them would move curves for
+  604 products and that is not a silent change.
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.68 list.
 
 ## v12.68 - Date Added is on, and Needs Review opens newest first
 
