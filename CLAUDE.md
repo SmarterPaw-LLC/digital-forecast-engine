@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.67** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.68** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,100 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.68 - Date Added is on, and Needs Review opens newest first
+
+- **Jason:** *"in this products needing review, i need a date added so i can
+  see what is new to address here"*
+
+### /!\ THE COLUMN ALREADY EXISTED
+`date_added` has been in `PROD_COLUMNS` reading `products.created_at` the whole
+time, at **`default:false`**. `loadProducts` does `select('*')`, so the value
+was already in memory on every render. **Nothing had to be built and no
+migration was needed** - the answer was to switch it on.
+
+That check is the first thing this release did, and `test_v1268` A1/A2 are what
+stop a future release adding the twin.
+
+### /!\ AND THE LIST IS A BACKLOG, NOT A NEW-ARRIVALS QUEUE
+Measured on the live database, 2026-12-01, by running the table's **own**
+needs-review predicate as SQL - it returns exactly the **50** on his banner,
+which is what makes the rest of this trustworthy:
+
+| created | products |
+|---|---|
+| 2026-11 | 7 |
+| 2026-10 | 7 |
+| 2026-09 | 7 |
+| 2026-08 | 5 |
+| 2026-07 | 1 |
+| **2026-06** | **22** |
+| 2026-05 | 1 |
+
+Span **2026-05-20 -> 2026-11-16**. **7** arrived in the last 30 days and
+**0 are inside the 14-day fresh window**, so the tint shows on nothing today.
+He was told that rather than left to wonder whether it was broken.
+
+### What changed
+| | |
+|---|---|
+| `date_added` | `default:false` -> **`default:true`**, and in `PROD_DEFAULT_VISIBLE` |
+| the cell | the age moved **out of the title and onto the cell** - `11/16/26 · 2w ago` |
+| under 14 days | tinted, so a genuine new arrival is findable by eye |
+| **Needs Review** | opens sorted **newest first** |
+| the CSV | **unchanged** - still the plain ISO date |
+
+- /!\ **A DATE YOU HAVE TO SUBTRACT FROM TODAY IS NOT AN ANSWER TO "WHAT IS
+  NEW".** The age was already computed and was hidden in the `title`.
+  `fmtFreshnessAgo` is the app's own relative-time formatter, so no wording is
+  coined.
+- /!\ **ONE CONCEPT, ONE BOUNDARY.** The Bundles page's placeholder chip
+  already drew the recent/stale line at 14 days, **inline**. A second inline 14
+  here is exactly how the two drift, so `PROD_FRESH_DAYS` is declared once and
+  both read it (rule #8). A3c fails the build on any inline threshold.
+- /!\ **ABSENT IS NOT A DATE** (v11.16). A row with no `created_at` renders a
+  dash and claims no age; `prodAddedDays` returns **null**, never 0, so an
+  unstamped row can never read as added today.
+
+### /!\ A SAVED COLUMN SET WOULD NEVER HAVE SEEN IT
+`prodVisibleCols` filters a **saved** list against the registry, so a new
+`default:true` key is simply absent for anyone who has ever opened the column
+picker - which is everyone who has used this page. That is the v6.61 bug and
+the reason v10.4's migration exists; this one is the same shape, inserting
+`date_added` after the ID columns and setting a flag so **a deliberate later
+un-tick is not undone on the next load** (C4).
+
+### /!\ AND IT SORTS ITSELF, BECAUSE A COLUMN YOU MUST THEN FIND IS ONE STEP SHORT
+*"so i can see what is new to address here"* - landing on an alphabetical list
+with a new column somewhere in it is the **v12.54 defect**: a correct view that
+cannot act. `filterNeedsReview` sets the sort to Date Added descending.
+
+- /!\ **IT SETS `prodSortKey` DIRECTLY RATHER THAN CALLING `prodSetSort`**,
+  which **TOGGLES** when the key already matches. Routed through it, the second
+  click on that banner would have landed the operator on the **oldest** rows.
+  D2/D2b drive both paths and require them to differ.
+
+### Verification
+- `node --check` clean - **198 suites green** - new `tests/test_v1268.py` (45).
+- **The real `date_added` column object lifted and driven** at 3, 14 and 200
+  days, with no stamp and with an unparseable one.
+- **The real migration driven over five states**: a pre-v12.68 set, a second
+  run, a deliberate un-tick, a set that already had the key, and one with no ID
+  column to anchor to.
+- **The real `filterNeedsReview` and `prodSetSort` driven side by side**, which
+  is what makes the toggle trap a number rather than a comment.
+- **The real `needsReview` predicate driven** over four product shapes, and its
+  SQL equivalent returns the same 50 the banner shows.
+
+### Still open
+- /!\ **22 OF THE 50 HAVE BEEN WAITING SINCE JUNE.** The column makes that
+  visible; nothing heals on its own.
+- /!\ **THE TINT SHOWS ON NOTHING TODAY** - the newest needs-review product is
+  2026-11-16, 15 days old. Correct, and worth knowing before reading it as a
+  bug.
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.67 list.
 
 ## v12.67 - a real tooltip, so the colour can be IN it
 

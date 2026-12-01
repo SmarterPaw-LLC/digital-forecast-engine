@@ -303,12 +303,16 @@ eq("F2  and it is wired to the Inventory header row alone",
    js.count("data-tip=\"${esc2(tipText)}\""), 1)
 ok(s.count("title=") > 1000, "F3  every other title= is untouched", s.count("title="))
 
-ok(("v12.67 " + MDOT + " 2026-12-01") in s, "F4  version chip is v12.67")
+# /!\ NOT PINNED TO A VERSION NUMBER (the test_v1264 lesson). The guarantee is
+# that the chip is a real character in markup and agrees with CLAUDE.md.
+chip = re.search(r"v(\d+\.\d+)\s*" + MDOT + r"\s*\d{4}-\d{2}-\d{2}</span>", s)
+ok(chip is not None, "F4  the version chip carries a real middot in markup")
 cm = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read()
 decl = re.search(r"current version \*\*v(\d+\.\d+)\*\*", cm)
-ok(decl is not None and decl.group(1) == "12.67", "F5  CLAUDE.md names the same release",
-   decl.group(1) if decl else None)
-ok("## v12.67" in cm, "F6  and carries its entry")
+ok(decl is not None and chip is not None and decl.group(1) == chip.group(1),
+   "F5  the chip and CLAUDE.md name the SAME release",
+   "chip %s / doc %s" % (chip and chip.group(1), decl and decl.group(1)))
+ok("## v12.67 -" in cm, "F6  and this release's own entry is still there")
 
 for p in ("_v1267_a.js", "_v1267_b.js", "_v1267_d.js", "_v1267_e.js"):
     try: os.remove(os.path.join(SP, p))
