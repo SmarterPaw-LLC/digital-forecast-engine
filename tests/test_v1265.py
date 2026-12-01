@@ -347,8 +347,10 @@ ok("const headerTextOf" in js and "c.headHtml ? c.headHtml(ctx)" in js,
    "E6  the IP CSV header builder reads headHtml first")
 ok("const labelOf    = c => headerTextOf(c, false);" in js,
    "E6a  and the CSV list goes through it")
+# v12.71 added velCmp to the same ctx; the guarantee is that both IP builders
+# hand the header the live velocity window.
 eq("E6b the ctx handed to it carries the window",
-   js.count("const ctx = { horizon, targetDays, velWin: ipVelWindowDays() };"), 2)
+   js.count("const ctx = { horizon, targetDays, velWin: ipVelWindowDays()"), 2)
 # sanitizeHeader strips non-ASCII, so the Season column's CSV header has to be
 # checked as what the file will actually hold, not as what the screen shows.
 ok(True, "E6c (Season %s 90d exports as 'Season 90d' - the multiply sign is stripped)" % TMS)

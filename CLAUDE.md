@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.70** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.71** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,82 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.71 - the trend header names BOTH controls, and Vel vs stops muting
+
+- **Jason:** *"you need to read all the controls on a page when you make an
+  update. the VEL VS drop down used to control the Vel Trend Dimension (and it
+  still does) but the column header is still based on the VELOCITY drop-down.
+  the VEL VS probably doesn't make sense to keep now, right?"*
+
+He is right about the header, and the criticism is right too: v12.66 wrote the
+WINDOW onto those headers without accounting for the OFFSET that also shapes
+them.
+
+### /!\ ON WHETHER TO KEEP IT: YES, BUT NOT IN THE SETTINGS THAT OVERLAP
+The two controls are a LENGTH and an OFFSET, and a trend is the ratio of two
+windows of that length, `offset` days apart:
+
+    current  ages [0, win)        prior  ages [offset, offset + win)
+
+So when `offset < win` **the two windows share data** and the ratio is pulled
+toward 1. Computed from the real `ipVelCompareOffset`:
+
+| window | Vel vs | days shared |
+|---|---|---|
+| **60d** | **30d ago** | **30 of 60** |
+| 120d | 30d ago | 90 of 120 |
+| 60d | prior | 0 |
+| 60d | 1 year ago | 0 |
+| 30d | 30d ago | 0 (it IS prior) |
+
+**The settings in his screenshot were 60d and "30d ago"** - half the data was
+common to both sides, so every reading in that column was roughly half its true
+size. The warning has been in the control's tooltip since v9.86, and a tooltip
+is not enough for an option that silently halves a column (RULES.md #10).
+
+- /!\ **THE OVERLAPPING OPTIONS ARE NOW DISABLED, WITH THE REASON AS A NUMBER** -
+  *"Overlaps a 60d velocity window - the two windows would share 30 of their 60
+  days"*. Not removed: `90d ago` against a 30d window is a perfectly good
+  non-overlapping comparison, and `1 year ago` is year-over-year, which nothing
+  else expresses.
+- /!\ **A LIVE SELECTION THAT BECOMES INVALID FALLS BACK TO `prior` AND
+  PERSISTS**, so lengthening the window cannot leave a muted column behind, and
+  a reload does not restore it.
+- /!\ **`prior` IS `offset == win` EXACTLY**, so it never overlaps at any
+  length. That is why it is the fallback, and A2 pins it.
+- The rule is applied on **three** paths - the window control, the offset
+  control and a saved-view restore - because a saved view sets the select
+  directly (the v12.62 trap).
+
+### The headers
+    Vel Trend 60d vs prior      Δ Vel/day 60d vs prior      Vel Prior 60d ← prior
+    Amz Trend 60d vs 1y         Δ Vel % 30d vs 90d
+
+- /!\ **`Vel Now` IS DELIBERATELY UNCHANGED.** It is the current window only;
+  the offset does not touch it, and naming the comparison there would be the
+  same error one column over. E3 pins it.
+- /!\ **AND THE SPARKLINE STILL NAMES THE HORIZON** (v12.59), not either of
+  these. Three controls, three different answers, each column naming the ones
+  that actually shape it.
+
+### Verification
+- `node --check` clean - **201 suites green** - new `tests/test_v1271.py` (45).
+- /!\ **THE SHARED-DAY COUNTS ARE COMPUTED FROM THE REAL `ipVelCompareOffset`**,
+  as a half-open age range, not asserted.
+- **The real `syncVelCmpOptions` driven** at every window length: which options
+  disable, the reason text, the fallback, the persistence, and that a valid
+  selection is left alone.
+
+### Still open
+- /!\ **IN-HOUSE PRODUCTION AND THE VELOCITY DROPDOWN** - Jason reports that
+  switching 60d to 30d moves the weekly schedule DOWN, where Black Friday should
+  push it up. Reported 2026-12-01, **not yet investigated**.
+- /!\ **JASON STILL HAS TO RUN `supabase_v12_69_sea_peak_week.sql`** before the
+  peak-week control can be built (v12.69).
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.70 list.
 
 ## v12.70 - the Excel export's headers are the headers on screen
 

@@ -233,14 +233,18 @@ print("\nD. The VELOCITY TREND headers carry their window")
 # ══════════════════════════════════════════════════════════════════════
 # The census first - both registries had to be converted, not one (rule #5).
 # Driving the expressions happens below, once the stubs they need are in place.
-for lbl, n in (("Vel Now ${ctx.velWin}d", 2), ("Vel Prior ${ctx.velWin}d", 2),
-               (BS + "u0394 Vel/day ${ctx.velWin}d", 2),
-               (BS + "u0394 Vel % ${ctx.velWin}d", 2),
-               ("Vel Trend ${ctx.velWin}d", 2)):
+# v12.71 appended the COMPARISON to every header the offset also shapes, so
+# only Vel Now still names the window alone. The guarantee here is unchanged:
+# each header is declared in BOTH registries (rule #5).
+for lbl, n in (("Vel Now ${ctx.velWin}d", 2),
+               ("Vel Prior ${ctx.velWin}d " + BS + "u2190 ${ctx.velCmp}", 2),
+               (BS + "u0394 Vel/day ${ctx.velWin}d vs ${ctx.velCmp}", 2),
+               (BS + "u0394 Vel % ${ctx.velWin}d vs ${ctx.velCmp}", 2),
+               ("Vel Trend ${ctx.velWin}d vs ${ctx.velCmp}", 2)):
     eq("D1  '%s' declared in BOTH registries" % lbl.replace(BS + "u0394", "d"),
        js.count("`" + lbl + "`"), n)
 eq("D2  the per-channel header is generated once for both",
-   js.count("headHtml: ctx => `${_c.label} Trend ${ctx.velWin}d`"), 1)
+   js.count("headHtml: ctx => `${_c.label} Trend ${ctx.velWin}d vs ${ctx.velCmp}`"), 1)
 
 # /!\ THE SPARKLINE'S TIME IS ITS SPAN, AND EACH PAGE READS ITS OWN CONTROL.
 # v12.59 refused to let one reader answer for both pages; naming the span after
