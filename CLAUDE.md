@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.63** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.64** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,144 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.64 - the seasonality curve is fit on the channel you pick
+
+- **Jason:** *"i need to be able to select sales channel on the seasonality
+  curve. eg. Amazon US"*
+
+### /!\ WHY IT MATTERS, MEASURED BEFORE ANYTHING WAS WRITTEN
+Live database, 2026-12-01:
+
+| | |
+|---|---|
+| products selling on **2+ significant channels** (>=3 sales weeks) | **229 of 385** |
+| products on `sea_method='calculated'` that are multi-channel | **12 of 12** |
+
+Trailing 52 weeks, catalog-wide: `amazon_us` 121,592 units - **`chewy`
+110,589** - `shopify` 37,602 - `amazon_ca` 14,817 - `walmart` 10,030 -
+`amazon_gb` 580 - everything else 25.
+
+**Chewy is 37% of units and it is 1P**, so its weekly rhythm is a buyer's PO
+cadence rather than consumer demand - and it was inside **every** calculated
+curve in the catalogue. That is the thing this release lets him see past.
+
+- /!\ **SP-0361 Rollies, the product in his screenshot, is `amazon_us` ONLY**
+  (56 weeks, 1,528 units, nothing in Shopify / Chewy / Walmart). The picker
+  changes nothing on that one, and he was told so rather than shown a control
+  that appears to do something.
+
+### /!\ SCOPE WAS ASKED, NOT ASSUMED
+`products` carries **one** curve and `sea_idx` drives **total** demand, so
+"select a channel" forks into two very different builds. He chose **chart +
+Preview calc**: the picker scopes what is drawn and what the calc fits on, and
+Apply still writes one curve - but **Apply now confirms** before a
+single-channel shape is saved onto a product that sells elsewhere. The
+per-channel-storage option (a schema change plus 37 `sea_idx` consumers each
+picking a channel) was declined.
+
+### /!\ chanKeyOf AND chanMeta WERE const LOCALS INSIDE seaRenderFitChart
+So neither the picker nor the calc could reach either - **the v12.51 shape
+exactly**, and this release would have made a third copy. Both are gone:
+
+| | |
+|---|---|
+| the vocabulary | `SEA_CHAN_ORDER` + `SEA_CHAN_EXTRA` + `seaChanMeta()`, module scope |
+| the predicate | **`ipCompareChannelMatches`**, which already existed |
+
+- /!\ **THE PREDICATE IS NOT RE-SPELLED.** `ipCompareChannelMatches` already
+  rolled `amazon_gb/de/fr/it/es/nl/uk` up into `amazon_eu` and already answered
+  every key the picker offers. `seaChanPass` is a two-line delegate. The EU
+  marketplace list now appears in **one function** in the whole file, and
+  `test_v1264` B3 pins the count at 2 (its two branches).
+- /!\ **SALES_CHANNELS STAYS AT FIVE.** The canonical registry has no EU
+  entry; adding one would put a sixth checkbox on Units Sold and a sixth
+  coverage line on every chart that reads it, for **580 units in 52 weeks**.
+  The one extra is declared beside it and **A4 pins the five**, so the hole is
+  written down rather than quietly widened (the v12.55 rule).
+
+### /!\ AND THE CHANNEL-STABLE WINDOW FALLS OUT RIGHT ON ITS OWN
+`computeProductSeasonality` filters **before** the stable-mix window, which
+starts at the LATEST first-sale week across significant channels so a newer
+channel coming online cannot read as a seasonal peak. With one channel picked
+there is only one first-sale week, so the window collapses to **that channel's
+own start**. The right window, with no special case to maintain.
+
+### The two shapes, driven
+`test_v1264` section C builds 104 weeks carrying two deliberately **opposite**
+seasons - `amazon_us` peaking in summer, `chewy` peaking in winter on 3x the
+volume - and requires the blend to be **neither**. That is the defect stated as
+a number rather than asserted.
+
+- /!\ **AN UNFILTERED CALL IS BYTE-IDENTICAL TO THE PRE-v12.64 FUNCTION**, and
+  the pre-v12.64 function is **reproduced and driven beside the shipped one**
+  to prove it. This release may not move a single existing curve.
+- /!\ **A CHANNEL WITH NO ROWS RETURNS NO CURVE**, never a flat 1.0x. The chart
+  says which channel it cannot answer for, and the picker **disables that
+  option with the reason** so the state is barely reachable (RULES.md #10, #11).
+
+### /!\ APPLY ASKS, BECAUSE ONE CURVE DRIVES EVERY CHANNEL
+    This curve was fit on Amazon US only, and it will drive the forecast
+    for EVERY channel.
+
+    This product also sells on: Chewy 1,000u, Shopify DTC 500u (50% of
+    its units).
+
+- /!\ **IT NAMES THE CHANNELS AND THE SHARE.** A warning that does not say what
+  is at stake is not a warning.
+- /!\ **THE UNSCOPED PATH GROWS NO PROMPT**, and neither does a product that
+  sells only on the fitted channel. A prompt on the ordinary path is a prompt
+  nobody reads (the v11.31 lesson).
+- **Native `confirm()`**, which `seaRevertToDefault` on this same page already
+  uses - not a tenth bespoke dialog (hard rule #1). `uploadGuardDialog` was
+  considered and rejected: its copy is baked to uploads ("Upload anyway").
+- The audit entry carries the channel.
+
+### /!\ AND THE TOP-BAR CSV WAS WRITING ANOTHER PAGE'S TABLE
+Found on the way. Seasonality fell through to `showExportDialog('forecast')`,
+which writes the **Demand Forecast** rows - under this page's button. It has
+its own exporter now (RULES.md #10 and #12), **written from `_seaLastChart`**,
+stashed at the moment the chart is built, so the file and the picture cannot
+disagree about the channel, the window or the curve (the v12.38 rule). Cleared
+whenever the chart is cleared, so a stale file can never be downloaded.
+
+### /!\ AND THE STATUS LINE I HAD TO EDIT WAS ALREADY OVER BUDGET
+RULES.md #1, **on the very line this release had to touch** - the v12.47 lesson
+again. The verdict, the week count, the **scope** and the baseline stay
+visible; the stockout / de-trend / window / channel detail moved to the title,
+which already carried the long explanation.
+
+    before  the four notes inline, wrapping
+    after   v enough data (dot) 29 clean weeks (dot) Amazon US (dot) baseline 41 units/wk
+
+### Verification
+- `node --check` clean - **194 suites green** - new `tests/test_v1264.py` (56).
+- **The real `computeProductSeasonality`, `seaChanPass`, `seaChanUnitsFor`,
+  `seaRenderChannelPicker`, the lifted Apply guard and the real
+  `downloadSeasonalityCSV` all driven**, the picker against a stand-in DOM and
+  the exporter against a stubbed `Blob`.
+- /!\ **THE GUARD IS LIFTED WHERE IT SITS**, carrying `seaApplyCurve`'s own
+  `minWeeks` read, so it has to survive among the lines it was inserted among
+  rather than in isolation (RULES.md #24).
+- Every figure in the tables above read off the live database.
+
+### Still open
+- /!\ **ONE CURVE PER PRODUCT IS STILL THE STORED MODEL.** A channel-scoped
+  curve can be previewed and applied, but what is saved drives `sea_idx` for
+  every channel and the confirm is all that stands between those two facts.
+  Per-channel storage is Jason's call and a far bigger change.
+- /!\ **THE PER-CHANNEL OVERLAY DRAWS THE PICKED CHANNEL TWICE** when both are
+  on - once as the green aggregate, once as its own dashed line. Harmless and
+  arguably useful for reading the fit against its own rows, but it is a
+  duplicate line in one legend.
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- /!\ **CA FBA INVENTORY IS 8 DAYS STALE** - newest CA snapshot 2026-11-23
+  against US and EU/UK on 2026-11-30, so 67 pooled rows read 11-23 in the
+  `Amz Inv Updated` column. Reported to Jason 2026-12-01; a CA re-upload is
+  the whole fix. **The coverage grid ticks it green at a 10-day threshold
+  while that column goes amber at 7** - one fact, two thresholds.
+- Everything on the v12.63 list.
 
 ## v12.63 - spend over TOTAL sales is a TACoS, on this tab too
 
