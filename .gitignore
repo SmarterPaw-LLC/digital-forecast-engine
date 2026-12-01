@@ -35,6 +35,9 @@ tests/*_guard.json
 /patch_*.py
 /fix_*.py
 /doc_v*.py
+# v12.72 - and the folder they live in now. Jason, 2026-12-01: "move them
+# into a subfolder" - 37 of them had accumulated at the repo root.
+/patches/
 /_walmart_in/
 
 # Per-run suite harnesses (tests/_vNNNN_x.js) - regenerated from index.html on

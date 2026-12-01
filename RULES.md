@@ -61,7 +61,11 @@ I have to remember to look up is a rule I skip.
     tool — and the Write tool interprets `\uXXXX` too, so build those with
     `chr()` as well.
 23. **A patch script that exits mid-way writes nothing.** Assert every anchor
-    before the single write at the end.
+    before the single write at the end. **They live in `patches/`, never at the
+    repo root** - Jason, 2026-12-01: *"why did you start adding all these python
+    files to my project folder?"* (37 had piled up there). `/patches/` is
+    gitignored; the five tracked `.py` files at the root are real project tools
+    and stay.
 24. **`node --check` passes a cross-function reference that throws at
     runtime.** Scope is not syntax. Drive the real function.
 25. **`git add -A` is unsafe here** — another session shares the working copy.
