@@ -286,10 +286,16 @@ ok(B["colors"]["horizon"] == "#6366f1" and B["colors"]["statusby"] == "#b45309",
 # /!\ RULES.md #21 - real characters in MARKUP, escapes only in JS literals.
 ok((BS + "u25cf") not in head, "E2  no escape form of the dot in the markup head")
 ok((BS + "u25cf") in js, "E2b and the JS literal uses the escape form")
-ok(("v12.66 " + MDOT + " 2026-12-01") in s, "E3  version chip is v12.66")
+# /!\ NOT PINNED TO A VERSION NUMBER (the test_v1264 lesson). The guarantee is
+# that the chip is a real character in markup and agrees with CLAUDE.md.
+chip = re.search(r"v(\d+\.\d+)\s*" + MDOT + r"\s*\d{4}-\d{2}-\d{2}</span>", s)
+ok(chip is not None, "E3  the version chip carries a real middot in markup")
 cm = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read()
-ok("current version **v12.66**" in cm, "E4  CLAUDE.md names the same release")
-ok("## v12.66" in cm, "E5  and carries its entry")
+decl = re.search(r"current version \*\*v(\d+\.\d+)\*\*", cm)
+ok(decl is not None and chip is not None and decl.group(1) == chip.group(1),
+   "E4  the chip and CLAUDE.md name the SAME release",
+   "chip %s / doc %s" % (chip and chip.group(1), decl and decl.group(1)))
+ok("## v12.66 -" in cm, "E5  and this release's own entry is still there")
 
 for p in ("_v1266_live.js", "_v1266_reg.js", "_v1266_csv.js", "_v1266_drive.js"):
     try: os.remove(os.path.join(SP, p))

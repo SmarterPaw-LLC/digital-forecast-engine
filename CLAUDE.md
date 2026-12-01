@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.66** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.67** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,88 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.67 - a real tooltip, so the colour can be IN it
+
+- **Jason:** *"these dots are small, they are fine here, but there should color
+  coding IN THE TOOLTIP to call attention to the controls"*
+
+v12.66 said a native `title=` cannot carry colour. That is true, he asked
+again, and the answer to "the platform will not do that" is to stop using the
+platform's tooltip - not to keep explaining. The Inventory Planning header row
+has a real one now.
+
+### /!\ THIS IS THE FIRST HOVER TOOLTIP IN THE APP
+Every other popup here is a CLICK target - the column pickers, the saved-view
+panels, `uploadGuardDialog`. There was nothing to reuse, so this is built once,
+in one place, and **nothing else is converted**: the other ~1,100 `title=`
+attributes are untouched and F3 pins that.
+
+    +---------------------------------------------+
+    | Average seasonal multiplier applied over the |
+    | ACTIVE horizon ...                           |
+    |---------------------------------------------|
+    | DRIVEN BY                                    |
+    | |  Horizon    90-Day                         |   <- indigo bar + tint
+    +---------------------------------------------+
+
+The DRIVEN BY line moved **out** of the text and into the chips, so it is not
+said twice.
+
+- /!\ **AND THE CONTROL ITSELF LIGHTS UP.** *"to call attention to the
+  controls"* is the ask, and a chip in a box names a control while an outline on
+  the real dropdown points at it. Hovering `Season × 90d` outlines the Horizon
+  select in its own indigo.
+- /!\ **CLEARED ON EVERY SHOW, NOT ONLY ON HIDE.** A missed `mouseleave` - a
+  repaint under the cursor, a tab switch, a scroll on a sticky header - would
+  otherwise strand a control lit with nothing explaining why. `ipTipShow` calls
+  `ipTipClearControls` before it lights anything, the render calls `ipTipHide`,
+  and a window scroll hides it too.
+
+### /!\ A HEADER IS NEVER LEFT WITH NO TOOLTIP AT ALL
+`ipTipLayer()` returns the element **or null**, never throws, and the renderer
+branches on it:
+
+| | |
+|---|---|
+| layer built | `data-tip` + `data-drv`, colour drawn by the layer |
+| layer could not be built | **`title=`, with the DRIVEN BY line put back into the words** |
+
+Losing the colour is a degradation. Losing the tooltip on 112 columns is a
+regression, and C3 drives the fallback to prove it does not happen.
+
+- /!\ **THE BODY IS ESCAPED.** It is read back out of a `data-` attribute and
+  written with `innerHTML`, and several real column tips contain `<=` already.
+  B5 feeds it `<b>bold</b>` and requires the tag not to survive.
+- /!\ **`pointer-events:none`**, or the layer sits under the cursor and steals
+  the hover that is drawing it - a tooltip that flickers itself out of
+  existence.
+- **ONE delegated listener on `#ip-colRow`**, which is a stable `<tr>` whose
+  innerHTML is replaced every repaint. Binding per `<th>` would attach 112
+  listeners per render; E6 calls `ipTipBind()` three times and requires exactly
+  one listener of each kind.
+
+### Verification
+- `node --check` clean - **197 suites green** - new `tests/test_v1267.py` (55).
+- **The real `ipTipLayer`, `ipTipHtml`, `ipTipShow`, `ipTipHide`, `ipTipMove`,
+  `ipTipLightControls` and `ipTipBind` driven** against a stand-in DOM: the
+  singleton, the re-create after a tear-out, the escape, the chips and their
+  hues, the empty case, the control lighting across a move between two columns,
+  and the position flip at both edges.
+- Both renderer branches asserted in the shipped source, including that the
+  layer path does **not** duplicate the DRIVEN BY text into the body.
+
+### Still open
+- /!\ **ONLY THE INVENTORY PLANNING HEADER ROW USES IT.** Cell tooltips, the
+  filter bar and every other page are still native `title=`. Converting them is
+  a far bigger change than was asked for, and a hover tooltip on a 112-column
+  grid of cells is a performance question this release did not measure.
+- /!\ **THE DOT IS STILL COLOUR ALONE** (v12.66). The tooltip now names the
+  control in words beside the colour, so the dot is no longer the only carrier -
+  but the dot itself is unchanged.
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.66 list.
 
 ## v12.66 - every column says which control drives it, in colour
 
