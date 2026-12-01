@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.65** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.66** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,134 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.66 - every column says which control drives it, in colour
+
+- **Jason:** *"in the tooltips i need different colored highlights to tell what
+  controls drive the dimension. eg. for season x it should show the horizon
+  drop down controls this"* ... *"also the velocity trend should show the time
+  as well eg. 30d"*
+
+### /!\ A NATIVE `title=` TOOLTIP CANNOT CARRY COLOUR
+Every one of the **1,138** tooltips in this file is a `title=` attribute, and
+the browser paints those as plain text - there is no markup inside one. So the
+literal request is not something the platform offers, and he was told that
+rather than shown a release that quietly did something else.
+
+**The colour goes on the column header and on the control**, as the same dot in
+the same hue, which is better than a tooltip anyway: it is readable **without
+hovering**, and both ends of the mapping are one glance apart.
+
+    bar      (dot) Horizon [90-Day]   (dot) Velocity [60d]   (dot) Vel vs [Prior period]
+    header   Season x 90d (dot)       Vel Trend 60d (dot)(dot)(dot)
+
+The tooltip carries the same fact in words:
+
+    DRIVEN BY: Velocity (60d (balanced))  +  Vel vs (Prior period)  +  Need by (all channels)
+
+- /!\ **IT IS THE TWIN OF `srcTipLine`, NOT A NEW IDEA.** That function has
+  appended a `SOURCE:` line from a `COLUMN_SOURCES` registry since v10.57.
+  `driverTipLine` + `COLUMN_DRIVERS` is the same shape for the same kind of
+  fact, so there is one way to annotate a column rather than two (hard rule #1).
+- /!\ **ONE INSERTION POINT FOR ALL 112 COLUMNS.** The dot rides on `lbl` and
+  the line on `tipText` inside the header renderer. Annotating columns one at a
+  time is exactly how v10.60 ended up with five card renderers.
+- /!\ **THE PALETTE AVOIDS EVERY COLOUR THAT ALREADY MEANS SOMETHING HERE.**
+  Green / red / orange are the status verdicts, and Amazon `#4a9e38`, Shopify
+  `#06b6d4`, Chewy `#a855f7` and Walmart `#0071dc` are the channel identities.
+  B2b fails the build on a driver hue that collides with any of them (rule #2).
+- /!\ **THE CSV NEVER GETS A DOT**, because `labelOf()` reads `headHtml`
+  directly rather than the rendered `<th>` - and `sanitizeHeader` would strip
+  it anyway. Both asserted rather than assumed.
+
+### What is declared, and what deliberately is not
+| | driven by |
+|---|---|
+| `sea_fwd` | Horizon |
+| `adj_daily` | Velocity |
+| `vel_now_cmp` | Velocity + Need by |
+| `vel_prior` / `vel_delta` / `vel_delta_pct` / `vel_trend` | Velocity + Vel vs + Need by |
+| `vel_spark` | Horizon + Need by |
+| `units_needed` / `cases_needed` / `gapActive` / `moq` | Horizon |
+| `orderQty` | Horizon + Target supply |
+| `cover_days` / `status` | Status by |
+| **everything else** | **nothing - no dot, no line** |
+
+- /!\ **ONLY WHAT WAS READ OUT OF THE CODE IS DECLARED.** The velocity group's
+  dependency is indirect: `ipVelTrendForKeys` reads `ipVelWindowDays()`,
+  `ipVelCompareOffset()` and `ipVelTrendChans()`, and those three reads are what
+  the row above says. A column nobody could trace gets **no dot at all** rather
+  than one that might be wrong (v11.16).
+- /!\ **A PER-CHANNEL TREND IS NOT DRIVEN BY "Need by".** Its channel is fixed
+  by the column, which is the entire reason those columns exist. B5c pins it.
+- /!\ **A TYPO IN THE MAP WOULD BE A SILENT NO-OP** - the v10.19 shape. B4
+  checks every declared key against `IP_COLUMNS`, and B3 checks every control id
+  against the markup, so a dot can never point at a control that is not there.
+
+### /!\ AND THE ONE AFFORDANCE THAT ALREADY DID THIS HAS NEVER WORKED
+Found while wiring the above. The VELOCITY LOOKBACK columns carry a **★ LIVE**
+marker whose whole job is to say *this is the window driving your forecast*:
+
+    headHtml: ctx => `Vel ${d}d${ctx.fVelocityWindow === d ? ' ★ LIVE' : ''}`
+
+`ctx.fVelocityWindow` was the select's **`.value`** - a **string** - and
+`FC_HORIZONS` are **numbers**. `'60' === 60` is `false`, so **the marker has
+never rendered and the live column has never been highlighted.** Measured in the
+live browser, 2026-12-01, before anything was changed:
+
+| | |
+|---|---|
+| `headHtml({fVelocityWindow:'60'})` | `Vel 60d` - **no marker** |
+| `render(...)` | `<td class="num">` - **no highlight** |
+| `'60' === 60` | **false** |
+| `'60' == 60` | true |
+
+One ctx key now - **`velWin`, a number, from `ipVelWindowDays()`** - in all
+three ctxs (Inventory render, Inventory export, Forecast). A1 pins the old key
+at zero occurrences, and A3 drives the **shipped** expression under both the old
+string and the new number so the defect is a string rather than a claim.
+
+### The VELOCITY TREND headers carry their window
+*"also the velocity trend should show the time as well eg. 30d"* - and it is the
+same fix as v12.65's `Vel/day 60d`, applied to the rest of the group:
+
+    Vel Now 60d   Vel Prior 60d   Δ Vel/day 60d   Δ Vel % 60d   Vel Trend 60d
+    Amz Trend 60d   Shop Trend 60d   Chwy Trend 60d   Wmt Trend 60d
+
+- /!\ **THE SPARKLINE IS THE EXCEPTION, AND IT IS NAMED IN WEEKS.** Its time is
+  its **span**, which follows the **Horizon** control (v12.59), not the velocity
+  window - `Sparkline 13w` at a 90-day horizon. Calling it `60d` would be a
+  plain lie on the one column in the group that does not use that window.
+- /!\ **AND THE TWO REGISTRIES DECLARE IT ON BYTE-IDENTICAL LINES WHILE THEIR
+  BODIES READ DIFFERENT CONTROLS** - `ipSparkHorizon` against `fcSparkHorizon`.
+  Each is anchored on its own body, because one shared reader here is precisely
+  what v12.59 refused to build.
+- **Both registries converted in the same change** (rule #5); D1 requires each
+  header to appear **twice**, and the eight per-channel columns are generated
+  from one line.
+
+### Verification
+- `node --check` clean - **196 suites green** - new `tests/test_v1266.py` (65).
+- **The shipped `★ LIVE` header and cell expressions lifted off their own
+  lines** - not retyped - and driven under a string ctx and a number ctx.
+- **The real `colDrivers`, `driverDots`, `driverValue` and `driverTipLine`
+  driven** against a stand-in DOM, including a narrowed channel filter, which
+  must change the DRIVEN BY line because it is read live rather than cached.
+- Every control id, every declared column key and every hue checked against the
+  shipped file.
+
+### Still open
+- /!\ **ONLY INVENTORY PLANNING HAS THE DOTS.** `COLUMN_DRIVERS` is keyed by
+  map the way `COLUMN_SOURCES` is, so the Demand Forecast page can be added by
+  declaring a second map and one call in its header renderer - but its controls
+  are a different set and were not measured here, so it is written down rather
+  than guessed at.
+- /!\ **THE DOT IS COLOUR ALONE.** Anyone who cannot separate six hues has the
+  DRIVEN BY line and nothing else; a letter inside the dot would fix that and
+  would cost legibility at 8px. Worth revisiting if it bothers him.
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.65 list.
 
 ## v12.65 - the window and the horizon reach the columns they drive
 

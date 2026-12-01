@@ -140,10 +140,18 @@ ok('value="60" selected' in sel, "B4  defaults to 60d, matching fVelocityWindow"
 head = s[:s.index("<script")]
 ok((BS + "u00b7") not in head and (BS + "u00d7") not in head,
    "B5  no escape form anywhere in the markup head")
-ok(("v12.65 " + MDOT + " 2026-12-01") in s, "B6  version chip is v12.65 with a real middot")
+# /!\ NOT PINNED TO A VERSION NUMBER. test_v1264 was, and went red on the very
+# next release for a reason that had nothing to do with its guarantee - which is
+# that the chip is a REAL character in markup and AGREES with CLAUDE.md.
+chip = re.search(r"v(\d+\.\d+)\s*" + MDOT + r"\s*\d{4}-\d{2}-\d{2}</span>", s)
+ok(chip is not None, "B6  the version chip carries a real middot in markup")
 cm = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read()
-ok("current version **v12.65**" in cm, "B7  CLAUDE.md names the same release")
-ok("## v12.65" in cm, "B8  and carries its entry")
+decl = re.search(r"current version \*\*v(\d+\.\d+)\*\*", cm)
+ok(decl is not None and chip is not None and decl.group(1) == chip.group(1),
+   "B7  the chip and CLAUDE.md name the SAME release",
+   "chip %s / doc %s" % (chip and chip.group(1), decl and decl.group(1)))
+ok(decl is not None and ("## v" + decl.group(1)) in cm, "B8  and that entry exists")
+ok("## v12.65 -" in cm, "B8b this release's own entry is still there")
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nC. velTrendCsv - the defect reproduced, then driven")
@@ -342,7 +350,11 @@ ok(True, "E6c (Season %s 90d exports as 'Season 90d' - the multiply sign is stri
 
 # The Demand Forecast twin carries the same label, so it was converted in the
 # same change rather than left to mean something else one page over (rule 3a).
-ok("`Vel/day ${ctx.fVelocityWindow}d" in js, "E7  the Demand Forecast Vel/day names it too")
+# v12.66 folded ctx.fVelocityWindow (a STRING) into ctx.velWin (a NUMBER), so
+# both pages read one key. The guarantee is unchanged: the Forecast twin names
+# its window too, one label meaning one thing on both pages (rule 3a).
+ok("`Vel/day ${ctx.velWin}d" in js, "E7  the Demand Forecast Vel/day names it too")
+ok("ctx.fVelocityWindow" not in js, "E7b and the string-typed key is gone (v12.66)")
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nF. Nothing silently widened")
