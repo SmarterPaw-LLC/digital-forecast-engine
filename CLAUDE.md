@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.71** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.72** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,92 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.72 - a reorder PO that is already due stops vanishing
+
+- **Jason:** *"i don't think the in house production schedule view is working
+  correctly with the velocity drop down. if i switch from 60 day to 30 day, the
+  numbers go DOWN, not UP"* ... *"this is pawty mix 60 days vs 30 days. how can
+  this be correct?"*
+
+Same cell, same product: **1,131 cases** at a 60d velocity window, **22** at
+30d.
+
+### /!\ THE VELOCITY INPUT WAS NEVER THE PROBLEM
+Measured on the live database, 2026-12-01, before anything was written:
+
+| SP-0055 Jar of Catnibas Catnip Pawty Mix | |
+|---|---|
+| `velocity_calculated` v30 / v60 (US) | **65.20** / 48.95 per day |
+| BOM parents | **none** |
+| Walmart sales | **none** |
+| `reorder_qty_days` / `case_qty` | 90 / 4 |
+
+`blended_daily = daily_v{window} + bundle + Walmart`, and both extras are zero
+here - so its velocity **rises 33%** at 30d, exactly as he expected. Amazon's
+newest week (11/23, which contains Black Friday) is 815 units against 517 the
+week before. The input is right.
+
+### The 1,131 is ONE Amazon FBA reorder PO
+`inventoryNeed(X)` is a **step function**. The reorder loop is
+
+    while (nextOrderDay <= X) { ... amzReorder += qty; }
+
+so an event's **entire** `reorder_qty_days` of demand lands the instant X
+crosses its order-by day. At 51.6 units/day over 90 days that is ~4,644 units
+= ~1,161 cases; the cell he saw was 4,524 units = 1,131 cases, within 3%.
+
+The weekly panel renders `need(endOfWeek) - need(startOfWeek)`, so a whole PO
+shows up in one cell. **He was asked and chose to keep that** - it is a real
+event on a real date - so the spike stays.
+
+### /!\ WHAT WAS BROKEN IS THAT A FASTER WINDOW MADE IT DISAPPEAR
+A higher velocity empties the shelf sooner, which pulls the order-by day
+**earlier**. Once it reaches at-or-before **today**, the event is already inside
+`need(0)` - and the first bucket subtracted `need(0)`. So the entire PO was
+cancelled out of the schedule. That is the 22.
+
+| | weekly column sums to |
+|---|---|
+| before | `cum_last - need(0)` |
+| now | **`cum_last`** |
+
+- /!\ **THAT INVARIANT IS THE REAL GUARANTEE** - the per-week column must sum
+  to the last cumulative value - and `test_v1272` B4 drives it in all three
+  states. It is the check that would have caught this, and the panel offers
+  both modes side by side so they were always comparable.
+- /!\ **ONLY THE BUCKET CONTAINING TODAY CHANGED**, identified by
+  `startOffset <= 0` rather than by index, and every other bucket still
+  differences exactly as before. B5 requires a product with no PO to be
+  **byte-identical** to the old builder.
+- **Cumulative mode was already correct** and is untouched - it never
+  subtracted anything.
+
+### Verification
+- `node --check` clean - **202 suites green** - new `tests/test_v1272.py` (18).
+- /!\ **THE PRE-v12.72 BUILDER IS RESTORED FROM THE SHIPPED ONE AND DRIVEN
+  BESIDE IT**, against a stand-in `inventoryNeed` shaped exactly like the real
+  one - a smooth base draw plus a step of the whole PO - using SP-0055's own
+  measured rates. The old one comes up **over 4,000 units short**.
+- Every figure above read off the live database.
+
+### Still open
+- /!\ **THE SPIKE IS STILL A SPIKE.** A 1,131-case week is one PO, not one
+  week's production. Spreading each event across the weeks its 90 days cover
+  would read as production load instead - offered and declined for now, and
+  worth revisiting if the panel is used to schedule a line rather than to see
+  when a PO is due.
+- /!\ **NOTHING ON THE CELL SAYS IT IS A PO.** The number is correct and
+  unexplained; a tooltip naming the event and its order-by date is the obvious
+  next step.
+- /!\ **`chewy_sales_weekly` IS 36 DAYS STALE AND `walmart_sales_weekly` 24**
+  (measured 2026-12-01). Need uses Chewy's forward forecast rather than
+  sell-through so this may not reach these numbers, but a 30-day velocity
+  window sees almost no Walmart data at all.
+- /!\ **JASON STILL HAS TO RUN `supabase_v12_69_sea_peak_week.sql`** (v12.69).
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.71 list.
 
 ## v12.71 - the trend header names BOTH controls, and Vel vs stops muting
 

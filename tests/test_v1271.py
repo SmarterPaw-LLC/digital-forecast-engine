@@ -241,7 +241,10 @@ for lbl in ("Vel Prior ${ctx.velWin}d " + BS + "u2190 ${ctx.velCmp}",
 eq("E5b and the per-channel header, generated once",
    js.count("`${_c.label} Trend ${ctx.velWin}d vs ${ctx.velCmp}`"), 1)
 
-ok(("v12.71 " + MDOT + " 2026-12-01") in s, "E6  version chip is v12.71")
+# /!\ NOT PINNED TO A VERSION NUMBER (the test_v1264 lesson); E7 below is the
+# guarantee - the chip and CLAUDE.md agree.
+ok(re.search(r"v\d+\.\d+\s*" + MDOT + r"\s*\d{4}-\d{2}-\d{2}</span>", s),
+   "E6  the version chip carries a real middot in markup")
 cm = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read()
 decl = re.search(r"current version \*\*v(\d+\.\d+)\*\*", cm)
 chip = re.search(r"v(\d+\.\d+)\s*" + MDOT + r"\s*\d{4}-\d{2}-\d{2}</span>", s)
