@@ -340,8 +340,13 @@ ok(E["renderHasH"], "E5  the tooltip interpolates the horizon rather than saying
 
 # /!\ AND THE CSV HEADER IS THE SAME STRING, because labelOf() prefers
 # headHtml. Jason: "it also needs to export in the csv showing this."
-ok("const labelOf = c => sanitizeHeader(c.headHtml ? c.headHtml(ctx) : c.label);" in js,
+# v12.70 - re-pointed. The builder is `headerTextOf(c, keepGlyphs)` now, read
+# by labelOf (CSV) and labelOfRaw (.xlsx); both ask the registry for headHtml,
+# which is the guarantee this line has always been about.
+ok("const headerTextOf" in js and "c.headHtml ? c.headHtml(ctx)" in js,
    "E6  the IP CSV header builder reads headHtml first")
+ok("const labelOf    = c => headerTextOf(c, false);" in js,
+   "E6a  and the CSV list goes through it")
 eq("E6b the ctx handed to it carries the window",
    js.count("const ctx = { horizon, targetDays, velWin: ipVelWindowDays() };"), 2)
 # sanitizeHeader strips non-ASCII, so the Season column's CSV header has to be

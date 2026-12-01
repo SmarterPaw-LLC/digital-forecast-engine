@@ -215,7 +215,8 @@ eq("C2  and the tooltip line in exactly one place",
    js.count("driverTipLine('inventory', c.key)"), 1)
 # /!\ THE CSV HEADER BUILDER READS headHtml DIRECTLY, NOT THE RENDERED <th>, so
 # the dot can never reach the file. Asserted rather than assumed.
-hdr_fn = js[js.index("const labelOf = c => sanitizeHeader("):][:120]
+# v12.70 - the builder is headerTextOf now; the guarantee is unchanged.
+hdr_fn = js[js.index("const headerTextOf"):][:420]
 ok("driverDots" not in hdr_fn, "C3  the CSV header builder never calls driverDots")
 C = run_node(os.path.join(SP, "_v1266_csv.js"), "\n".join([
     """const sanitizeHeader = (s) => String(s||'')

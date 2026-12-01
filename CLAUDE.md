@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.69** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.70** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,72 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.70 - the Excel export's headers are the headers on screen
+
+- **Jason:** *"it isn't showing the window in the column headers - eg 60d on
+  the velocity trend"* - with a screenshot of the **.xlsx** export.
+
+### /!\ THE XLSX PATH NEVER CALLED `headHtml`, AND NEVER HAS
+v9.89 wanted the real glyphs that `sanitizeHeader` flattens for CSV, and got
+them by building a **second** header list straight off `c.label`:
+
+    const headerCellsRaw = [...finalCols.map(c => (c.label || c.key || '')), ...];
+
+`c.label` is the **static** name. Every header this app computes comes from
+`headHtml`, so the Excel file has been showing the wrong one since v9.89 -
+long before the windows were added to them:
+
+| the file read | the screen reads | since |
+|---|---|---|
+| `Gap` | `90d Gap` | v4.x |
+| `Order Qty` | `Order Qty (90d)` | v4.x |
+| `Vel/day` | `Vel/day 60d` | v12.65 |
+| `Vel Trend` | `Vel Trend 60d` | v12.66 |
+| `Season ×` | `Season × 90d` | v12.65 |
+
+So this is not a regression from the last two releases. **They made a
+pre-existing gap visible**, because until then the static label and the
+computed header happened to agree on the columns he looked at.
+
+### One derivation, two lengths
+`headerTextOf(c, keepGlyphs)` asks the registry for the header the **screen**
+would draw, strips tags, and then differs in exactly one way:
+
+| | non-ASCII | result |
+|---|---|---|
+| **CSV** | flattened by `sanitizeHeader` | `Season 90d` |
+| **.xlsx** | kept, because the format is UTF-8 | `Season × 90d` |
+
+- /!\ **v9.89's POINT IS PRESERVED.** The whole reason the second list existed
+  was to keep `≤` and `Δ` out of the flattener, and B3 requires the
+  multiply sign and `≤` to survive in the .xlsx while B4 requires the CSV
+  to keep flattening them. The fix is not "use the CSV builder".
+- /!\ **TAGS ARE STILL STRIPPED.** A `headHtml` may carry a `<span>` - the
+  Forecast page's `★ LIVE` marker does - and markup in a spreadsheet cell is
+  not a header. A column whose header is *pure* markup (`_chk`) is already
+  excluded from `finalCols` by the `_` prefix rule.
+- **This is the v12.47 shape**: two surfaces of one derivation, differing in
+  length rather than being written twice. A3 fails the build on any header list
+  built off `c.label` alone.
+
+### Verification
+- `node --check` clean - **200 suites green** - new `tests/test_v1270.py` (23).
+- /!\ **THE PRE-v12.70 BUILDER IS REPRODUCED BESIDE THE SHIPPED ONE** over the
+  five column shapes the real registry produces - static, horizon-driven,
+  target-driven, window-driven, and one carrying markup - and B1 asserts the
+  old list as the exact strings that were in his file.
+- A static column is required to be **byte-identical** on both paths.
+
+### Still open
+- /!\ **ONLY THE INVENTORY EXPORT WAS AUDITED.** It is the one he reported and
+  the one with a second header list. Whether the other .xlsx exports have the
+  same shape was not measured here.
+- /!\ **JASON STILL HAS TO RUN `supabase_v12_69_sea_peak_week.sql`** before the
+  peak-week control can be built against it (v12.69).
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.69 list.
 
 ## v12.69 - one seasonal filter, and an option that EXCLUDES
 

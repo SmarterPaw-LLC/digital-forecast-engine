@@ -170,12 +170,15 @@ eq("D2  /!\\ every OFFERED option is handled by the predicate", sorted(offered -
 eq("D3  /!\\ and every HANDLED mode is offered (no unreachable branch)",
    sorted(handled - offered), [])
 
-ok(("v12.69 " + MDOT + " 2026-12-01") in s, "D4  version chip is v12.69")
+# /!\ NOT PINNED TO A VERSION NUMBER (the test_v1264 lesson).
+chip = re.search(r"v(\d+\.\d+)\s*" + MDOT + r"\s*\d{4}-\d{2}-\d{2}</span>", s)
+ok(chip is not None, "D4  the version chip carries a real middot in markup")
 cm = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read()
 decl = re.search(r"current version \*\*v(\d+\.\d+)\*\*", cm)
-ok(decl is not None and decl.group(1) == "12.69", "D5  CLAUDE.md names the same release",
-   decl.group(1) if decl else None)
-ok("## v12.69" in cm, "D6  and carries its entry")
+ok(decl is not None and chip is not None and decl.group(1) == chip.group(1),
+   "D5  the chip and CLAUDE.md name the SAME release",
+   "chip %s / doc %s" % (chip and chip.group(1), decl and decl.group(1)))
+ok("## v12.69 -" in cm, "D6  and this release's own entry is still there")
 
 for p in ("_v1269_b.js",):
     try: os.remove(os.path.join(SP, p))
