@@ -311,6 +311,11 @@ let topProductFilterId = null;
 let allCategories = [{ id: 1, category: 'Blends', subcategory: 'Tins' }];
 let CATVIS_CALLS = 0;
 function catVisPass(pageKey, p) { CATVIS_CALLS++; return false; }   // hide everything
+// v12.73 - prodRowMatchesFilters / needsReview call prodIsParent now. It is
+// a real dependency of the function under test, so the harness carries it
+// rather than the test being loosened (RULES.md #24: scope is not syntax).
+function prodIsParent(p) { return !!(p && p.is_parent_asin); }
+
 
 //<<PRODMATCH>>
 

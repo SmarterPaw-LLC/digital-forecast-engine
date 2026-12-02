@@ -399,6 +399,10 @@ print('== C. the drift guard: one haystack, two readers ==')
 C = run_node(os.path.join(SP, '_v1134_c.js'),
              fn('prodSearchHaystack') + '\n' + fn('prodFindByTerm') + '\n'
              + fn('prodBuildFilterCtx') + '\n' + fn('prodRowMatchesFilters') + r"""
+// v12.73 - prodRowMatchesFilters / needsReview call prodIsParent now. It is
+// a real dependency of the function under test, so the harness carries it
+// rather than the test being loosened (RULES.md #24: scope is not syntax).
+function prodIsParent(p) { return !!(p && p.is_parent_asin); }
 global.document = { getElementById: id => ({ value: VALS[id] || '' }) };
 const VALS = {};
 let topProductFilterId = null;

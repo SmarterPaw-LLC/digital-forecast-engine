@@ -235,6 +235,7 @@ print("\nE. The predicate the banner counts is untouched")
 pred = js[js.index("const needsReview = (p) => {"):]
 pred = pred[:pred.index("\n  };") + 5]
 E = run_node(os.path.join(SP, "_v1268_pred.js"), "\n".join([
+    '// v12.73 - prodRowMatchesFilters / needsReview call prodIsParent now. It is\n// a real dependency of the function under test, so the harness carries it\n// rather than the test being loosened (RULES.md #24: scope is not syntax).\nfunction prodIsParent(p) { return !!(p && p.is_parent_asin); }\n',
     pred.replace("const needsReview", "globalThis.needsReview"),
     """console.log(JSON.stringify({
          temp:      needsReview({ master_id: 'SP-TEMP-1' }),
