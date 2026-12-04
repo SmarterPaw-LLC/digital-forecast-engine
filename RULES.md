@@ -43,8 +43,13 @@ I have to remember to look up is a rule I skip.
 
 ## Before I say "shipped"
 
-17. **Run the FULL suite**, not just the new file. A census going red is the
-    suite working.
+17. **SHIP FIRST, SWEEP AFTER.** Jason, 2026-12-04, after asking why every
+    prompt took so long: *"i want to prioritize shipping. after shipping,
+    run additional tests"*. Before the push: the change, `node --check`,
+    the live smoke check (#18) and the suites that cover what I touched.
+    The **FULL suite runs after the push**, in the background, and anything
+    it turns red is the next commit. A census going red is the suite
+    working - it is not a reason to hold the ship.
 18. **Load the live URL in the browser pane and read the console.** A blank
     read is NOT a pass. Check the version chip renders as real characters.
 19. **Commit AND push.** If the push is blocked, that is the first line of my
