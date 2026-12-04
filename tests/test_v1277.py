@@ -433,10 +433,20 @@ F = run_node("f", CORE + DOM + r"""
 const out = {};
 let SENT = [];
 let FAIL = null;
+let ROWS = undefined;
+// /!\ eq() IS AWAITED DIRECTLY BY setProductCaseQty AND HAS .select() CALLED
+// ON IT BY THE VERIFIED WRITER, which is what supabase-js's builder does.
+function result(payload) {
+  const p = Promise.resolve(payload);
+  p.select = () => Promise.resolve(payload);
+  return p;
+}
 global.getSB = async () => ({
   from: t => ({ update: d => ({ eq: (c, v) => {
     SENT.push({ table: t, data: d, on: v });
-    return Promise.resolve(FAIL ? { error: FAIL } : { error: null });
+    if (FAIL) return result({ data: null, error: FAIL });
+    return result({ data: ROWS === undefined
+      ? [Object.assign({ master_id: v }, d)] : ROWS, error: null });
   } }) })
 });
 allProducts = [{ master_id: 'SP-0681', title: 'Paper Cat Tunnel', case_qty: 12 }];
@@ -490,6 +500,21 @@ function ipPageVisible() { return true; }
   SENT = []; clearAll(); set({ 'cst-upc': 50 });
   await costingSaveQuoteFields('SP-0681');
   out.unchangedSent = SENT.length;
+
+  // /!\ A 204 IS NOT A SAVE (v12.60). PostgREST answers a no-match UPDATE
+  // exactly as it answers one that changed a row.
+  clearAll(); set({ 'cst-fob': 2.03 });
+  ROWS = [];
+  out.noMatch = await costingSaveQuoteFields('SP-0681');
+  ROWS = [{ master_id: 'SP-0681', fob_cost: 2.03 },
+          { master_id: 'SP-0681', fob_cost: 2.03 }];
+  out.twoRows = await costingSaveQuoteFields('SP-0681');
+  ROWS = [{ master_id: 'SP-0681', fob_cost: 9.99 }];
+  out.wrongValue = await costingSaveQuoteFields('SP-0681');
+  // a numeric that comes back as a STRING, the way PostgREST sends them
+  ROWS = [{ master_id: 'SP-0681', fob_cost: '2.0300' }];
+  out.stringNumeric = await costingSaveQuoteFields('SP-0681');
+  ROWS = undefined;
   console.log(JSON.stringify(out));
 })();
 """)
@@ -539,6 +564,26 @@ ok("supabase_v12_77" not in F["otherError"],
    "F5d and does not blame the migration")
 eq("F6  a fractional case qty is rounded, not stored", F["rounded"], 50)
 eq("F6b an unchanged case pack sends no write", F["unchangedSent"], 0)
+
+# /!\ THE v12.60 RULE: A WRITE THAT MATCHED NOTHING MAY NOT READ AS ONE
+# THAT SAVED. Both rows exist in practice - saveProduct has just landed the
+# product and upserted its product_cogs row - so this changes no outcome
+# today. It changes what happens the one time it does not.
+ok("matched 0 rows" in F["noMatch"], "F7  a no-match write is refused", F["noMatch"])
+ok("matched 2 rows" in F["twoRows"], "F7b so is a write that hit two rows", F["twoRows"])
+ok("fob_cost came back as 9.99" in F["wrongValue"],
+   "F7c and a row carrying something else is refused by name", F["wrongValue"])
+# /!\ POSTGREST SENDS NUMERICS AS STRINGS. A === comparison here would
+# refuse every real save (the v12.62 fixture lesson).
+eq("F7d a numeric returned as a string still verifies", F["stringNumeric"], "")
+writer = fn_flat("costingSaveQuoteFields")
+eq("F7e one verified-write helper", writer.count(".select('master_id,"), 1)
+# /!\ setProductCaseQty IS NOT CONVERTED, and that is written down rather
+# than quietly done: it is v10.14's write, it is on v12.60's own list of ~20
+# unconverted products writers, and it is now SHARED with the Chewy Cost tab -
+# so verifying it is a behaviour change on a surface nobody reported.
+eq("F7f and the shared case_qty writer is deliberately left on v12.60's list",
+   fn_flat("setProductCaseQty").count(".select("), 0)
 
 # ══════════════════════════════════════════════════════════════════════
 print(chr(10) + "I. One case_qty writer, and the Chewy tab calls it too")

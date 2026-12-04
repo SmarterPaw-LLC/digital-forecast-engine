@@ -28753,14 +28753,25 @@ async function costingSaveQuoteFields(mid) {
     // Folding it into the update beside carton_cbm would quietly drop all
     // three (hard rule #1).
     if (caseQty != null) await setProductCaseQty(mid, caseQty, 'costing_tab');
-    if (Object.keys(prod).length) {
-      const { error } = await sb.from('products').update(prod).eq('master_id', mid);
+    // /!\ A 204 IS NOT A SAVE (v12.60). PostgREST answers a no-match UPDATE
+    // exactly as it answers one that changed a row, so both writes ask for
+    // the row BACK and refuse anything but one carrying what was sent.
+    const wrote = async (table, body) => {
+      const { data, error } = await sb.from(table).update(body)
+        .eq('master_id', mid).select('master_id,' + Object.keys(body).join(','));
       if (error) throw error;
-    }
-    if (Object.keys(cogs).length) {
-      const { error } = await sb.from('product_cogs').update(cogs).eq('master_id', mid);
-      if (error) throw error;
-    }
+      if (!Array.isArray(data) || data.length !== 1) {
+        throw new Error('the ' + table + ' write matched '
+          + (Array.isArray(data) ? data.length : 0) + ' rows');
+      }
+      for (const k of Object.keys(body)) {
+        if (Number(data[0][k]) !== Number(body[k])) {
+          throw new Error(table + '.' + k + ' came back as ' + data[0][k]);
+        }
+      }
+    };
+    if (Object.keys(prod).length) await wrote('products', prod);
+    if (Object.keys(cogs).length) await wrote('product_cogs', cogs);
     try {
       const p = (allProducts || []).find(x => x && x.master_id === mid);
       if (p) Object.assign(p, prod);

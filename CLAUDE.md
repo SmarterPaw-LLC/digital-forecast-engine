@@ -163,9 +163,16 @@ store is the value; the box is the editor. E9 pins it at one reading.
   field for, after it has already landed the row. A failure there reports
   itself and **never reads as a product that did not save** (v10.19) - and if
   the migration has not been run, it names the file.
+- /!\ **AND BOTH NEW WRITES ASK FOR THE ROW BACK** (v12.60). PostgREST
+  answers a no-match UPDATE with 204 exactly as it answers one that changed
+  a row, so each refuses a no-match, two rows, or a row carrying something
+  else. Both rows exist in practice, so this changes no outcome today - it
+  changes what happens the one time it does not. F7d pins that a numeric
+  returned as a **string**, which is how PostgREST sends them, still
+  verifies.
 
 ### Verification
-- `node --check` clean - **207 suites green** - new `tests/test_v1277.py` (140).
+- `node --check` clean - **207 suites green** - new `tests/test_v1277.py` (146).
 - **The real `costingLandedCalc`, `costingLandedApply`, `costingLandedRender`,
   `costingFgTyped`, `costingFreightEdit`, `costingFreightFill`,
   `setProductCaseQty` and `costingSaveQuoteFields` driven** against a stand-in
@@ -196,6 +203,12 @@ store is the value; the box is the editor. E9 pins it at one reading.
 - /!\ **ONE RATE PAIR FOR EVERY LANE.** A second supplier on a different lane
   would need a per-product override; `fob_cost` is per product and the two
   rates are not.
+- /!\ **`setProductCaseQty` STILL READS A 204 AS A SAVE.** It is v10.14's
+  write, it is on v12.60's own list of ~20 unconverted `products` writers,
+  and it is now SHARED with the Chewy Cost tab - so verifying it is a
+  behaviour change on a surface nobody reported. Left on the list rather
+  than swept in behind this release's report (the v12.55 rule), and F7f
+  pins it so it is a written-down hole and not a quiet one.
 - /!\ **NO FELINE GOOD PRODUCT EXISTS YET** (v12.76), and **felinegood.com is
   its own Shopify store**.
 - Everything on the v12.76 list.
