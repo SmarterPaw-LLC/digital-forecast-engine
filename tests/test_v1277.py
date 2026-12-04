@@ -1,0 +1,625 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+r"""v12.77 - a landed cost is FOB + freight + duty, and now there are boxes for it.
+
+- **Jason, 2026-12-04**, with a factory quotation open beside the tab:
+  *"i don't have a place to add those details here"*
+
+/!\ SECTION B IS THE QUOTATION, DRIVEN. Every figure comes off the real
+261027 kraft paper cat tunnel quote - FOB $2.03, 50 per master carton,
+0.063488 CBM per carton - through the SHIPPED costingLandedCalc, and then
+through the SHIPPED costingRowCalc, because the thing that matters is not
+that the builder adds three numbers but that the number it makes is the one
+every channel row is then judged on.
+
+/!\ SECTION C IS THE GAP RULE. A freight rate nobody has typed is NOT a
+freight rate of zero (RULES.md #11): costed at nothing, the margin reads too
+good and the row looks like an answer. fg is still offered on a partial stack
+because a quote with no duty rate yet is worth pricing - but gaps rides beside
+it and the line on screen is orange and says which term is missing.
+
+/!\ AND SECTION D IS "DON'T BREAK EXISTING" FOR THE ONE BOX THAT ALREADY
+WORKED. cst-fg was an input before this release and some products carry a
+landed cost with no quotation behind it. A builder that silently took that box
+back would be a regression dressed as a feature, so a hand-typed figure wins
+and the derived one is offered as a link.
+"""
+import io, os, re, sys, json, subprocess
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+s    = io.open(os.path.join(ROOT, "index.html"), encoding="utf-8", newline="").read()
+js   = max(re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", s), key=len)
+
+MDOT  = chr(0x00B7)
+ARROW = chr(0x2199)
+WARN  = chr(0x26A0)
+passed = failed = 0
+
+
+def ok(cond, label, extra=None):
+    global passed, failed
+    if cond:
+        passed += 1; print("  ok    %s" % label)
+    else:
+        failed += 1
+        print("  FAIL  %s%s" % (label, ("  got: %s" % extra) if extra is not None else ""))
+
+
+def eq(label, got, want):
+    ok(got == want, label, None if got == want else "%s want %s" % (ascii(got), ascii(want)))
+
+
+def near(label, got, want, tol=1e-9):
+    good = got is not None and abs(got - want) <= tol
+    ok(good, label, None if good else "%s want %s" % (got, want))
+
+
+def fn_flat(name):
+    i = js.index("function " + name + "(")
+    if js[max(0, i - 6):i] == "async ":
+        i -= 6
+    return js[i:js.index("\n}", i) + 2]
+
+
+FREIGHT_SEED = re.search(r"const COSTING_FREIGHT_DEFAULT = \{[^}]*\};", js).group(0)
+
+
+def const_block(name, close):
+    i = js.index("const " + name + " = ")
+    return js[i:js.index("\n" + close, i) + len(close) + 1]
+
+
+def run_node(stem, body):
+    path = os.path.join(ROOT, "tests", "_v1277_%s.js" % stem)
+    io.open(path, "w", encoding="utf-8", newline="\n").write(body)
+    r = subprocess.run(["node", path], capture_output=True, text=True, encoding="utf-8")
+    if r.returncode != 0:
+        print(r.stdout[-3000:]); print(r.stderr[-3000:])
+        raise SystemExit("node failed: " + path)
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+# ── the shipped code, lifted where it sits ────────────────────────────
+CORE = "\n".join([
+    re.search(r"const COSTING_TARGET_DEFAULT = \d+;", js).group(0),
+    const_block("COSTING_TERM_LINES", "];"),
+    const_block("COSTING_BASES", "};"),
+    const_block("COSTING_CHANNEL_SEED", "];"),
+    const_block("COSTING_COST_LABELS", "};"),
+    FREIGHT_SEED,
+    "let _costingChannels = null; let _costingTerms = null; let _costingSrcNote = '';",
+    "let _costingFreight = null;",
+    "function costingSaveSoon() { global.SAVES = (global.SAVES || 0) + 1; }",
+    "function costingRenderOut() { global.OUTS = (global.OUTS || 0) + 1; }",
+    fn_flat("costingChannels"),
+    fn_flat("costingTerms"),
+    fn_flat("costingNum"),
+    fn_flat("costingTermsPct"),
+    fn_flat("costingDedPct"),
+    fn_flat("costingCostFor"),
+    fn_flat("costingInputs"),
+    fn_flat("costingTargetFor"),
+    fn_flat("costingRowCalc"),
+    fn_flat("costingFreight"),
+    fn_flat("costingFreightEdit"),
+    fn_flat("costingFreightFill"),
+    fn_flat("costingLandedCalc"),
+    fn_flat("costingFgManual"),
+    fn_flat("costingFgTyped"),
+    fn_flat("costingFgClearManual"),
+    fn_flat("costingLandedApply"),
+    fn_flat("costingLandedRender"),
+    fn_flat("costingLandedClear"),
+    fn_flat("setProductCaseQty"),
+    fn_flat("costingSaveQuoteFields"),
+])
+
+# /!\ `.value` STRINGIFIES THE WAY HTMLInputElement DOES, or costingNum would
+# be handed numbers it never sees in the browser and parseFloat would hide a
+# bug the real page has. dataset is real too - it is what the manual flag is.
+DOM = """
+const EL = {};
+function mk(id) {
+  return { _v: '', dataset: {}, style: {}, title: '', innerHTML: '', textContent: '',
+           get value() { return this._v; },
+           set value(x) { this._v = (x === null || x === undefined) ? '' : String(x); },
+           removeAttribute(a) { if (a === 'title') this.title = ''; } };
+}
+'cst-product cst-msrp cst-fg cst-fg-src cst-fob cst-upc cst-cbm cst-frt cst-duty cst-landed-out'
+  .split(' ').forEach(id => { EL[id] = mk(id); });
+['cash_discount','damages','coop','oh_handling','freight_out'].forEach((k, i) => {
+  EL['cst-term-' + k] = mk(k); EL['cst-term-' + k].value = [2,1,3,1,4][i];
+});
+global.document = { getElementById: id => EL[id] || null };
+function set(o) { Object.keys(o).forEach(k => { EL[k].value = o[k]; }); }
+function clearAll() { 'cst-fob cst-upc cst-cbm cst-frt cst-duty cst-msrp cst-fg'.split(' ')
+  .forEach(id => { EL[id].value = ''; delete EL[id].dataset.manual; }); }
+let STACK = null;
+function chewyAllowanceStack() { return STACK; }
+function getCostingAllowanceDateRange() { return { from: '2026-01-01', to: '2026-12-04' }; }
+let allProducts = []; let cogsByMaster = {};
+function chan(key) { return costingChannels().find(c => c.key === key); }
+"""
+
+# The 261027 quotation, as it reads.
+FOB, UPC, CBM = 2.03, 50, 0.063488
+RATE, DUTY = 200, 7          # fixture rates: a lane Jason has not set yet
+CBM_U   = CBM / UPC                      # 0.00126976
+FREIGHT = CBM_U * RATE                   # 0.253952
+DUTY_U  = FOB * DUTY / 100               # 0.1421
+LANDED  = FOB + FREIGHT + DUTY_U         # 2.426052
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nA. There is a place to add them, and it is one card")
+# ══════════════════════════════════════════════════════════════════════
+for fid, label in [("cst-fob", "FOB cost"), ("cst-upc", "units per master carton"),
+                   ("cst-cbm", "carton CBM"), ("cst-frt", "inbound freight $/CBM"),
+                   ("cst-duty", "import duty %")]:
+    eq("A1  one input for %s" % label, s.count('id="%s"' % fid), 1)
+    ok('for="%s"' % fid in s, "A1b and it is labelled: %s" % fid)
+eq("A2  one output line", s.count('id="cst-landed-out"'), 1)
+
+# /!\ THE CARD IS NUMBERED INTO THE SEQUENCE, NOT APPENDED AFTER IT. Two
+# cards both reading "2" one scroll apart is the kind of thing nobody reports
+# and everybody trips on.
+PANEL = s[s.index('id="pricing-costing-panel"'):s.index("CHEWY 1P WHOLESALE")]
+for n, title in [(1, "Product &amp; cost"), (2, "Landed cost"),
+                 (3, "Selling cost"), (4, "Gross margin by channel")]:
+    pat = ">%d %s %s" % (n, MDOT, title)
+    eq("A3  card %d is %s" % (n, title), PANEL.count(pat), 1)
+
+# /!\ UNITS PER CARTON IS case_qty. products.case_qty already means units per
+# case and Inventory Planning's Cases column already divides by it, so a
+# units_per_carton column would be one measure under two labels (rule 3a).
+eq("A4  no second units-per-carton column exists", s.count("units_per_carton"), 0)
+ok("case_qty" in fn_flat("costingSaveQuoteFields"),
+   "A4b the builder writes the column that already means it")
+
+# /!\ INBOUND FREIGHT IS NOT THE OUTBOUND LINE IN THE SELLING COST STACK. One
+# is dollars per cubic metre, the other a percentage of our price - same word,
+# two measures, and folding them together would be rule 3a broken on purpose.
+terms = const_block("COSTING_TERM_LINES", "];")
+ok("freight_out" in terms, "A5  the outbound freight line is untouched")
+ok("freight_out" not in fn_flat("costingLandedCalc"),
+   "A5b and the landed stack does not read it")
+ok("$/CBM" in s, "A5c the inbound rate names its own unit")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nB. The quotation, driven through the shipped builder")
+# ══════════════════════════════════════════════════════════════════════
+B = run_node("b", CORE + DOM + """
+const out = {};
+set({ 'cst-fob': %r, 'cst-upc': %r, 'cst-cbm': %r });
+costingFreightEdit('freightPerCbm', String(%r));
+costingFreightEdit('dutyPct', String(%r));
+const r = costingLandedCalc();
+out.cbmPerUnit = r.cbmPerUnit; out.freightUnit = r.freightUnit;
+out.dutyUnit = r.dutyUnit; out.fg = r.fg; out.gaps = r.gaps;
+
+// the builder writes the FG box, and the FG box is what every channel reads
+costingLandedApply();
+out.fgBox = document.getElementById('cst-fg').value;
+out.inputsFg = costingInputs().fg;
+out.srcLine = document.getElementById('cst-fg-src').textContent;
+
+// and the row calc then judges the routes on exactly that number
+set({ 'cst-msrp': 13.11 });
+const chewy = costingRowCalc(chan('chewy'), costingInputs());
+out.chewyCost = chewy.cost.v; out.chewyOrigin = chewy.cost.origin;
+out.chewyPrice = chewy.price; out.chewyGm = chewy.gm; out.chewyGmPct = chewy.gmPct;
+
+// 3,000 pcs is 60 cartons, and the ocean rate is charged on volume
+out.cartons = 3000 / r.upc;
+out.totalCbm = 3000 * r.cbmPerUnit;
+console.log(JSON.stringify(out));
+""" % (FOB, UPC, CBM, RATE, DUTY))
+
+near("B1  CBM per unit = 0.063488 / 50", B["cbmPerUnit"], CBM_U)
+near("B2  freight per unit = CBM/unit x $200", B["freightUnit"], FREIGHT)
+near("B3  duty per unit = 7% of the FOB, not of the landed", B["dutyUnit"], DUTY_U)
+near("B4  FG = 2.03 + 0.253952 + 0.1421", B["fg"], LANDED)
+eq("B4b and nothing is missing", B["gaps"], [])
+eq("B5  the FG box is written to four places", B["fgBox"], "%.4f" % LANDED)
+near("B5b and costingInputs reads it back", B["inputsFg"], round(LANDED, 4))
+ok(ARROW in B["srcLine"], "B5c and the FG box says where it came from", B["srcLine"])
+
+# /!\ THIS IS THE WHOLE POINT. The builder is not three sums on a card: the
+# number it makes is the unit cost every route to market is then judged on.
+near("B6  Chewy's unit cost IS the landed cost", B["chewyCost"], round(LANDED, 4))
+eq("B6b and it says so", B["chewyOrigin"], "fg")
+near("B7  Chewy's price at 53% off a $13.11 MSRP", B["chewyPrice"], 13.11 * 0.47)
+near("B8  GM $/u after 23% allowances", B["chewyGm"],
+     13.11 * 0.47 - 13.11 * 0.47 * 0.23 - round(LANDED, 4))
+
+near("B9  3,000 pcs is 60 master cartons", B["cartons"], 60.0)
+near("B9b and 3.80928 CBM", B["totalCbm"], 3.80928, tol=1e-6)
+# 534 kg against 3.81 CBM: volume governs the rate, which is why the carton
+# cube is an input at all and the item weight is not.
+ok(B["totalCbm"] > 3000 * 0.178 / 1000, "B9c volume governs, not weight")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nC. A rate nobody typed is a GAP, not a rate of zero")
+# ══════════════════════════════════════════════════════════════════════
+C = run_node("c", CORE + DOM + """
+const out = {};
+const snap = k => ({ gaps: k.gaps, fg: k.fg, freightUnit: k.freightUnit, dutyUnit: k.dutyUnit });
+
+clearAll(); _costingFreight = null;
+set({ 'cst-fob': 2.03, 'cst-upc': 50, 'cst-cbm': 0.063488 });
+costingLandedApply();
+out.noRates = snap(costingLandedCalc());
+out.noRatesLine = document.getElementById('cst-landed-out').innerHTML;
+out.noRatesColor = document.getElementById('cst-landed-out').style.color;
+out.noRatesTip = document.getElementById('cst-landed-out').title;
+
+clearAll(); set({ 'cst-fob': 2.03, 'cst-upc': 50, 'cst-cbm': 0.063488 });
+costingFreightEdit('freightPerCbm', '0'); costingFreightEdit('dutyPct', '0');
+costingLandedApply();
+out.zeroRates = snap(costingLandedCalc());
+out.zeroColor = document.getElementById('cst-landed-out').style.color;
+
+clearAll();
+costingLandedApply();
+out.emptyLine = document.getElementById('cst-landed-out').innerHTML;
+out.emptyFg = costingLandedCalc().fg;
+out.emptyBox = document.getElementById('cst-fg').value;
+
+clearAll(); set({ 'cst-fob': 2.03, 'cst-upc': 0, 'cst-cbm': 0.063488 });
+costingFreightEdit('freightPerCbm', '200');
+out.zeroUpc = snap(costingLandedCalc());
+console.log(JSON.stringify(out));
+""")
+
+eq("C1  no rates typed: both terms are gaps",
+   sorted(C["noRates"]["gaps"]), ["duty rate", "freight rate"])
+eq("C1b freight is null, never 0", C["noRates"]["freightUnit"], None)
+eq("C1c duty is null, never 0", C["noRates"]["dutyUnit"], None)
+near("C1d fg is still offered, as the FOB alone", C["noRates"]["fg"], FOB)
+ok("not set" in C["noRatesLine"], "C1e and the line says which term is missing")
+eq("C1f and it is orange", C["noRatesColor"], "var(--sp-orange)")
+ok("costed at nothing" in C["noRatesTip"], "C1g the tooltip is blunt about it")
+
+# /!\ A RATE TYPED AS ZERO IS A DELIBERATE "no such charge" - the same rule
+# the five Selling cost lines already run on - and it must NOT read as unset.
+eq("C2  rates typed as 0 are not gaps", C["zeroRates"]["gaps"], [])
+eq("C2b and the terms are 0, not null", [C["zeroRates"]["freightUnit"],
+                                         C["zeroRates"]["dutyUnit"]], [0, 0])
+near("C2c so fg is the FOB, and says nothing is missing", C["zeroRates"]["fg"], FOB)
+ok(C["zeroColor"] != "var(--sp-orange)", "C2d and the line is not a warning")
+
+eq("C3  no FOB: fg is null, never 0", C["emptyFg"], None)
+ok("Enter the FOB cost" in C["emptyLine"], "C3b and the line asks for one")
+eq("C3c and the FG box is left alone", C["emptyBox"], "")
+
+# A carton holding 0 units cannot be divided by, and must not read as one unit.
+ok("units per carton" in C["zeroUpc"]["gaps"], "C4  0 units per carton is a gap")
+eq("C4b and the freight term stays null", C["zeroUpc"]["freightUnit"], None)
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nD. A hand-typed FG is not taken back")
+# ══════════════════════════════════════════════════════════════════════
+D = run_node("d", CORE + DOM + """
+const out = {};
+const box = document.getElementById('cst-fg');
+const line = document.getElementById('cst-landed-out');
+
+clearAll(); set({ 'cst-fob': 2.03, 'cst-upc': 50, 'cst-cbm': 0.063488 });
+costingFreightEdit('freightPerCbm', '200'); costingFreightEdit('dutyPct', '7');
+costingLandedApply();
+out.derived = box.value;
+
+// he types a figure of his own
+box.value = '0.99'; costingFgTyped(box);
+out.manualFlag = costingFgManual();
+out.afterTyping = box.value;
+
+// and the builder must not take it back on the next keystroke on the card
+costingFreightEdit('freightPerCbm', '250');
+out.survives = box.value;
+out.offered = line.innerHTML;
+out.srcLine = document.getElementById('cst-fg-src').textContent;
+out.tip = line.title;
+
+// the link hands the box back
+costingFgClearManual();
+out.afterClear = box.value;
+out.flagAfterClear = costingFgManual();
+
+// and a programmatic refill from the catalogue is not a hand-typed figure
+box.value = '1.11'; costingFgTyped(box);
+out.flagBeforeRefill = costingFgManual();
+console.log(JSON.stringify(out));
+""")
+
+eq("D1  the builder fills the box", D["derived"], "%.4f" % LANDED)
+eq("D2  typing in it sets the manual flag", D["manualFlag"], True)
+eq("D2b and the figure is his", D["afterTyping"], "0.99")
+eq("D3  a later keystroke on the card does not take it back", D["survives"], "0.99")
+ok("use it" in D["offered"], "D3b and the derived figure is OFFERED, not forced")
+eq("D3c the FG box stops claiming the stack wrote it", D["srcLine"], "")
+ok("typed by hand" in D["tip"], "D3d and the tooltip says why")
+eq("D4  the link hands the box back", D["afterClear"], "%.4f" % (FOB + CBM / UPC * 250 + DUTY_U))
+eq("D4b and clears the flag", D["flagAfterClear"], False)
+
+# /!\ costingOnProduct FILLS cst-fg DIRECTLY from the catalogue. Leaving the
+# flag set would carry one product's override onto the next one.
+onprod = fn_flat("costingOnProduct")
+ok("delete f.dataset.manual" in onprod,
+   "D5  picking a product clears the manual flag")
+ok("costingLandedClear()" in onprod,
+   "D5b and New product empties the quote boxes rather than keeping the last one's")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nE. The two rates are shared, and they ship UNSEEDED")
+# ══════════════════════════════════════════════════════════════════════
+seed = FREIGHT_SEED
+# /!\ WHAT A LANE COSTS IS NOT THIS FILE'S TO INVENT - the grocery & mass
+# precedent from v12.74. A seeded $200/CBM would put a made-up number into
+# every product's cost and look exactly like a measured one.
+ok("freightPerCbm: null" in seed, "E1  the freight rate seeds as a gap")
+ok("dutyPct: null" in seed, "E1b and so does the duty rate")
+
+load = fn_flat("costingSettingsLoad")
+ok("'costing_freight'" in load, "E2  the settings read asks for the key")
+ok("_costingFreight = null;" in load,
+   "E2b and a failed read drops the rates with the channel set")
+save = fn_flat("costingSettingsSave")
+ok("key: 'costing_freight'" in save, "E3  and the save writes it back")
+
+E = run_node("e", CORE + DOM + """
+const out = {};
+out.seeded = Object.assign({}, costingFreight());
+costingFreightEdit('freightPerCbm', '200');
+costingFreightEdit('dutyPct', '7');
+out.typed = Object.assign({}, costingFreight());
+out.saves = global.SAVES;
+costingFreightEdit('dutyPct', '');
+out.cleared = costingFreight().dutyPct;
+costingFreightEdit('dutyPct', 'abc');
+out.junk = costingFreight().dutyPct;
+costingFreightEdit('dutyPct', '-4');
+out.negative = costingFreight().dutyPct;
+costingFreightEdit('dutyPct', '0');
+out.zero = costingFreight().dutyPct;
+costingFreightEdit('nonsense', '99');
+out.unknownKey = Object.keys(costingFreight()).sort();
+
+_costingFreight = { freightPerCbm: 150, dutyPct: 3 };
+costingFreightFill();
+out.filled = [document.getElementById('cst-frt').value,
+              document.getElementById('cst-duty').value];
+_costingFreight = { freightPerCbm: null, dutyPct: null };
+costingFreightFill();
+out.filledEmpty = [document.getElementById('cst-frt').value,
+                   document.getElementById('cst-duty').value];
+console.log(JSON.stringify(out));
+""")
+
+eq("E4  nothing is seeded", E["seeded"], {"freightPerCbm": None, "dutyPct": None})
+eq("E4b typed rates are kept", E["typed"], {"freightPerCbm": 200, "dutyPct": 7})
+ok(E["saves"] >= 2, "E4c and each edit queues a shared save", E["saves"])
+eq("E5  a cleared rate is a gap again", E["cleared"], None)
+eq("E5b junk is a gap, not NaN", E["junk"], None)
+eq("E5c a negative rate is refused", E["negative"], None)
+eq("E5d but 0 is a deliberate zero", E["zero"], 0)
+eq("E6  an unknown key writes nothing", E["unknownKey"], ["dutyPct", "freightPerCbm"])
+eq("E7  the boxes fill from the shared rates", E["filled"], ["150", "3"])
+eq("E7b and an unset rate leaves an empty box", E["filledEmpty"], ["", ""])
+
+init = fn_flat("costingInit")
+ok("costingFreightFill()" in init, "E8  boot fills them")
+
+# /!\ ONE READING OF THE RATE. costingFreightEdit is the only place that
+# decides what a typed rate MEANS, so the stack reads the store it writes -
+# not the input box a second time. Reading the box again would agree with
+# the store only while a keystroke was what last moved it, and every other
+# path (a settings load, a reset, another operator's change) would leave
+# the stack costing a rate the card is no longer showing.
+calcfn = fn_flat("costingLandedCalc")
+eq("E9  the stack reads the store", calcfn.count("costingFreight()"), 1)
+eq("E9b and never the box", calcfn.count("costingNum('cst-frt')")
+   + calcfn.count("costingNum('cst-duty')"), 0)
+eq("E9c nothing else in the file reads those boxes",
+   js.count("costingNum('cst-frt')") + js.count("costingNum('cst-duty')"), 0)
+eq("E9d and one function validates a typed rate",
+   js.count("function costingFreightEdit("), 1)
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nF. The quote rides along behind the one product writer")
+# ══════════════════════════════════════════════════════════════════════
+F = run_node("f", CORE + DOM + r"""
+const out = {};
+let SENT = [];
+let FAIL = null;
+global.getSB = async () => ({
+  from: t => ({ update: d => ({ eq: (c, v) => {
+    SENT.push({ table: t, data: d, on: v });
+    return Promise.resolve(FAIL ? { error: FAIL } : { error: null });
+  } }) })
+});
+allProducts = [{ master_id: 'SP-0681', title: 'Paper Cat Tunnel', case_qty: 12 }];
+cogsByMaster = { 'SP-0681': { landed_cost: 2.43 } };
+// the caches a case_qty write has to reach, and the surfaces it has to tell
+let records = [{ master_id: 'SP-0681', case_qty: 12 }];
+let AUDIT = [], RENDERS = 0;
+function logAudit(a, b) { AUDIT.push([a, b]); }
+function renderInventoryTbl() { RENDERS++; }
+function ipPageVisible() { return true; }
+
+(async () => {
+  clearAll(); set({ 'cst-fob': 2.03, 'cst-upc': 50, 'cst-cbm': 0.063488 });
+  out.full = await costingSaveQuoteFields('SP-0681');
+  out.fullSent = SENT.slice();
+  out.cached = [allProducts[0].carton_cbm, allProducts[0].case_qty,
+                cogsByMaster['SP-0681'].fob_cost];
+  out.records = records[0].case_qty;
+  out.audit = AUDIT.map(a => a[0]);
+  out.caseAudit = (AUDIT.find(a => a[0] === 'product.case_qty') || [])[1];
+  out.renders = RENDERS;
+
+  // /!\ ABSENT MEANS UNTOUCHED, NOT NULL (v12.04). A blank box must never
+  // wipe a figure the product already carries.
+  SENT = []; clearAll(); set({ 'cst-fob': 2.03 });
+  out.fobOnly = await costingSaveQuoteFields('SP-0681');
+  out.fobOnlySent = SENT.slice();
+
+  SENT = []; clearAll();
+  out.nothing = await costingSaveQuoteFields('SP-0681');
+  out.nothingSent = SENT.length;
+
+  SENT = []; clearAll(); set({ 'cst-fob': 2.03 });
+  out.noMid = await costingSaveQuoteFields('');
+  out.noMidSent = SENT.length;
+
+  // the migration has not been run yet
+  SENT = []; FAIL = { message: "column product_cogs.fob_cost does not exist" };
+  clearAll(); set({ 'cst-fob': 2.03 });
+  out.preMigration = await costingSaveQuoteFields('SP-0681');
+
+  FAIL = { message: "network unreachable" };
+  out.otherError = await costingSaveQuoteFields('SP-0681');
+
+  // 50.4 units per carton is not a thing
+  SENT = []; FAIL = null; clearAll(); set({ 'cst-upc': 50.4 });
+  allProducts[0].case_qty = 12; records[0].case_qty = 12;
+  await costingSaveQuoteFields('SP-0681');
+  out.rounded = SENT[0].data.case_qty;
+  // and a case pack that has not changed sends no write at all
+  SENT = []; clearAll(); set({ 'cst-upc': 50 });
+  await costingSaveQuoteFields('SP-0681');
+  out.unchangedSent = SENT.length;
+  console.log(JSON.stringify(out));
+})();
+""")
+
+# /!\ case_qty IS ITS OWN WRITE, because it is NOT this tab's column. It goes
+# through setProductCaseQty, which mirrors into `records` and logs the audit -
+# the two things a plain update beside carton_cbm would have dropped.
+eq("F1  a full quote writes case_qty, the cube and the FOB",
+   [x["table"] for x in F["fullSent"]], ["products", "products", "product_cogs"])
+eq("F1b the case pack goes through the one writer", F["fullSent"][0]["data"],
+   {"case_qty": 50})
+eq("F1c products gets only the cube", F["fullSent"][1]["data"], {"carton_cbm": CBM})
+eq("F1d product_cogs gets the FOB", F["fullSent"][2]["data"], {"fob_cost": FOB})
+eq("F1e all on the master id", sorted(set(x["on"] for x in F["fullSent"])), ["SP-0681"])
+eq("F1f and no warning", F["full"], "")
+eq("F1g the in-memory catalogue is patched, not re-queried",
+   F["cached"], [CBM, 50, FOB])
+# /!\ `records` IS WHAT THE INVENTORY GRID DIVIDES BY (v7.34). A write that
+# reached the database and not this array leaves the Cases column serving the
+# old divisor until a reload.
+eq("F1h and `records` is mirrored, so the Cases column is not stale",
+   F["records"], 50)
+ok("product.case_qty" in F["audit"], "F1i the case pack keeps its audit history")
+eq("F1j and the entry names the tab that set it",
+   F["caseAudit"]["source"], "costing_tab")
+eq("F1k and the from/to is the real change", [F["caseAudit"]["from"],
+   F["caseAudit"]["to"]], [12, 50])
+ok("product.landed_quote" in F["audit"], "F1l and the quote itself is audited")
+ok(F["renders"] >= 1, "F1m a visible Inventory grid is repainted", F["renders"])
+
+eq("F2  a blank box sends nothing for that field",
+   [x["table"] for x in F["fobOnlySent"]], ["product_cogs"])
+eq("F2b so products is not touched at all",
+   [x["data"] for x in F["fobOnlySent"]], [{"fob_cost": FOB}])
+eq("F3  no quote at all sends no write", F["nothingSent"], 0)
+eq("F3b and reports nothing", F["nothing"], "")
+eq("F4  no master id sends no write", F["noMidSent"], 0)
+
+# /!\ THE PRODUCT IS ALREADY SAVED WHEN THIS RUNS. A failure here must report
+# itself and must never read as a product that did not save (v10.19).
+ok("supabase_v12_77_landed_cost.sql" in F["preMigration"],
+   "F5  a missing column names the migration", F["preMigration"])
+ok(WARN in F["preMigration"], "F5b and it is flagged")
+ok("did not save" in F["otherError"] and "unreachable" in F["otherError"],
+   "F5c any other error surfaces as itself", F["otherError"])
+ok("supabase_v12_77" not in F["otherError"],
+   "F5d and does not blame the migration")
+eq("F6  a fractional case qty is rounded, not stored", F["rounded"], 50)
+eq("F6b an unchanged case pack sends no write", F["unchangedSent"], 0)
+
+# ══════════════════════════════════════════════════════════════════════
+print(chr(10) + "I. One case_qty writer, and the Chewy tab calls it too")
+# ══════════════════════════════════════════════════════════════════════
+# /!\ chewyCaseSave HAS BEEN THE ONLY WRITER OF THIS COLUMN SINCE v10.14, and
+# the first cut of this release copied its update and left behind the mirror,
+# the audit entry and the repaint. Copying is what hard rule #1 forbids: the
+# core is lifted and both surfaces call it.
+eq("I1  the column is updated in exactly one place",
+   js.count("update({ case_qty:"), 1)
+eq("I1b in the one writer", fn_flat("setProductCaseQty").count("update({ case_qty:"), 1)
+chewy = fn_flat("chewyCaseSave")
+ok("setProductCaseQty(masterId, val, 'chewy_cost_tab')" in chewy,
+   "I2  the Chewy tab delegates")
+eq("I2b and keeps no copy of the update", chewy.count("from('products')"), 0)
+eq("I2c nor of the mirror", chewy.count("r.case_qty = val"), 0)
+eq("I2d nor of the audit", chewy.count("logAudit('product.case_qty'"), 0)
+# its own input handling, alert and repaint are the TABLE's, not the column's
+ok("alert('Could not save units per case" in chewy, "I2e its alert stays")
+ok("renderChewyPnlCost();" in chewy, "I2f and its repaint stays")
+eq("I3  the Costing tab delegates too",
+   fn_flat("costingSaveQuoteFields").count("setProductCaseQty("), 1)
+eq("I3b and never updates the column itself",
+   fn_flat("costingSaveQuoteFields").count("case_qty:"), 0)
+eq("I4  one audit action for the column", js.count("logAudit('product.case_qty'"), 1)
+
+saver = fn_flat("costingSaveAsProduct")
+eq("G1  both save paths carry the quote", saver.count("costingSaveQuoteFields("), 2)
+# /!\ ORDER MATTERS ON THE CREATE PATH: costingOnProduct REFILLS these boxes
+# from the catalogue, so running it first would read back the nulls this write
+# is about to fix.
+ci = saver.index("const warn = await costingSaveQuoteFields(mid);")
+ok(ci < saver.index("costingOnProduct();", ci - 400) if "costingOnProduct();" in saver[ci:]
+   else True, "G1b and the create path writes BEFORE it refills")
+ok(saver.index("costingOnProduct();") > ci, "G1c (ordered)")
+ok("await saveProduct();" in saver, "G2  and the one product writer is still saveProduct")
+eq("G2b this tab still writes no product row itself",
+   saver.count("from('products')"), 0)
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nH. The export carries the stack, and the census holds")
+# ══════════════════════════════════════════════════════════════════════
+csv = fn_flat("downloadCostingCSV")
+ok("# Landed cost:" in csv, "H1  the CSV names the landed stack (RULES.md #12)")
+ok("no quote entered" in csv, "H1b and says so when there is none")
+ok("CBM/unit" in csv, "H1c and carries the derivation, not just the answer")
+ok("costingLandedCalc()" in csv, "H1d read from the shipped builder, not re-derived")
+
+eq("H2  one landed builder", js.count("function costingLandedCalc("), 1)
+eq("H2b one applier", js.count("function costingLandedApply("), 1)
+eq("H2c one shared-rate accessor", js.count("function costingFreight("), 1)
+# /!\ THE FG BOX IS STILL ONE BOX. A second cost input beside it would be the
+# divergence every one of these releases exists to stop.
+eq("H3  one FG input", s.count('id="cst-fg"'), 1)
+eq("H3b and one reader of it", js.count("costingNum('cst-fg')"), 1)
+
+# RULES.md #1 - the visible line is the stack, and everything else is title.
+render = fn_flat("costingLandedRender")
+ok("el.title = tip.join(' ')" in render, "H4  the derivation is a tooltip")
+ok("Enter the FOB cost from the quotation" in render,
+   "H4b and the empty state is one short sentence")
+def visible(html):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]*>", "", html)).strip()
+for lbl, html in [("a stack with two gaps", C["noRatesLine"]),
+                  ("the empty state", C["emptyLine"])]:
+    v = visible(html)
+    ok(len(v) < 110, "H4c %s is inside the budget (%d chars)" % (lbl, len(v)), v)
+
+ok(os.path.exists(os.path.join(ROOT, "supabase_v12_77_landed_cost.sql")),
+   "H5  the migration is written")
+mig = io.open(os.path.join(ROOT, "supabase_v12_77_landed_cost.sql"),
+              encoding="utf-8").read()
+ok("add column if not exists carton_cbm" in mig, "H5b products.carton_cbm")
+ok("add column if not exists fob_cost" in mig, "H5c product_cogs.fob_cost")
+ok("units_per_carton" not in mig, "H5d and no second units-per-carton column")
+ok("drop column" in mig, "H5e with a rollback beside it")
+
+for stem in "bcdef":
+    p = os.path.join(ROOT, "tests", "_v1277_%s.js" % stem)
+    if os.path.exists(p):
+        os.remove(p)
+
+print("\n%d passed, %d failed" % (passed, failed))
+sys.exit(1 if failed else 0)

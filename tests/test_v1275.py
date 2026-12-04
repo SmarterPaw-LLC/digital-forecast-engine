@@ -32,6 +32,7 @@ js   = max(re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", s), key=len)
 doc  = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8", newline="").read()
 
 MDOT = chr(0x00B7)
+NL = chr(10)
 passed = failed = 0
 
 
@@ -58,6 +59,9 @@ def fn_flat(name):
     if js[max(0, i - 6):i] == "async ":
         i -= 6
     return js[i:js.index("\n}", i) + 2]
+
+
+FREIGHT_SEED = re.search(r"const COSTING_FREIGHT_DEFAULT = \{[^}]*\};", js).group(0)
 
 
 def const_block(name, close):
@@ -366,7 +370,19 @@ function costingFillProductPicker() { PICKER++; }
 function costingOnProduct() {}
 function costingRenderOut() {}
 function costingPrimaryPrice() { return { price: 1.7955, label: 'Pet specialty retail' }; }
-""" + save_fn + """
+let cogsByMaster = {}, records = [];
+function logAudit() {}
+function renderInventoryTbl() {}
+function ipPageVisible() { return false; }
+// v12.77 - costingSaveAsProduct now carries the supplier quote down behind
+// saveProduct, so the real helpers are lifted rather than stubbed: node
+// --check passes a cross-function reference that throws at runtime
+// (RULES.md #24), which is exactly how this suite went red.
+// /!\ THE QUOTE BOXES ARE EMPTY IN THIS HARNESS, so it returns '' without
+// sending anything - which is itself the guarantee that a save with no quote
+// entered is unchanged from v12.75.
+""" + FREIGHT_SEED + (NL + "let _costingFreight = null;" + NL)
+    + fn_flat("costingFreight") + fn_flat("costingLandedCalc") + fn_flat("setProductCaseQty")     + fn_flat("costingSaveQuoteFields") + save_fn + """
 (async () => {
   const out = {};
   const reset = (vals, verdict) => {

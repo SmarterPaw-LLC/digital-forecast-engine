@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.76** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.77** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,162 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.77 - a landed cost is FOB + freight + duty, and now there are boxes for it
+
+- **Jason, 2026-12-04**, with a factory quotation open beside the tab:
+  *"i don't have a place to add those details here"*
+
+### /!\ THE APP HAS DEFINED THIS MEASURE SINCE v4.x AND NEVER HELD ITS TERMS
+The COGS page's own Landed column tooltip reads *"Raw cost of goods landed:
+**FOB + freight + import duty**"* - three named terms, and a grep of the
+shipped file finds **zero** inputs for any of them (0 CBM, 0 FOB, 0 duty).
+So every supplier quotation had to be converted to one number by hand,
+outside the app, and what went in was the answer with its derivation thrown
+away. Costing took two numbers: MSRP, and FG.
+
+### The 261027 quotation, which is section B
+| from the quote | per unit |
+|---|---|
+| FOB Shanghai $2.03, 50 per master carton, 0.063488 CBM/carton | **0.00126976 CBM** |
+| 3,000 pcs = 60 cartons | 3.81 CBM against 534 kg, so **volume governs** |
+| freight at $200/CBM | **$0.2540** |
+| duty at 7% of FOB | **$0.1421** |
+| **FG** | **$2.4261** |
+
+- /!\ **AND THE TEST DOES NOT STOP AT THE SUM.** It drives that figure on
+  through the shipped `costingRowCalc`, because the point is not that the card
+  adds three numbers: it is that the number it makes is the unit cost every
+  route to market is then judged on. At a $13.11 MSRP, Chewy prices at $6.16
+  and returns 37.6% - and B6 requires the row's `cost.v` to BE the landed cost.
+- /!\ **DUTY IS CHARGED ON THE FOB, NOT ON THE LANDED COST.** It is assessed
+  on the entered value, which on FOB terms is the FOB price, so freight is not
+  in that base. The label says `% of FOB` rather than leaving it to be guessed.
+- /!\ **THE CARTON CUBE IS AN INPUT AND THE ITEM WEIGHT IS NOT**, because a
+  light bulky item is rated on volume. B9c pins that on this quote's own
+  numbers rather than asserting it.
+
+### /!\ A RATE NOBODY HAS TYPED IS A GAP, NOT A RATE OF ZERO
+Both shared rates ship **unseeded** - the grocery & mass precedent from v12.74
+(RULES.md #11). What a lane costs is not this file's to invent, and a seeded
+$200/CBM would put a made-up number into every product's cost looking exactly
+like a measured one.
+
+    $2.0300 FOB + $0.2540 freight + duty not set = $2.2840 FG
+
+- **fg is still offered on a partial stack**, because a quote with no duty
+  rate yet is worth pricing - but `gaps` rides beside it, the line is orange,
+  it names the term, and the tooltip says *"costed at nothing until it is"*.
+- /!\ **A RATE TYPED AS 0 IS A DELIBERATE "no such charge"** and is not a
+  gap - the same rule the five Selling cost lines already run on. C2 drives
+  both so the two can never collapse into one.
+
+### /!\ "DON'T BREAK EXISTING" IS THE FG BOX, AND IT IS SECTION D
+`cst-fg` was an INPUT before this release and some products carry a landed
+cost with no quotation behind it. A builder that silently took that box back
+would be a regression dressed as a feature.
+
+| | |
+|---|---|
+| no FOB entered | the box is untouched, exactly as before |
+| a quote entered | the box is filled, and says `↙ from the landed cost below` |
+| **typed by hand** | **it stays**, and the derived figure is offered as `use it` |
+| a product picked | the flag is cleared, because a refill is not a hand-typed figure |
+
+Same `dataset.manual` idiom the product card's COGS blocks already use
+(hard rule #1), and D5 pins that `costingOnProduct` clears it - a flag left
+set would carry one product's override onto the next.
+
+### /!\ AND THE FIRST CUT BROKE THE ONE case_qty WRITER. FOUND BY READING.
+`chewyCaseSave` has written `products.case_qty` since v10.14 and does three
+things my update did not:
+
+| | |
+|---|---|
+| mirrors into **`records`** | what the Inventory Planning Cases column divides by |
+| logs **`product.case_qty`** | so the column has a history |
+| repaints a visible Inventory grid | v12.57's `ipPageVisible` |
+
+So a case pack set on Costing would have reached the database and left the
+grid serving the old divisor until a reload - **v7.34's defect, reintroduced
+from a second surface**, and its own comment names the consequence: *"exactly
+the silent-staleness class that fix existed for."*
+
+The core is lifted into **`setProductCaseQty`** and both surfaces call it. The
+Chewy tab keeps its input handling, its alert and its two repaints, because
+those are that table's and not the column's. `test_v1014` re-points its three
+static assertions at the writer that now holds them - every behaviour test in
+that suite still reaches them THROUGH `chewyCaseSave`, which is what makes it
+the check that the lift dropped nothing.
+
+- /!\ **I ALMOST COPIED IT INSTEAD.** The census pins `update({ case_qty:` at
+  **1** in the whole file so the next surface cannot.
+
+### /!\ AND DRIVING THE REAL CARD FOUND A SECOND READING OF ONE NUMBER
+Not by reading it - by running it in the browser (RULES.md #18).
+`costingFreightEdit` parses and validates a typed rate into `_costingFreight`
+(blank is a gap, junk is a gap, a negative is refused, 0 is deliberate), and
+`costingLandedCalc` then went and read the **input box** again with
+`costingNum`. Two answers to one question, agreeing only while a keystroke was
+what last moved it - a settings load, a reset, or another signed-in operator's
+change would have had the stack costing a rate the card was not showing. The
+store is the value; the box is the editor. E9 pins it at one reading.
+
+### Where each term lives, and why
+| | |
+|---|---|
+| FOB | `product_cogs.fob_cost` - a cost fact, per product |
+| carton cube | `products.carton_cbm` - a physical fact, per product |
+| units per carton | **`products.case_qty`** - the column that already means it |
+| freight $/CBM, duty % | `app_settings.costing_freight`, **shared**, like the Selling cost rates |
+
+- /!\ **UNITS PER CARTON IS NOT A NEW COLUMN.** `products.case_qty` already
+  means units per case and Inventory Planning already divides by it, so a
+  `units_per_carton` would be one measure under two labels (rule 3a). A4 pins
+  it at zero occurrences in the file AND in the migration.
+- **An ocean rate and a duty rate belong to a lane, not to a SKU**, which is
+  why those two are company-wide and need no migration.
+- /!\ **THE QUOTE WRITE RIDES BEHIND `saveProduct`, NOT BESIDE IT.** There is
+  still exactly one product writer; this adds two columns that writer has no
+  field for, after it has already landed the row. A failure there reports
+  itself and **never reads as a product that did not save** (v10.19) - and if
+  the migration has not been run, it names the file.
+
+### Verification
+- `node --check` clean - **207 suites green** - new `tests/test_v1277.py` (140).
+- **The real `costingLandedCalc`, `costingLandedApply`, `costingLandedRender`,
+  `costingFgTyped`, `costingFreightEdit`, `costingFreightFill`,
+  `setProductCaseQty` and `costingSaveQuoteFields` driven** against a stand-in
+  DOM whose `.value` stringifies the way `HTMLInputElement` does and whose
+  `dataset` is real, over the quotation, both rates missing, both typed as 0,
+  no FOB at all, a 0-unit carton, a hand-typed FG, the pre-migration column
+  error, and an unchanged case pack.
+- **And driven again in the live page**: $2.4261 off the quotation's own
+  figures, the FG box filled to four places, the stack line at 57 characters,
+  all seven routes repriced on it, a cleared duty rate turning the line orange,
+  and the console clean.
+- `test_v1014` and `test_v1275` re-pointed to the guarantee, neither loosened.
+
+### Still open
+- /!\ **JASON HAS TO RUN `supabase_v12_77_landed_cost.sql`.** Two columns,
+  `if not exists`, nothing backfilled. Until then the card computes and the two
+  per-product fields do not persist - the note says so and names the file.
+- /!\ **THE FREIGHT AND DUTY RATES ARE NOT SET.** They ship as gaps on
+  purpose; both are his to type once, and they are then shared.
+- /!\ **THERE IS NOWHERE FOR THE MOQ.** This quote is priced at 3,000 pcs and
+  the card does not record that the figure is tied to that quantity. A second
+  quote at a different break would overwrite the first with nothing saying so.
+- /!\ **THE CARTON DIMS ARE NOT STORED, ONLY THE CBM.** The quote gives
+  62 x 32 x 32 cm; the hint carries the conversion and the box takes the result.
+- /!\ **THE QUOTE FIELDS ARE ON THE COSTING TAB ONLY.** The product card has
+  no FOB or carton-cube field, so a product opened there shows a landed cost
+  with its derivation invisible.
+- /!\ **ONE RATE PAIR FOR EVERY LANE.** A second supplier on a different lane
+  would need a per-product override; `fob_cost` is per product and the two
+  rates are not.
+- /!\ **NO FELINE GOOD PRODUCT EXISTS YET** (v12.76), and **felinegood.com is
+  its own Shopify store**.
+- Everything on the v12.76 list.
 
 ## v12.76 - one brand list, and a fourth brand is four lines
 

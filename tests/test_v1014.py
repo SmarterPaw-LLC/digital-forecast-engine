@@ -54,7 +54,12 @@ def fn(name):
     return js[m.start() + 1:j + 1]
 
 
-SLICES = [fn('chewyCaseSave'), fn('chewyCaseKey')]
+# v12.77 - the update, the cache mirror and the audit entry moved into
+# setProductCaseQty so the Costing tab could call them instead of copying
+# them. Every guarantee below is unchanged and is still reached THROUGH
+# chewyCaseSave, which is what makes this suite the check that the lift
+# did not drop anything.
+SLICES = [fn('setProductCaseQty'), fn('chewyCaseSave'), fn('chewyCaseKey')]
 
 HARNESS = r'''
 // ── stubs ──
@@ -68,6 +73,7 @@ const alert = m => alerts.push(m);
 const document = { getElementById: () => null };
 function renderChewyPnlCost() { renders++; }
 function renderInventoryTbl() {}
+function ipPageVisible() { return false; }
 function logAudit(a, d) { auditEvents.push({ a, d }); }
 let _sbError = null;
 async function getSB() {
@@ -235,11 +241,20 @@ sok('input.focus()' in edit and 'input.select()' in edit, 'the editor focuses an
 sok("type=\\\"number\\\"" in edit or 'type="number"' in edit, 'numeric input')
 
 save = fn('chewyCaseSave')
-sok("from('products')" in save, 'writes to products (case_qty is a product field)')
-sok('allProducts' in save and 'records' in save, 'mirrors both in-memory caches')
+# v12.77 - these three are properties of the COLUMN, not of this table's cell
+# editor, and they moved into setProductCaseQty when the Costing tab needed
+# them too. Re-pointed at the writer that holds them; every behaviour test
+# above still reaches them through chewyCaseSave, which is the part that
+# matters. A second copy of them here is what the lift exists to prevent.
+writer = fn('setProductCaseQty')
+sok("from('products')" in writer, 'writes to products (case_qty is a product field)')
+sok('allProducts' in writer and 'records' in writer, 'mirrors both in-memory caches')
+sok('renderInventoryTbl' in writer, 'refreshes Inventory Planning when it is on screen')
+sok("setProductCaseQty(masterId, val, 'chewy_cost_tab')" in save,
+    'and this cell editor delegates to it rather than keeping a copy')
+sok("from('products')" not in save, 'with no second update left behind')
 sok("input.dataset.cancelled = '1';" in save, 'claims the edit so a trailing blur no-ops')
 sok('renderChewyPnlCost()' in save, 're-renders so the row recomputes in place')
-sok('renderInventoryTbl' in save, 'refreshes Inventory Planning when it is on screen')
 
 key = fn('chewyCaseKey')
 sok('chewyCaseSave(masterId, input)' in key, 'Enter saves DIRECTLY, not via blur()')
