@@ -107,7 +107,19 @@ the standard stack: **Pet specialty retail, Grocery & mass, Discount
 retailers, Two-step distributor**.
 
 ### Verification
-- `node --check` clean - the costing suites green.
+- `node --check` clean - **212 suites green** - new `tests/test_v1284.py`
+  (37).
+- /!\ **THE PRE-v12.84 LOADER READ IS REPRODUCED BESIDE THE SHIPPED ONE**
+  (section A), lifted out of the shipped branch rather than retyped: on a
+  saved `{v: 0.05, basis: 'unit'}` the old one returns the SEEDED 3 and
+  charges 11% of price, the shipped one keeps the five cents and charges 8%
+  plus $0.05. A pre-v12.81 set of plain numbers is byte-identical on both.
+- **The real `costingChanStack`, `costingChanDed`, `costingChanTermCell`
+  and `costingChanTermsClear` driven** against a stand-in DOM: an override,
+  its neighbour, a 0 against a blank, a clear, a junk basis and a channel
+  that is not in the set.
+- /!\ **C1 IS THE PROMISE AS AN EQUALITY** - an un-overridden route's
+  deduction IS `costingTermsPct` / `costingTermsFlat`, over a mixed stack.
 - **Driven in the live page**: an override moving one route and not its
   neighbours, a cleared box inheriting again (11%, *the standard cost-out
   above*), a second override at 5% reading 15%, `Use the standard` returning
