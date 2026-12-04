@@ -431,10 +431,18 @@ ok(i_pricing < i_amazon, "H1c ahead of the Amazon fall-through it used to reach"
 
 csv_fn = fn_flat("downloadCostingCSV")
 ok("_costingLastRows" in csv_fn, "H2  the file is written from the rendered rows")
-eq("H2b and never re-derives the table", csv_fn.count("costingRowCalc("), 0)
+# /!\ v12.80 LAID THE FILE OUT LIKE THE WORKBOOK, so the Inputs and
+# waterfall sections do price the primary route and the alternate supplier.
+# The guarantee is about the TABLE: its rows are the rendered ones, never
+# re-derived, so the file and the screen cannot disagree about a route.
+flat = csv_fn[csv_fn.rindex("_costingLastRows.forEach"):]
+eq("H2b and the table is never re-derived", flat.count("costingRowCalc("), 0)
 for col in ["our_price", "unit_cost", "gm_per_unit", "gm_pct", "max_cost_at_target", "gaps"]:
     ok("'%s'" % col in csv_fn, "H3  the CSV carries %s" % col)
-ok("Selling cost lines:" in csv_fn, "H3b and the inputs behind it, in the header lines")
+# the five Selling cost lines are numbered rows 6-10 of the waterfall now,
+# each with its own rate, rather than one summary header line.
+ok("COSTING_TERM_LINES.forEach" in csv_fn,
+   "H3b and the inputs behind it, line by line")
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nI. The tab strip, and the house rules")

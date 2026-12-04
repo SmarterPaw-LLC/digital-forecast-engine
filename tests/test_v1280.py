@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+r"""v12.80 - the Costing CSV is the workbook's layout, and a rate SAVES.
+
+Jason, 2026-12-04: "i need to be able to export a csv from this page and it
+format like the excel i uploaded" ... "i loaded a product, set the FOB cost,
+then reloaded it and it hadn't save. wtf is this page even doing?"
+
+/!\ THE SAVE DEFECT IS SECTION A AND IT IS THE REAL ONE. costingSaveQuoteFields
+was called from ONE place - behind the Create / Update product button - so
+every per-product figure on the card persisted nothing, while the shared rate
+in the box beside it saved itself through costingSaveSoon. Two inputs on one
+row, one of which keeps your figure.
+
+/!\ AND SECTION D IS THE SECOND HALF OF IT. A per-product rate lives only in
+its box until it is saved, so any structural rebuild - naming an alternate
+supplier, switching a basis - threw it away. Driven here on the alt-label path,
+which is how it was found.
+"""
+import io, json, os, re, subprocess, sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SP = os.path.join(ROOT, "tests")
+NL = chr(10)
+MDOT = chr(0x00B7)
+
+passed = failed = 0
+
+
+def ok(cond, label, got=None):
+    global passed, failed
+    if cond:
+        passed += 1; print("  ok    " + label)
+    else:
+        failed += 1
+        print("  FAIL  " + label + ("" if got is None else "  got: " + repr(got)))
+
+
+def eq(label, got, want):
+    ok(got == want, label, None if got == want else "%r want %r" % (got, want))
+
+
+def near(label, got, want, tol=5e-5):
+    good = got is not None and abs(float(got) - float(want)) <= tol
+    ok(good, label, None if good else "%r want %r" % (got, want))
+
+
+s = io.open(os.path.join(ROOT, "index.html"), encoding="utf-8", newline="").read()
+blocks = re.findall(r"<script[^>]*>([\s\S]*?)</script>", s)
+js = max(blocks, key=len)
+
+
+def fn_flat(name):
+    i = js.index("function " + name + "(")
+    if js[max(0, i - 6):i] == "async ":
+        i -= 6
+    return js[i:js.index(NL + "}", i) + 2]
+
+
+def run_node(stem, body):
+    path = os.path.join(SP, "_v1280_%s.js" % stem)
+    io.open(path, "w", encoding="utf-8", newline="\n").write(body)
+    r = subprocess.run(["node", path], capture_output=True, text=True, encoding="utf-8")
+    if r.returncode != 0:
+        print(r.stdout[-3000:]); print(r.stderr[-3000:])
+        raise SystemExit("node failed: " + path)
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+# ══════════════════════════════════════════════════════════════════════
+print("A. A per-product figure saves itself, like the shared rate beside it")
+# ══════════════════════════════════════════════════════════════════════
+eq("A1  one saver", js.count("function costingQuoteSave("), 1)
+eq("A1b and one verified writer behind it",
+   js.count("function costingSaveQuoteFields("), 1)
+saver = fn_flat("costingQuoteSave")
+eq("A1c which it calls once", saver.count("costingSaveQuoteFields("), 1)
+
+# /!\ IT RESOLVES THE PICKER RATHER THAN TRUSTING A BOX (v12.78). A half-typed
+# search must not write one product's quotation onto another.
+ok("costingProductSel()" in saver, "A2  it resolves the product")
+ok("if (!sel.mid) return;" in saver, "A2b and an unresolved box writes nothing")
+# /!\ AND A FAILED WRITE SAYS SO (v10.19). Silence after a write that did not
+# land is the whole complaint this release answers.
+ok("\\u26a0" in saver or chr(0x26A0) in saver, "A3  a failure is flagged")
+ok("saved to" in saver, "A3b and a success names the row")
+
+# every per-product input on the card
+for fid in ("cst-size", "cst-upc", "cst-cbm", "cst-run", "cst-size-uom", "cst-run-uom"):
+    blk = s[s.index('id="%s"' % fid):]
+    blk = blk[:blk.index(">")]
+    ok("costingQuoteSave()" in blk, "A4  %s saves on change" % fid)
+    if fid.endswith("-uom"):
+        continue
+    # /!\ ON change, NOT ON input - one write per committed edit, not one per
+    # keystroke, which is the v12.78 rule on the same card.
+    ok('onchange="costingQuoteSave()"' in blk, "A4b and on change, not input: %s" % fid)
+
+rl = fn_flat("costingRenderLines")
+eq("A5  a generated rate box saves on change", rl.count("'costingQuoteSave()'"), 2)
+ok("onc ? ' onchange=\"' + onc" in rl, "A5b through the one input builder")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nB. Three figures were computed inside renderers, and now are not")
+# ══════════════════════════════════════════════════════════════════════
+# /!\ A CSV THAT RE-DERIVES WHAT THE CARD SHOWS CAN PRINT A DIFFERENT NUMBER -
+# the v12.38 rule. Each figure is one function; the renderer formats it and the
+# exporter writes it.
+for name, renderer in [("costingPerSizeCalc", "costingPerSizeRender"),
+                       ("costingAltCalc", "costingAltRender"),
+                       ("costingSensCalc", "costingSensRender")]:
+    eq("B1  one %s" % name, js.count("function " + name + "("), 1)
+    ok(name + "(" in fn_flat(renderer), "B1b and %s reads it" % renderer)
+    ok(name + "(" in fn_flat("downloadCostingCSV"), "B1c and so does the CSV")
+
+# and the renderers no longer do the arithmetic themselves
+sens = fn_flat("costingSensRender")
+eq("B2  the strip does no arithmetic of its own", sens.count("1 - ded / 100"), 0)
+per = fn_flat("costingPerSizeRender")
+eq("B2b nor does the per-size line", per.count("/ r.size"), 0)
+
+# /!\ AND THE SIZE CEILINGS COME OFF THE SAME CALC AS THE CELLS BESIDE THEM.
+sz = fn_flat("costingSensSizeHtml")
+ok("k.sizes" in sz, "B3  the size ceilings read the shared calc")
+eq("B3b and recompute nothing", sz.count("costingLandedCalc("), 0)
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nC. The exporter's landed-cost line was DEAD, and is gone")
+# ══════════════════════════════════════════════════════════════════════
+# /!\ v12.79 REMOVED fob / freightUnit / dutyUnit FROM THE RETURN and the
+# exporter kept reading them, so it printed "no quote entered" on a fully
+# costed product. The suite checked this function for other things.
+csv = fn_flat("downloadCostingCSV")
+for dead in ("lc.fob", "lc.freightUnit", "lc.dutyUnit", "lc.rate", "lc.duty"):
+    eq("C1  no dead read: %s" % dead, csv.count(dead), 0)
+eq("C1b and nothing else in the file reads them either",
+   js.count("lc.freightUnit") + js.count("lc.dutyUnit"), 0)
+# the figures it prints instead come from the line list
+ok("r.lines.forEach" in csv, "C2  the waterfall is written from the lines")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nD. A rebuild carries a rate that is only in its box")
+# ══════════════════════════════════════════════════════════════════════
+ok("const keep = Object.assign({}, _costingLineVals || {});" in rl,
+   "D1  the rebuild snapshots what is typed")
+ok("_costingLineVals = keep;" in rl, "D1b and puts it back")
+
+CORE = NL.join([
+    fn_flat("esc2"),
+    re.search(r"const COSTING_LINE_BASES = \{[\s\S]*?\n\};", js).group(0),
+    re.search(r"const COSTING_UOM = \{[\s\S]*?\n\};", js).group(0),
+    re.search(r"const COSTING_SIZE_UOM_DEFAULT\s*=\s*[^\n]*;", js).group(0),
+    re.search(r"const COSTING_RUN_UOM_DEFAULT\s*=\s*[^\n]*;", js).group(0),
+    re.search(r"const COSTING_LINE_SEED = \[[\s\S]*?\n\];", js).group(0),
+    re.search(r"const COSTING_LINE_PRESETS = \{[\s\S]*?\n\};", js).group(0),
+    re.search(r"const COSTING_SENS_MARGINS = \[[^\]]*\];", js).group(0),
+    re.search(r"const COSTING_TARGET_DEFAULT\s*=\s*[^\n]*;", js).group(0),
+    re.search(r"const COSTING_CHANNEL_SEED = \[[\s\S]*?\n\];", js).group(0),
+    re.search(r"const COSTING_TERM_LINES = \[[\s\S]*?\n\];", js).group(0),
+    re.search(r"const COSTING_BASES = \{[\s\S]*?\n\};", js).group(0),
+    re.search(r"const COSTING_COST_LABELS = \{[\s\S]*?\n\};", js).group(0),
+    "let _costingLines = null; let _costingLineVals = null;",
+    "let _costingChannels = null; let _costingTerms = null;",
+    "let _costingLastRows = [];",
+    "let allProducts = []; let cogsByMaster = {};",
+    "function costingSaveSoon() {}",
+    "function costingRenderOut() {}",
+    "function costingRenderRows() {}",
+    "function costingSaveBtnEnable() {}",
+    # the real apply writes the FG box, which is what every route then reads
+    ("function costingLandedApply() { const k = costingLandedCalc();"
+     " const el = document.getElementById('cst-fg');"
+     " if (el && k.fg != null) el.value = k.fg.toFixed(4); costingLineOut(k); }"),
+    "function costingLandedClear() { _costingLineVals = null; costingRenderLines(); }",
+    "function productPickerLabel(p) { return p.master_id; }",
+    "function costingProductSel() { return { mid: '', raw: '', unresolved: false }; }",
+    fn_flat("costingNum"),
+    fn_flat("costingChannels"),
+    fn_flat("costingTerms"),
+    fn_flat("costingTermsPct"),
+    fn_flat("costingDedPct"),
+    fn_flat("costingCostFor"),
+    fn_flat("costingInputs"),
+    fn_flat("costingTargetFor"),
+    fn_flat("costingRowCalc"),
+    fn_flat("costingPrimaryPrice"),
+    fn_flat("costingLines"),
+    fn_flat("costingUomList"),
+    fn_flat("costingSelVal"),
+    fn_flat("costingLineRate"),
+    fn_flat("costingLineEdit"),
+    fn_flat("costingGrams"),
+    fn_flat("costingRunUnits"),
+    fn_flat("costingLandedCalc"),
+    fn_flat("costingAltLabel"),
+    fn_flat("costingPerSizeCalc"),
+    fn_flat("costingAltCalc"),
+    fn_flat("costingSensCalc"),
+    fn_flat("costingLineTip"),
+    fn_flat("costingLineOutHtml"),
+    fn_flat("costingLineOut"),
+    fn_flat("costingLineFill"),
+    fn_flat("costingRenderLines"),
+    fn_flat("costingLinesPreset"),
+    fn_flat("downloadCostingCSV"),
+])
+
+DOM = r"""
+const EL = {};
+function mk(tag) {
+  return { _v: '', tag: tag || 'input', dataset: {}, style: {}, title: '',
+    innerHTML: '', textContent: '', disabled: false,
+    get value() { return this._v; },
+    set value(x) { this._v = (x === null || x === undefined) ? '' : String(x); } };
+}
+global.document = {
+  getElementById: id => (EL[id] || (/^cst-/.test(id) ? (EL[id] = mk()) : null)),
+  createElement: () => ({ click() {}, style: {}, set href(v) { this._h = v; }, get href() { return this._h; } }),
+  body: { appendChild() {}, removeChild() {} },
+};
+global.URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
+global.CSVOUT = null;
+global.Blob = function (parts) { global.CSVOUT = parts[0]; };
+global.alert = m => { global.ALERT = m; };
+global.confirm = () => true;
+global.setTimeout = () => 0;
+function set(o) { for (const k in o) document.getElementById(k).value = o[k]; }
+"""
+
+D = run_node("rebuild", CORE + DOM + r"""
+const out = {};
+costingLinesPreset('tolling');
+set({ 'cst-size': 2.25, 'cst-msrp': 3.99, 'cst-run': 4000,
+      'cst-cl-tolling': 0.28, 'cst-cl-ingredient': 0.02,
+      'cst-cl-packaging': 0.06, 'cst-cl-delivery': 0 });
+out.before = costingLandedCalc().fg;
+
+// naming an alternate supplier is a STRUCTURAL change: it adds a column.
+document.getElementById('cst-alt-label').value = 'KC Treats';
+costingRenderLines();
+out.afterRebuild = costingLandedCalc().fg;
+out.boxes = ['tolling', 'ingredient', 'packaging', 'delivery']
+  .map(k => document.getElementById('cst-cl-' + k).value);
+
+// and a basis switch, which is the other structural path
+costingRenderLines();
+out.afterTwice = costingLandedCalc().fg;
+console.log(JSON.stringify(out));
+""")
+
+near("D2  the stack costs out before the rebuild", D["before"], 0.71)
+near("D3  AND AFTER IT - the typed rates survive", D["afterRebuild"], 0.71)
+eq("D3b every box still holds its figure", D["boxes"], ["0.28", "0.02", "0.06", "0"])
+near("D3c and a second rebuild changes nothing", D["afterTwice"], 0.71)
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nE. The file is the workbook's layout, driven")
+# ══════════════════════════════════════════════════════════════════════
+E = run_node("csv", CORE + DOM + r"""
+const out = {};
+costingLinesPreset('tolling');
+set({ 'cst-size': 2.25, 'cst-size-uom': 'oz', 'cst-msrp': 3.99,
+      'cst-run': 4000, 'cst-run-uom': 'lb', 'cst-upc': 50, 'cst-cbm': 0.063488,
+      'cst-cl-tolling': 0.28, 'cst-cl-ingredient': 0.02,
+      'cst-cl-packaging': 0.06, 'cst-cl-delivery': 0 });
+// the workbook's own selling-cost stack: 2 + 1 + 3 + 1 + 4 = 11%
+set({ 'cst-term-cash_discount': 2, 'cst-term-damages': 1, 'cst-term-coop': 3,
+      'cst-term-oh_handling': 1, 'cst-term-freight_out': 4 });
+// the card fills the FG box from the stack, and every route reads that box
+costingLandedApply();
+_costingLastRows = costingChannels().map(ch => ({ ch: ch, r: costingRowCalc(ch, costingInputs()) }));
+downloadCostingCSV();
+out.csv = global.CSVOUT;
+out.alert = global.ALERT || '';
+console.log(JSON.stringify(out));
+""")
+
+CSV = E["csv"] or ""
+lines = CSV.split(NL)
+ok(CSV, "E0  a file was written", E["alert"])
+if os.environ.get("DUMP"): print(CSV)
+
+
+def cell(label, col=3):
+    for ln in lines:
+        parts = next(csvrow(ln))
+        if len(parts) > 1 and parts[1] == label:
+            return parts[col] if len(parts) > col else ""
+    return None
+
+
+def csvrow(ln):
+    out, cur, q = [], "", False
+    i = 0
+    while i < len(ln):
+        c = ln[i]
+        if q:
+            if c == '"':
+                if i + 1 < len(ln) and ln[i + 1] == '"':
+                    cur += '"'; i += 1
+                else:
+                    q = False
+            else:
+                cur += c
+        elif c == '"':
+            q = True
+        elif c == ",":
+            out.append(cur); cur = ""
+        else:
+            cur += c
+        i += 1
+    out.append(cur)
+    yield out
+
+
+# /!\ THE WORKBOOK'S OWN FOUR COLUMNS AND ITS OWN SECTIONS, IN ITS ORDER.
+hdr = [ln for ln in lines if ln.startswith("#,Line,Rate,")]
+eq("E1  the header is #, Line, Rate, <size>", len(hdr), 1)
+ok(hdr and hdr[0].endswith("2.25 oz"), "E1b and the value column is headed by the size", hdr)
+
+SECTIONS = ["Inputs", "Cost waterfall ($/unit)", "Per-oz view",
+            "GM by channel", "Cost ceiling at target GM %",
+            "Max cost ($/unit) by retailer margin", "Minimum run"]
+pos = []
+for t in SECTIONS:
+    hit = [i for i, ln in enumerate(lines) if ln.startswith(",") and t in ln]
+    ok(len(hit) >= 1, "E2  section: %s" % t)
+    pos.append(hit[0] if hit else -1)
+eq("E2b and they are in the workbook's order", pos, sorted(pos))
+
+# ── the sheet's own numbers, out of the file ─────────────────────────
+near("E3  tolling, $0.28/oz x 2.25 oz (row 18)", float(cell("Tolling") or 0), 0.63)
+near("E4  FG (row 22)", float(cell("FG (finished goods cost)") or 0), 0.71)
+near("E5  our price at a 55% retailer margin (row 15)",
+     float(cell("Our price ($/unit) " + MDOT + " Pet specialty retail") or 0), 1.7955)
+near("E6  Selling cost (row 28)", float(cell("Selling cost", 2) or 0), 0.11)
+near("E7  GM $/u (row 29)", float(cell("GM $/u at $3.99 MSRP") or 0), 0.888)
+near("E8  consumer price per oz (row 33)",
+     float(cell("Consumer price ($/oz at MSRP)") or 0), 1.7733)
+near("E9  FG per oz (row 34)", float(cell("FG cost ($/oz)") or 0), 0.3156)
+near("E10 minimum run in units (row 72)", float(cell("Minimum run (units)") or 0), 28444)
+
+# /!\ AND THE FOUR MARGINS ARE THE SENSITIVITY STRIP'S OWN CELLS, so the file
+# and the card cannot name different ceilings.
+marg = [next(csvrow(ln))[2:4] for ln in lines if ln.startswith(",Retailer margin,")]
+eq("E11 four retailer-margin rows (rows 64-67)", len(marg), 4)
+eq("E11b at the declared margins", [m[0] for m in marg],
+   ["0.4500", "0.5000", "0.5500", "0.6000"])
+# /!\ AND 55% IS THE WORKBOOK'S OWN ROW 60 - $0.8798 max FG at a 40% target
+# over the 11% selling-cost stack, which is the figure v12.79 section B pins.
+near("E11c and 55% is the workbook's max FG (rows 60 / 66)", float(marg[2][1]), 0.8798)
+
+# /!\ THE FLAT TABLE IS KEPT. The workbook has no row for a per-route target,
+# a deduction source, a unit-cost source or a gap list - four facts the card
+# shows, and a layout is not worth losing them for.
+ok("channel,basis,retailer_pct" in CSV, "E12 every route is still exported in full")
+ok("target_pct" in CSV and "unit_cost_source" in CSV and "gaps" in CSV,
+   "E12b with the columns the layout has no row for")
+ok("Cat_Treat_Costing.xlsx" in CSV, "E13 and the file says what it is laid out like")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nF. Census")
+# ══════════════════════════════════════════════════════════════════════
+eq("F1  one Costing exporter", js.count("function downloadCostingCSV("), 1)
+# /!\ ONE RENDERER PER CONCEPT, each with a caller (the v12.79 rule).
+for name in ("costingLineOut", "costingRenderLines", "costingPerSizeRender",
+             "costingAltRender", "costingSensRender", "costingLineFill"):
+    eq("F2  one %s" % name, js.count("function " + name + "("), 1)
+    ok(js.count(name + "(") >= 2, "F2b and something calls it: %s" % name)
+
+chip = re.search(r"v(\d+\.\d+) " + MDOT + r" (\d{4}-\d{2}-\d{2})", s)
+ok(chip is not None, "F3  the version chip carries a real middot in markup")
+doc = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8", newline="").read()
+docv = re.search(r"current version \*\*v(\d+\.\d+)\*\*", doc)
+ok(docv is not None, "F3b CLAUDE.md names a version")
+eq("F3c the chip and CLAUDE.md name the SAME release",
+   chip.group(1) if chip else None, docv.group(1) if docv else None)
+ok("## v12.80 -" in doc, "F3d and this release has an entry")
+
+print("\n%d passed, %d failed" % (passed, failed))
+for stem in ("rebuild", "csv"):
+    try: os.remove(os.path.join(SP, "_v1280_%s.js" % stem))
+    except OSError: pass
+sys.exit(1 if failed else 0)

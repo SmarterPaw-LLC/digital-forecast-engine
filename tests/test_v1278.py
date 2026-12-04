@@ -466,7 +466,14 @@ print("\nG. One reader per box, and the writer refuses a gap")
 # /!\ TWO READINGS OF ONE BOX IS v12.77's E9 DEFECT. The box holds a label and
 # everything else keys on a master_id, so exactly one function converts.
 eq("G1  one costing resolver", js.count("function costingProductSel("), 1)
-eq("G1b read in exactly two places", js.count("costingProductSel()"), 3)
+# /!\ v12.80 ADDED A FOURTH READER AND IT IS THE SAVER. costingQuoteSave
+# resolves the picker rather than trusting the box, which is the whole point
+# of this release: a half-typed search must not write one product's
+# quotation onto another.
+eq("G1b read only by the handlers that need a product",
+   js.count("costingProductSel()"), 4)
+ok("costingProductSel()" in fn_flat("costingQuoteSave"),
+   "G1c including the quote saver")
 eq("G2  cst-product is touched by the reader and the writer only",
    js.count("getElementById('cst-product')"), 2)
 eq("G2b one writer", js.count("function costingSelectProduct("), 1)

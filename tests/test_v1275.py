@@ -513,7 +513,7 @@ print("\nH. The CSV carries the target it was judged on")
 # ══════════════════════════════════════════════════════════════════════
 csv_fn = fn_flat("downloadCostingCSV")
 ok("'target_pct'" in csv_fn, "H1  the per-row column is in the header row")
-ok("r.target == null ? '' : Number(r.target).toFixed(2)" in csv_fn,
+ok("c.target == null ? '' : Number(c.target).toFixed(2)" in csv_fn,
    "H1b written from the same row the table rendered")
 # /!\ AND THE CARD-LEVEL LINE IS GONE WITH THE CARD-LEVEL CONTROL. A file
 # header naming one target while every row carries its own is rule #8 in a
@@ -523,7 +523,10 @@ eq("H2  the context lines no longer name one target",
 cols = re.search(r"out\.push\(\['channel',([\s\S]*?)\]\.join\(','\)\);", csv_fn)
 ok(cols is not None, "H3  the header row is still one list")
 n_cols = len(re.findall(r"'[a-z_]+'", "['channel'," + cols.group(1) + "]"))
-rowblk = csv_fn[csv_fn.index("_costingLastRows.forEach"):]
+# /!\ THE LAST forEach IS THE FLAT TABLE. v12.80 writes the workbook layout
+# from an earlier one, and counting cells across both would compare this
+# header row against another section's rows.
+rowblk = csv_fn[csv_fn.rindex("_costingLastRows.forEach"):]
 n_cells = rowblk.count("\n      ")
 eq("H3b and the body writes exactly that many cells", n_cells, n_cols)
 

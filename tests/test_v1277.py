@@ -143,6 +143,9 @@ CORE = "\n".join([
     fn_flat("costingFgClearManual"),
     fn_flat("costingLandedApply"),
     fn_flat("costingLandedRender"),
+    fn_flat("costingPerSizeCalc"),
+    fn_flat("costingAltCalc"),
+    fn_flat("costingSensCalc"),
     fn_flat("costingPerSizeRender"),
     fn_flat("costingAltRender"),
     fn_flat("costingSensRender"),
@@ -759,9 +762,18 @@ eq("G2b this tab still writes no product row itself",
 print("\nH. The export carries the stack, and the census holds")
 # ══════════════════════════════════════════════════════════════════════
 csv = fn_flat("downloadCostingCSV")
-ok("# Landed cost:" in csv, "H1  the CSV names the landed stack (RULES.md #12)")
-ok("no quote entered" in csv, "H1b and says so when there is none")
-ok("CBM/unit" in csv, "H1c and carries the derivation, not just the answer")
+# /!\ v12.80 REPLACED A ONE-LINE SUMMARY WITH THE WATERFALL ITSELF, and the
+# old line was DEAD anyway - it read lc.fob / lc.freightUnit / lc.dutyUnit,
+# all removed in v12.79, so it printed "no quote entered" on a costed product.
+# The guarantee is unchanged and better served: the file carries the
+# DERIVATION, not just the answer (RULES.md #12).
+ok("'Cost waterfall ($/unit)'" in csv,
+   "H1  the CSV carries the stack line by line (RULES.md #12)")
+ok("o.rate == null ? 'not set' : o.rate" in csv,
+   "H1b each line's rate, and a gap says so")
+ok("'Carton CBM'" in csv and "'Units per master carton'" in csv,
+   "H1c and the carton figures the $/CBM line divides")
+ok("'FG (finished goods cost)'" in csv, "H1d down to the FG they add up to")
 ok("costingLandedCalc()" in csv, "H1d read from the shipped builder, not re-derived")
 
 eq("H2  one landed builder", js.count("function costingLandedCalc("), 1)

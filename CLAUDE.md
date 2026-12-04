@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.79** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.80** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,110 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.80 - the CSV is the workbook's layout, and a rate SAVES ITSELF
+
+- **Jason, 2026-12-04:** *"i need to be able to export a csv from this page and
+  it format like the excel i uploaded"* ... *"i loaded a product, set the FOB
+  cost, then reloaded it and it hadn't save. wtf is this page even doing?"*
+
+### /!\ THE SAVE DEFECT IS THE REAL ONE, AND IT IS SECTION A
+`costingSaveQuoteFields` was called from **one** place - behind the
+Create / Update product button - so every per-product figure on the card (the
+line rates, the size, the carton, the minimum run) was typed into a box that
+**persisted nothing**.
+
+- /!\ **AND THE BOX NEXT TO IT DID SAVE.** A shared rate goes through
+  `costingLineEdit` -> `costingSaveSoon`, so freight and duty kept themselves
+  while the FOB beside them did not. Two inputs on one row, one of which
+  quietly keeps your figure - there is no way to read that off the screen,
+  which is why it looks like the page lost the number rather than never having
+  been asked to keep it.
+- **`costingQuoteSave()` is the one saver**, on `change` rather than `input` -
+  one write per committed edit, not one per keystroke (the v12.78 rule on this
+  same card). It resolves the picker rather than trusting the box, so a
+  half-typed search cannot write one product's quotation onto another, and a
+  refusal reports itself by name (v10.19).
+
+### /!\ AND A REBUILD THREW AWAY WHAT WAS TYPED
+A per-product rate lives only in its box until it is saved, so **naming an
+alternate supplier** - or any other structural change - blanked every rate
+entered since the load. `costingRenderLines` snapshots the boxes into
+`_costingLineVals` before it rewrites them and puts them back after. D3 drives
+the alt-label path, which is how it was found.
+
+### /!\ AND THE KEYSTROKE BEFORE THAT ERASED ITSELF (v12.79c)
+`costingLandedApply` -> `costingLandedRender` -> `costingRenderLines` rewrote
+the row table, and every rate box carries `oninput="costingLandedApply()"` - so
+**the keystroke that entered a rate destroyed the input it was typed into.**
+That is v12.74's two-renders rule broken one card over; `costingRenderLines`
+now runs on a **list** change and `costingLineOut` writes the computed cells by
+id on every keystroke.
+
+### The file: `#, Line, Rate, <size>`, down the workbook's own sections
+| | |
+|---|---|
+| Inputs | size, MSRP, the retailer margin, every line rate, the target, the carton, our price |
+| Cost waterfall | the numbered lines, FG, the five Selling cost lines, Selling cost, GM $/u, GM % |
+| Per-oz view | consumer $, FG and GM, all per ounce (rows 33-35) |
+| the alternate supplier | its own COLUMN, plus FG / GM $/u / GM % / the delta (rows 38-41) |
+| GM by channel | all seven routes, three rows each (rows 49-57) |
+| Cost ceiling at target | Max cost, and a max $/size per `$/size` line (rows 60-61) |
+| Max cost by retailer margin | 45 / 50 / 55 / 60 (rows 64-67) |
+| Minimum run | as quoted, and in units (rows 70-73) |
+
+- /!\ **THE ROW LABELS ARE THE APP'S, NOT THE WORKBOOK'S.** `GM $/u`, `GM %`,
+  `Our price` and `Max cost` are this app's declared measures, and a CSV that
+  renames what the screen shows is rule 3a broken between a page and its own
+  export (the v12.65 `labelOf` rule). The LAYOUT is the workbook's; the
+  vocabulary stays the app's.
+- /!\ **THE FLAT TABLE IS KEPT, AT THE END.** The workbook has nowhere for a
+  per-route target, a deduction source, a unit-cost source or a gap list -
+  four facts the card shows. A layout is not worth losing them for.
+- Section E drives the sheet's own figures **out of the file**: $0.6300
+  tolling, **$0.7100 FG**, $1.7955 our price, 0.11 Selling cost, **$0.8880
+  GM $/u**, $1.7733/oz, $0.3156/oz, **28,444 units**, and $0.8798 at 55%.
+
+### /!\ AND THREE FIGURES WERE COMPUTED INSIDE RENDERERS
+The sensitivity strip, the per-size line and the alternate-supplier comparison
+each did their arithmetic inline, so a CSV that re-derived them could print a
+number the card does not show - the v12.38 rule, which is why the Seasonality
+exporter writes from the stashed chart. `costingPerSizeCalc`, `costingAltCalc`
+and `costingSensCalc` are one function each; the renderer formats and the file
+writes, and B1c requires the exporter to read all three.
+
+### /!\ AND THE EXPORTER'S LANDED-COST LINE WAS ALREADY DEAD
+It read `lc.fob`, `lc.freightUnit`, `lc.dutyUnit`, `lc.rate` and `lc.duty` -
+**every one removed in v12.79** when the stack became a list - so it printed
+*"no quote entered"* on a fully costed product. v12.79 shipped that; the suite
+read this function for other things and never read this line. C1 pins all five
+at zero.
+
+### Verification
+- `node --check` clean - new `tests/test_v1280.py` (87).
+- **The real `downloadCostingCSV` driven** against a stand-in DOM and a stubbed
+  `Blob`, and the file **parsed back** section by section: the four columns,
+  the sections in the workbook's order, and nine of the sheet's own figures
+  read out of the cells.
+- **The real `costingRenderLines` driven over two rebuilds** with rates in the
+  boxes and nothing saved, requiring the stack to still cost out at $0.7100.
+- **And driven again in the live page**: the preset switched, the cat-treat
+  figures typed, an alternate supplier named mid-entry, every rate surviving,
+  and the file written in the layout above. Console clean but for the pane's
+  expected 401s.
+
+### Still open
+- /!\ **THE ALTERNATE SUPPLIER'S NAME IS STILL NOT SAVED** (v12.79). Its rates
+  land in `cost_lines` under `<key>__alt` with nothing recording whose they
+  are, so the CSV's column header is a per-session label.
+- /!\ **ONE SIZE PER EXPORT, NOT FIVE.** The workbook compares 2.25 / 2.6 /
+  2.7 / 2.75 / 3 oz side by side; the card holds one product at a time, so the
+  value column is that product's size and the alternate supplier is the second
+  column. Comparing fills means exporting twice.
+- /!\ **`costingQuoteSave` DOES NOT SAVE THE LINE LIST**, only the rates. The
+  list and the shared rates are `app_settings`, saved by `costingSaveSoon` on
+  their own path.
+- Everything on the v12.79 list.
 
 ## v12.79 - a cost stack is a list of NAMED LINES, and a product has a SIZE
 
