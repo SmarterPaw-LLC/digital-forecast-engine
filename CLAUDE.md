@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.78** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.79** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,220 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.79 - a cost stack is a list of NAMED LINES, and a product has a SIZE
+
+- **Jason, 2026-12-04:** *"i basically need to be able to add all the details
+  from the cat treat spreadsheet"*
+
+### /!\ v12.77 BUILT AN IMPORT STACK AND THE WORKBOOK IS A TOLLING ONE
+Three fixed boxes - FOB, inbound freight, import duty. `Cat_Treat_Costing.xlsx`
+charges **tolling per OUNCE of fill**, then catnip, packaging and inbound
+delivery per bag. A second hardcoded card would be hard rule #1 in its exact
+shape, so there is **one card over four bases** and the import stack is a
+preset:
+
+| basis | charged on | the workbook / the quotation |
+|---|---|---|
+| `$/unit` | the unit | catnip, packaging, delivery, FOB |
+| `$/size` | **the product size** | tolling, $0.28/oz on a 2.25 oz bag |
+| `$/CBM` | carton cube / units per carton | inbound freight |
+| `% of goods` | the `$/unit` and `$/size` lines | import duty |
+
+- /!\ **`% of goods` IS NOT `% of the landed cost`, AND THAT IS WHY v12.77
+  SURVIVES.** Duty is assessed on the entered value, which on FOB terms is the
+  FOB price - so **freight is a `$/CBM` line and is not in that base**, and
+  neither is another percentage. C6 pins goods at the FOB alone; C7 adds a
+  second goods line and requires the duty to move with it.
+
+### Section B is the workbook, driven - not a screenshot retyped
+Every figure is the sheet's own formula recomputed from its own inputs and run
+through the **shipped** `costingLandedCalc` and `costingRowCalc`:
+
+| | sheet | shipped |
+|---|---|---|
+| tolling, $0.28/oz x 2.25 oz (row 18) | $0.6300 | **$0.6300** |
+| **FG** (row 22) | **$0.7100** | **$0.7100** |
+| our price at a 55% retailer margin (row 15) | $1.7955 | **$1.7955** |
+| GM $ (row 29) | $0.8880 | **$0.8880** |
+| consumer price per oz (row 33) | $1.7733 | **$1.7733** |
+| FG per oz (row 34) | $0.3156 | **$0.3156** |
+| GM per oz (row 35) | $0.3947 | **$0.3947** |
+| max FG at a 40% target (row 60) | $0.8798 | **$0.8798** |
+| max tolling $/oz (row 61) | $0.3555 | **$0.3555** |
+| Loving Pets MOQ, 4,000 lb (row 72) | 28,444 bags | **28,444** |
+| KC Treats MOQ, 10,000 lb (row 73) | 71,111 bags | **71,111** |
+
+- /!\ **AND THE 261027 QUOTATION MAY NOT MOVE** (section C). The import stack
+  is three lines in a list rather than three boxes and still comes out at
+  **$2.4261**, with every route still judged on it.
+- /!\ **THE `*16` IS A CONVERSION, NOT A MAGIC NUMBER.** The sheet writes
+  `MOQ*16/fill` by hand; `COSTING_UOM` carries exact grams (`lb` 453.59237,
+  `oz` 28.349523125) so a run quoted in kg against a fill in g works too. An
+  `ea` converts to no weight at all, so that pairing is a **gap** and says so.
+
+### What else the sheet has, and now so does the card
+| rows | |
+|---|---|
+| 33-35 | the **per-size view** - consumer $, FG and GM, all per ounce |
+| 38-41 | the **alternate supplier** - name one and an Alt column appears on every per-product line, the stack is costed twice and the difference is reported |
+| 61 | **max $/size at target**, per `$/size` line, holding the others where they are - which is what makes it exact for a stack with two of them rather than only the workbook's one |
+| 64-67 | **max FG by retailer margin**, 45 / 50 / 55 / 60 |
+| 70-73 | the **minimum run**, in whatever unit it is quoted |
+
+- /!\ **THE SENSITIVITY STRIP IS DRAWN BY `costingRenderOut`**, the function
+  that draws the channel table, off the same MSRP, the same Selling cost stack
+  and the same per-route target. B8b requires its **55% cell to BE the table's
+  Max cost** - one number, two places, and they cannot drift.
+- /!\ **AND IT WAS DEFINED AND NEVER CALLED.** `node --check` is clean on an
+  unreferenced function and the strip would have been blank forever -
+  RULES.md #24's shape. Found by reading the wiring, not by running it; H3b
+  now requires every one of the six renderers to have a caller.
+- /!\ **SO WAS THE SHARED-RATE FILL.** `costingLinesFill` ran at boot **before**
+  `costingOnProduct` built the line rows, so the box it wanted to fill was not
+  in the DOM yet and a saved freight rate came back blank on every reload. The
+  fill moved to `costingLineFill`, which runs immediately after the rows are
+  written - one place that puts a value in a box, for both kinds of rate.
+
+### /!\ A RATE NOBODY HAS TYPED IS STILL A GAP, AND 0 IS STILL DELIBERATE
+No preset seeds a rate (RULES.md #11, the v12.74 grocery & mass precedent).
+`fg` is still offered on a partial stack because a quote with one term missing
+is worth pricing, and `gaps` rides beside it:
+
+| | |
+|---|---|
+| a blank rate | **a gap**, named on the line, which goes orange |
+| a rate typed as **0** | a deliberate *"no such charge"*, **not** a gap |
+| a `$/size` line with no size | the gap names the **size**, not the line |
+| a `%` line with nothing to charge on | a gap, and **no FG at all** - not 0% |
+
+D4c drives the first two together and requires them to **agree on the number
+and differ on the verdict**, so the two can never collapse into one.
+
+### Where each thing lives
+| | |
+|---|---|
+| the line rates, per product | `product_cogs.cost_lines` jsonb, alt rates keyed `<key>__alt` |
+| the line LIST and the shared rates | `app_settings.costing_lines`, shared |
+| product size | `products.unit_size` + `unit_size_uom` |
+| minimum run | `products.min_run_qty` + `min_run_uom` |
+| units per carton | **`products.case_qty`**, still the column that already means it |
+| **FOB** | `product_cogs.cost_lines.fob`, **mirrored to `fob_cost`** |
+
+- /!\ **`fob_cost` IS NOT DROPPED.** Jason ran `supabase_v12_77_landed_cost.sql`
+  and the column holds real figures, so the migration **copies them into
+  `cost_lines`** and the app keeps writing it in the SAME update as a declared
+  mirror - one writer, pinned at one by G2b, so it is a mirror rather than a
+  second home for one fact (rule 3a).
+- /!\ **A PER-PRODUCT RATE IN THE SHARED SETTINGS ROW IS DROPPED ON LOAD**
+  (F6). It would be one product's cost charged to every other product in the
+  catalogue, and the row is shared with everyone signed in.
+- /!\ **A SET SAVED BY v12.77 CARRIES `costing_freight` AND NO LINE LIST**, and
+  it was running on FOB + freight + duty. It migrates to the import preset
+  **carrying both its shared rates** rather than blanking the stack for anyone
+  who has already used the tab - the v12.75 `targetPct` rule. F2/F2b.
+- /!\ **AND v12.60's VERIFIER WOULD HAVE REFUSED EVERY SAVE OF IT.** It ran
+  `Number()` over both sides of the returned row, which turns a jsonb column
+  and a text UOM into `NaN`. It compares a numeric numerically and everything
+  else by value now, and G6 still pins that a numeric returned as a **string**,
+  which is how PostgREST sends them, verifies.
+
+### /!\ AND DRIVING THE LIVE CARD FOUND THE DEFECT THE WHOLE RELEASE TURNS ON
+`costingLandedApply` -> `costingLandedRender` -> `costingRenderLines`, which
+rewrites `cst-line-rows`.innerHTML - and every per-product rate box carries
+`oninput="costingLandedApply()"`. **So the keystroke that entered a rate
+destroyed the input it was typed into and rebuilt it empty.** The stack showed
+the figure once and went blank on the next keystroke; the card was unusable for
+exactly what it was built for.
+
+**That is v12.74's two-renders rule, broken one card over** - its own note
+reads *"Two renders, because the rows hold inputs... One render would blur the
+box being typed in."* Same split, same reason:
+
+| | runs on |
+|---|---|
+| `costingRenderLines()` | a **list** change - add, remove, preset, basis, shared, a product pick, an alt supplier named |
+| `costingLineOut(r)` | every keystroke, writing the computed `$/unit` cells into `cst-cv-<key>` ids and touching **no input** |
+
+- /!\ **AND THE ALT-SUPPLIER BOX REBUILDS ON `change`, NOT `input`** (the
+  v12.78 rule). Naming one adds a COLUMN, so the table has to be rebuilt - and
+  doing that per keystroke would blank every rate typed so far, which is the
+  same defect one control over.
+
+### /!\ AND TWO MORE, BOTH FOUND BY THE SIBLING SUITE
+- /!\ **THE FG BOX STOPPED SAYING WHERE ITS FIGURE CAME FROM.** My rewrite of
+  `costingLandedRender` dropped the only writer of `cst-fg-src`, so v12.77's
+  whole D section was vacuously true: the box never claimed the stack wrote it,
+  because it never claimed anything. Restored, and `test_v1277` B5c is what
+  caught it.
+- /!\ **THE v12.77 SETTINGS MIGRATION WAS DEAD CODE.** The read asked for three
+  keys and the migration reads a **fourth**, so `byKey.costing_freight` was
+  always `undefined`. `test_v1279` F2 drives that migration as a lifted
+  function and is green on it; nothing checked that the query supplies what it
+  reads. `costing_freight` is in the `in('key', ...)` list now, and E2f walks
+  every `byKey.<k>` in the loader and requires the query to ask for it.
+- /!\ **AND THE EMPTY LINE WAS 133 CHARACTERS OF PROSE** (RULES.md #1). With
+  nothing priced, every line is a gap and the visible line was a list of them.
+  A gap rides inline only beside a figure now; the title names them all
+  regardless.
+
+### /!\ Live-verified, on the workbook's own numbers
+`$0.6300 tolling + $0.0200 ingredient + $0.0600 packaging + $0.0000 inbound
+delivery = $0.7100 FG` - 96 characters, inside the budget - with
+`$1.7733/oz at MSRP · $0.3156/oz FG · 28,444 units per run`, the
+sensitivity strip at 45/50/55/60 and `Tolling up to $0.4432/oz`. Every rate
+survives its own keystroke. Console clean but for the pane's expected 401s.
+
+### Verification
+- `node --check` clean - **209 suites green** - new `tests/test_v1279.py` (149).
+- **`test_v1274` / `test_v1275` / `test_v1277` / `test_v1278` re-pointed to the
+  guarantee, none loosened** - `test_v1277` is 172 assertions now, and its E9
+  (*one reading of the rate*) is STRONGER: there is no `costingFreight()` to
+  count, so it pins the one reader of any `cst-cl-` box, per-product rates
+  included.
+- {X} **AND BOTH v12.78's AND v12.79's VERSION-CHIP ASSERTIONS WERE RE-SPELLED
+  LITERALS** of an invariant v12.75 already held. Both now check the chip
+  against CLAUDE.md's own header line, so shipping v12.80 does not turn two
+  suites red for nothing.
+- **The real `costingLandedCalc`, `costingLineRate`, `costingLineEdit`,
+  `costingLinesAdd`, `costingLineRemove`, `costingLinesPreset`,
+  `costingRunUnits`, `costingGrams`, `costingPerSizeRender`,
+  `costingAltRender`, `costingSensRender`, `costingSensSizeHtml`,
+  `costingRenderLines`, `costingLineFill` and `costingLandedClear` driven**
+  against a stand-in DOM whose `.value` stringifies the way
+  `HTMLInputElement` does, over both stacks, every gap shape, a negative rate,
+  junk, a duplicate line name, a cancelled remove and a cancelled preset.
+- **The settings migration lifted where it sits** and driven over five saved
+  shapes, including one carrying both keys and one carrying a per-product rate.
+- **The shipped write verifier lifted off its own lines** and driven over a
+  string numeric, a jsonb body and a text column.
+
+### Still open
+- /!\ **JASON HAS TO RUN `supabase_v12_79_cost_lines.sql`.** Five columns,
+  `if not exists`, plus one idempotent backfill that carries `fob_cost` into
+  `cost_lines`. Until then the card computes and the per-product line rates,
+  the size and the minimum run do not persist.
+- /!\ **THERE IS ONE ALTERNATE SUPPLIER, NOT A LIST.** The workbook compares
+  two and so does the card. A third would want a column per supplier, which is
+  a different table from the one this builds.
+- /!\ **THE ALTERNATE RATES ARE SAVED BUT THE SUPPLIER'S NAME IS NOT.** It is
+  typed per session; the rates land in `cost_lines` under `<key>__alt` with
+  nothing recording whose they are.
+- /!\ **THE SENSITIVITY STRIP USES THE FIRST WHOLESALE ROUTE WITH A TARGET**,
+  which is Pet specialty retail. It names the route it used; it does not let
+  you pick a different one.
+- /!\ **THE FOUR MARGINS ARE THE WORKBOOK'S FOUR** and are not editable.
+- /!\ **THE MOQ IS STILL NOT TIED TO THE RATE** (v12.77). The card records the
+  minimum run and says how many units it makes, but a second quote at a
+  different break still overwrites the first with nothing saying so.
+- /!\ **THE CARTON DIMS ARE STILL NOT STORED, ONLY THE CBM** (v12.77).
+- /!\ **THE COST FIELDS ARE ON THE COSTING TAB ONLY** (v12.77). The product
+  card has no size, line-rate or minimum-run field.
+- /!\ **ONE SHARED RATE PER LINE, FOR EVERY LANE** (v12.77). A second supplier
+  on a different ocean lane still needs a per-product override.
+- /!\ **`setProductCaseQty` STILL READS A 204 AS A SAVE** (v12.77).
+- /!\ **NO FELINE GOOD PRODUCT EXISTS YET** (v12.76).
+- Everything on the v12.78 list.
 
 ## v12.78 - a catalogue is searched, not scrolled
 

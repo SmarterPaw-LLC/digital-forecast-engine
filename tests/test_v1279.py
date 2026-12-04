@@ -1,0 +1,629 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+r"""v12.79 - a cost stack is a list of NAMED LINES, and a product has a SIZE.
+
+- **Jason, 2026-12-04:** *"i basically need to be able to add all the details
+  from the cat treat spreadsheet"*
+
+/!\ SECTION B IS THE WORKBOOK, DRIVEN. Cat_Treat_Costing.xlsx's own cells,
+through the SHIPPED costingLandedCalc and on through the SHIPPED
+costingRowCalc - rows 18-22 (the waterfall), 33-35 (the per-ounce view),
+38-41 (KC Treats), 61 (max tolling $/oz), 64-67 (max FG by retailer margin)
+and 70-73 (the minimum run). Every figure is the sheet's formula recomputed
+here from its own inputs, not a number retyped from a screenshot.
+
+/!\ SECTION C IS "DON'T BREAK EXISTING", AND IT IS THE 261027 QUOTATION.
+v12.77's import stack is now three lines in a list rather than three boxes,
+and it has to come out at the same $2.4261 - including that duty is charged
+on the FOB and NOT on the landed cost, which is what "% of goods" has to
+preserve: freight is a $/CBM line and is not in that base.
+
+/!\ SECTION F IS THE SETTINGS MIGRATION. A set saved by v12.77 carries
+costing_freight and NO line list, and it was running on FOB + freight + duty.
+Reading it as "no lines configured" would blank the stack for anyone who has
+already used the tab (the v12.75 targetPct rule).
+"""
+import io, os, re, sys, json, subprocess
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+s    = io.open(os.path.join(ROOT, "index.html"), encoding="utf-8", newline="").read()
+js   = max(re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", s), key=len)
+
+MDOT = chr(0x00B7)
+passed = failed = 0
+
+
+def ok(cond, label, extra=None):
+    global passed, failed
+    if cond:
+        passed += 1; print("  ok    %s" % label)
+    else:
+        failed += 1
+        print("  FAIL  %s%s" % (label, ("  got: %s" % extra) if extra is not None else ""))
+
+
+def eq(label, got, want):
+    ok(got == want, label, None if got == want else "%s want %s" % (ascii(got), ascii(want)))
+
+
+def near(label, got, want, tol=1e-6):
+    good = got is not None and abs(got - want) <= tol
+    ok(good, label, None if good else "%s want %s" % (got, want))
+
+
+def fn_flat(name):
+    i = js.index("function " + name + "(")
+    if js[max(0, i - 6):i] == "async ":
+        i -= 6
+    return js[i:js.index("\n}", i) + 2]
+
+
+def const_block(name, close):
+    i = js.index("const " + name + " = ")
+    return js[i:js.index("\n" + close, i) + len(close) + 1]
+
+
+def one_line(name):
+    return re.search(r"const " + name + r"\s*=\s*[^\n]*;", js).group(0)
+
+
+def run_node(stem, body):
+    path = os.path.join(ROOT, "tests", "_v1279_%s.js" % stem)
+    io.open(path, "w", encoding="utf-8", newline="\n").write(body)
+    r = subprocess.run(["node", path], capture_output=True, text=True, encoding="utf-8")
+    if r.returncode != 0:
+        print(r.stdout[-3000:]); print(r.stderr[-3000:])
+        raise SystemExit("node failed: " + path)
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+CORE = "\n".join([
+    one_line("COSTING_TARGET_DEFAULT"),
+    const_block("COSTING_TERM_LINES", "];"),
+    const_block("COSTING_BASES", "};"),
+    const_block("COSTING_CHANNEL_SEED", "];"),
+    const_block("COSTING_COST_LABELS", "};"),
+    const_block("COSTING_LINE_BASES", "};"),
+    const_block("COSTING_UOM", "};"),
+    one_line("COSTING_SIZE_UOM_DEFAULT"),
+    one_line("COSTING_RUN_UOM_DEFAULT"),
+    const_block("COSTING_LINE_SEED", "];"),
+    const_block("COSTING_LINE_PRESETS", "};"),
+    one_line("COSTING_SENS_MARGINS"),
+    "let _costingChannels = null; let _costingTerms = null; let _costingSrcNote = '';",
+    "let _costingLines = null; let _costingLineVals = null;",
+    "function costingSaveSoon() { global.SAVES = (global.SAVES || 0) + 1; }",
+    "function costingRenderOut() { global.OUTS = (global.OUTS || 0) + 1; }",
+    "function costingRenderRows() {}",
+    "function costingRenderNote() {}",
+    "function costingMoney(v) { return '$' + Number(v).toFixed(4); }",
+    fn_flat("esc2"),
+    fn_flat("prodIsParent"),
+    fn_flat("productPickerLabel"),
+    fn_flat("productPickerIndex"),
+    fn_flat("productPickerResolve"),
+    fn_flat("costingProductList"),
+    fn_flat("costingProductSel"),
+    fn_flat("costingChannels"),
+    fn_flat("costingTerms"),
+    fn_flat("costingNum"),
+    fn_flat("costingTermsPct"),
+    fn_flat("costingDedPct"),
+    fn_flat("costingCostFor"),
+    fn_flat("costingInputs"),
+    fn_flat("costingTargetFor"),
+    fn_flat("costingRowCalc"),
+    fn_flat("costingPrimaryPrice"),
+    fn_flat("costingLines"),
+    fn_flat("costingUomList"),
+    fn_flat("costingSelVal"),
+    fn_flat("costingLineRate"),
+    fn_flat("costingLineEdit"),
+    fn_flat("costingLineSetBasis"),
+    fn_flat("costingLineSetShared"),
+    fn_flat("costingLineKey"),
+    fn_flat("costingLinesAdd"),
+    fn_flat("costingLineSetLabel"),
+    fn_flat("costingLineRemove"),
+    fn_flat("costingLinesPreset"),
+    fn_flat("costingGrams"),
+    fn_flat("costingRunUnits"),
+    fn_flat("costingLandedCalc"),
+    fn_flat("costingAltLabel"),
+    fn_flat("costingFgManual"),
+    fn_flat("costingFgTyped"),
+    fn_flat("costingFgClearManual"),
+    fn_flat("costingLandedApply"),
+    fn_flat("costingLineTip"),
+    fn_flat("costingLineOutHtml"),
+    fn_flat("costingLineOut"),
+    fn_flat("costingRenderLines"),
+    fn_flat("costingLineFill"),
+    fn_flat("costingLinesFill"),
+    fn_flat("costingLandedRender"),
+    fn_flat("costingPerSizeRender"),
+    fn_flat("costingAltRender"),
+    fn_flat("costingSensRender"),
+    fn_flat("costingSensSizeHtml"),
+    fn_flat("costingLandedClear"),
+])
+
+# /!\ getElementById AUTO-CREATES ONLY `cst-` IDS, because costingRenderLines
+# writes its rows with innerHTML and then fills the boxes it just described -
+# ids no stand-in DOM could know in advance. Anything else still returns null,
+# so a typo in another id is still a bug the suite can see.
+DOM = r"""
+const EL = {};
+function mk() {
+  return { _v: '', dataset: {}, style: {}, title: '', innerHTML: '', textContent: '',
+           options: [], disabled: false,
+           get value() { return this._v; },
+           set value(x) { this._v = (x === null || x === undefined) ? '' : String(x); } };
+}
+global.document = { getElementById: id =>
+  EL[id] || (/^cst-/.test(id) ? (EL[id] = mk()) : null) };
+let allProducts = []; let cogsByMaster = {};
+let STACK = null;
+function chewyAllowanceStack() { return STACK; }
+function getCostingAllowanceDateRange() { return { from: '2026-01-01', to: '2026-12-04' }; }
+function chan(key) { return costingChannels().find(c => c.key === key); }
+global.PROMPTS = []; global.CONFIRM = true;
+global.prompt = t => { PROMPTS.push(t); return global.NEXT_PROMPT || ''; };
+global.confirm = () => global.CONFIRM;
+function set(o) { Object.keys(o).forEach(k => { document.getElementById(k).value = o[k]; }); }
+function wipe() { Object.keys(EL).forEach(k => delete EL[k]); _costingLines = null;
+                  _costingLineVals = null; }
+function seedTerms() {
+  ['cash_discount','damages','coop','oh_handling','freight_out'].forEach((k, i) => {
+    document.getElementById('cst-term-' + k).value = [2,1,3,1,4][i];
+  });
+}
+// The cat-treat stack: tolling per OUNCE, then three flat per-bag lines.
+function tollingLines() {
+  _costingLines = COSTING_LINE_PRESETS.tolling.lines.map(l => Object.assign({}, l));
+}
+"""
+
+# ── the workbook's own inputs (Cat_Treat_Costing.xlsx, Costing sheet) ──
+SIZE    = 2.25        # D6  bag fill (oz)
+MSRP    = 3.99        # D7
+RETAIL  = 0.55        # D8  retailer margin
+TOLL    = 0.28        # D9  Loving Pets tolling ($/oz)
+NIP     = 0.02        # D10 catnip ($/bag)
+BAG     = 0.06        # D11 bag ($/bag)
+DELIV   = 0.0         # D12 delivery ($/bag)
+TARGET  = 40.0        # D13 target GM %
+KC      = 0.31        # D14 KC Treats ($/oz) - his alternate-supplier column
+MOQ_LP  = 4000        # C70 Loving Pets MOQ (lbs)
+MOQ_KC  = 10000       # C71 KC Treats MOQ (lbs)
+DED     = 11.0        # rows 23-27: 2 + 1 + 3 + 1 + 4
+
+FG      = TOLL * SIZE + NIP + BAG + DELIV            # row 22  = 0.71
+PRICE   = MSRP * (1 - RETAIL)                        # row 15  = 1.7955
+GM      = PRICE - FG - PRICE * DED / 100             # row 29  = 0.888
+FG_KC   = KC * SIZE + NIP + BAG + DELIV              # row 38
+MAXFG   = PRICE * (1 - DED / 100 - TARGET / 100)     # row 60  = 0.8798
+
+# the 261027 quotation, which v12.79 may not move
+Q_FOB, Q_UPC, Q_CBM, Q_RATE, Q_DUTY = 2.03, 50, 0.063488, 200, 7
+Q_CBMU   = Q_CBM / Q_UPC
+Q_FREIGHT = Q_CBMU * Q_RATE
+Q_DUTYU  = Q_FOB * Q_DUTY / 100
+Q_LANDED = Q_FOB + Q_FREIGHT + Q_DUTYU
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nA. There is a place for every input the workbook has")
+# ══════════════════════════════════════════════════════════════════════
+for fid, what in [("cst-size", "product size"), ("cst-size-uom", "its unit"),
+                  ("cst-run", "minimum run"), ("cst-run-uom", "its unit"),
+                  ("cst-upc", "units per carton"), ("cst-cbm", "carton CBM"),
+                  ("cst-alt-label", "the alternate supplier"),
+                  ("cst-preset", "the preset picker")]:
+    eq("A1  one input for %s" % what, s.count('id="%s"' % fid), 1)
+eq("A2  one line table", s.count('id="cst-line-rows"'), 1)
+eq("A2b one per-size line", s.count('id="cst-persize"'), 1)
+eq("A2c one alternate-supplier line", s.count('id="cst-alt-out"'), 1)
+eq("A2d one sensitivity strip", s.count('id="cst-sens"'), 1)
+
+# /!\ THE THREE FIXED BOXES ARE GONE, not left beside the general card.
+for gone in ('id="cst-fob"', 'id="cst-frt"', 'id="cst-duty"'):
+    eq("A3  %s is gone" % gone, s.count(gone), 0)
+eq("A3b and so is its store", js.count("_costingFreight"), 0)
+
+# /!\ THE CARD IS STILL CARD 2 IN THE SEQUENCE.
+PANEL = s[s.index('id="pricing-costing-panel"'):s.index("CHEWY 1P WHOLESALE")]
+for n, title in [(1, "Product &amp; cost"), (2, "Unit cost"),
+                 (3, "Selling cost"), (4, "Gross margin by channel")]:
+    eq("A4  card %d is %s" % (n, title), PANEL.count(">%d %s %s" % (n, MDOT, title)), 1)
+
+# migration file
+MIG = io.open(os.path.join(ROOT, "supabase_v12_79_cost_lines.sql"),
+              encoding="utf-8", newline="").read()
+for col in ("cost_lines", "unit_size", "unit_size_uom", "min_run_qty", "min_run_uom"):
+    ok("add column if not exists " + col in MIG, "A5  the migration adds %s" % col)
+# /!\ fob_cost IS NOT DROPPED. Jason ran v12.77's migration.
+ok("drop column" not in MIG.split("-- rollback")[0], "A5b and drops nothing")
+ok("cost_lines ? 'fob'" in MIG, "A5c and carries fob_cost into the line list")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nB. The cat-treat workbook, driven")
+# ══════════════════════════════════════════════════════════════════════
+B = run_node("sheet", DOM + CORE + """
+seedTerms(); tollingLines();
+set({ 'cst-size': %(SIZE)s, 'cst-size-uom': 'oz', 'cst-msrp': %(MSRP)s,
+      'cst-run': %(MOQ_LP)s, 'cst-run-uom': 'lb',
+      'cst-cl-tolling': %(TOLL)s, 'cst-cl-ingredient': %(NIP)s,
+      'cst-cl-packaging': %(BAG)s, 'cst-cl-delivery': %(DELIV)s });
+const r = costingLandedCalc();
+const out = { fg: r.fg, gaps: r.gaps, goods: r.goods,
+              lines: r.lines.map(o => ({ k: o.key, b: o.basis, v: o.v })),
+              runUnits: r.runUnits };
+// the waterfall, through the SHIPPED channel calc
+set({ 'cst-fg': r.fg.toFixed(6) });
+const row = costingRowCalc(chan('pet_specialty'), costingInputs());
+out.price = row.price; out.ded = row.dedDol; out.gm = row.gm;
+out.gmPct = row.gmPct; out.maxCost = row.maxCost;
+// rows 33-35, the per-ounce view
+costingPerSizeRender(r);
+out.perSize = document.getElementById('cst-persize').textContent;
+// row 73: the KC Treats run
+set({ 'cst-run': %(MOQ_KC)s });
+out.runKc = costingRunUnits();
+// rows 64-67 and 61
+set({ 'cst-run': %(MOQ_LP)s });
+costingSensRender();
+out.sens = document.getElementById('cst-sens').innerHTML;
+console.log(JSON.stringify(out));
+""" % dict(SIZE=SIZE, MSRP=MSRP, MOQ_LP=MOQ_LP, MOQ_KC=MOQ_KC,
+           TOLL=TOLL, NIP=NIP, BAG=BAG, DELIV=DELIV))
+
+# rows 18-21: tolling is charged on the SIZE, the other three per bag
+eq("B1  four lines", [o["k"] for o in B["lines"]],
+   ["tolling", "ingredient", "packaging", "delivery"])
+near("B1b tolling = $/oz x bag fill (row 18)", B["lines"][0]["v"], TOLL * SIZE)
+near("B1c catnip is flat per bag (row 19)", B["lines"][1]["v"], NIP)
+near("B1d packaging is flat per bag (row 20)", B["lines"][2]["v"], BAG)
+near("B2  FG (row 22)", B["fg"], FG)
+eq("B2b and nothing is missing", B["gaps"], [])
+
+near("B3  our price at a 55% retailer margin (row 15)", B["price"], PRICE)
+near("B3b deductions at 11% (row 28)", B["ded"], PRICE * DED / 100)
+near("B4  GM $ (row 29)", B["gm"], GM)
+near("B4b GM % of wholesale (row 30)", B["gmPct"], GM / PRICE * 100)
+near("B5  max FG at a 40% target (row 60)", B["maxCost"], MAXFG)
+
+# rows 33-35
+ok("$%.4f/oz at MSRP" % (MSRP / SIZE) in B["perSize"],
+   "B6  consumer price per oz (row 33)", B["perSize"])
+ok("$%.4f/oz FG" % (FG / SIZE) in B["perSize"], "B6b FG per oz (row 34)", B["perSize"])
+ok("$%.4f/oz GM" % (GM / SIZE) in B["perSize"], "B6c GM per oz (row 35)", B["perSize"])
+
+# rows 72-73: MOQ in lbs against a size in oz
+near("B7  Loving Pets MOQ in bags (row 72)", B["runUnits"], MOQ_LP * 16 / SIZE, 1e-6)
+near("B7b KC Treats MOQ in bags (row 73)", B["runKc"], MOQ_KC * 16 / SIZE, 1e-6)
+ok("{:,}".format(int(MOQ_LP * 16 / SIZE)) in B["perSize"],
+   "B7c and it is on the card", B["perSize"])
+
+# rows 64-67
+for m in (45, 50, 55, 60):
+    want = MSRP * (1 - m / 100) * (1 - DED / 100 - TARGET / 100)
+    ok("$%.4f" % want in B["sens"], "B8  max FG at a %d%% retailer margin (row %d)"
+       % (m, 64 + [45, 50, 55, 60].index(m)))
+# /!\ 55% IS THE ROW THE TABLE ITSELF PRICES, so the strip and the Max cost
+# column may never disagree about it.
+near("B8b and the 55% cell IS the table's Max cost",
+     MSRP * (1 - 0.55) * (1 - DED / 100 - TARGET / 100), B["maxCost"])
+
+# row 61
+near("B9  max tolling $/oz at target (row 61)",
+     (MAXFG - FG + TOLL * SIZE) / SIZE, (MAXFG - NIP - BAG - DELIV) / SIZE)
+ok("Tolling up to $%.4f/oz" % ((MAXFG - NIP - BAG - DELIV) / SIZE) in B["sens"],
+   "B9b and the card says so", B["sens"][-240:])
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nC. The 261027 quotation is unchanged, and duty is still on the FOB")
+# ══════════════════════════════════════════════════════════════════════
+C = run_node("quote", DOM + CORE + """
+seedTerms();
+const ls = costingLines();                       // the import seed
+ls.find(l => l.key === 'freight').rate = %(RATE)s;
+ls.find(l => l.key === 'duty').rate    = %(DUTY)s;
+set({ 'cst-upc': %(UPC)s, 'cst-cbm': %(CBM)s, 'cst-msrp': 13.11,
+      'cst-cl-fob': %(FOB)s });
+const r = costingLandedCalc();
+const out = { fg: r.fg, goods: r.goods, cbmPerUnit: r.cbmPerUnit, gaps: r.gaps,
+              lines: r.lines.map(o => ({ k: o.key, b: o.basis, v: o.v })) };
+set({ 'cst-fg': r.fg.toFixed(6) });
+out.cost = costingRowCalc(chan('chewy'), costingInputs()).cost.v;
+// a second GOODS line must move the duty base; freight must not
+ls.push({ key: 'royalty', label: 'Royalty', basis: 'unit', rate: null, shared: false });
+set({ 'cst-cl-royalty': 1.00 });
+const r2 = costingLandedCalc();
+out.goods2 = r2.goods;
+out.duty2 = r2.lines.find(o => o.key === 'duty').v;
+console.log(JSON.stringify(out));
+""" % dict(RATE=Q_RATE, DUTY=Q_DUTY, UPC=Q_UPC, CBM=Q_CBM, FOB=Q_FOB))
+
+eq("C1  the import seed is three lines",
+   [o["k"] for o in C["lines"]], ["fob", "freight", "duty"])
+eq("C1b and their bases", [o["b"] for o in C["lines"]], ["unit", "cbm", "pct"])
+near("C2  CBM per unit", C["cbmPerUnit"], Q_CBMU)
+near("C2b freight on volume", C["lines"][1]["v"], Q_FREIGHT)
+near("C3  duty on the FOB", C["lines"][2]["v"], Q_DUTYU)
+near("C4  FG is v12.77's figure to the cent", C["fg"], Q_LANDED)
+eq("C4b with nothing missing", C["gaps"], [])
+near("C5  and every route is still judged on it", C["cost"], Q_LANDED)
+
+# /!\ "% OF GOODS" IS THE $/unit AND $/size LINES ONLY. Freight is a $/CBM
+# line and is NOT in that base, which is the whole reason v12.77's figure
+# survives: duty is assessed on the entered value, not on the landed cost.
+near("C6  goods is the FOB alone, not FOB + freight", C["goods"], Q_FOB)
+near("C7  a second goods line DOES move the base", C["goods2"], Q_FOB + 1.00)
+near("C7b so the duty moves with it", C["duty2"], (Q_FOB + 1.00) * Q_DUTY / 100)
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nD. The alternate supplier, and the gap rules")
+# ══════════════════════════════════════════════════════════════════════
+D = run_node("alt", DOM + CORE + """
+seedTerms(); tollingLines();
+set({ 'cst-size': %(SIZE)s, 'cst-size-uom': 'oz', 'cst-msrp': %(MSRP)s,
+      'cst-cl-tolling': %(TOLL)s, 'cst-cl-ingredient': %(NIP)s,
+      'cst-cl-packaging': %(BAG)s, 'cst-cl-delivery': %(DELIV)s });
+const base = costingLandedCalc();
+set({ 'cst-fg': base.fg.toFixed(6) });
+const out = { noAlt: costingAltLabel() };
+costingLandedRender(base);
+out.altEmpty = document.getElementById('cst-alt-out').textContent;
+
+set({ 'cst-alt-label': 'KC Treats', 'cst-cl-alt-tolling': %(KC)s,
+      'cst-cl-alt-ingredient': %(NIP)s, 'cst-cl-alt-packaging': %(BAG)s,
+      'cst-cl-alt-delivery': %(DELIV)s });
+const alt = costingLandedCalc(true);
+out.altFg = alt.fg;
+costingLandedRender(costingLandedCalc());
+out.altLine = document.getElementById('cst-alt-out').textContent;
+
+// a blank rate is a GAP; a rate typed as 0 is a deliberate "no such charge"
+set({ 'cst-cl-packaging': '' });
+const g = costingLandedCalc();
+out.blank = { fg: g.fg, gaps: g.gaps };
+set({ 'cst-cl-packaging': 0 });
+const z = costingLandedCalc();
+out.zero = { fg: z.fg, gaps: z.gaps };
+// a $/size line with no size is a gap that names the SIZE, not the line
+set({ 'cst-cl-packaging': %(BAG)s, 'cst-size': '' });
+const ns = costingLandedCalc();
+out.noSize = { fg: ns.fg, gaps: ns.gaps };
+// a percentage with nothing to charge on
+_costingLines = [{ key: 'duty', label: 'Import duty', basis: 'pct', rate: 7, shared: true }];
+out.pctOnly = costingLandedCalc();
+console.log(JSON.stringify(out));
+""" % dict(SIZE=SIZE, MSRP=MSRP, TOLL=TOLL, NIP=NIP, BAG=BAG, DELIV=DELIV, KC=KC))
+
+eq("D1  no alternate named is no second column", D["noAlt"], "")
+eq("D1b and no line on the card", D["altEmpty"], "")
+near("D2  the alternate stack (row 38)", D["altFg"], FG_KC)
+ok("KC Treats" in D["altLine"], "D2b the card names the supplier", D["altLine"])
+ok("$%.4f FG" % FG_KC in D["altLine"], "D2c and its FG", D["altLine"])
+# row 41: the difference
+ok("$%.4f" % abs(FG_KC - FG) in D["altLine"], "D2d and the difference (row 41)", D["altLine"])
+
+# /!\ fg IS STILL OFFERED ON A PARTIAL STACK (v12.77), but gaps rides beside it
+near("D3  a blank line still yields an FG", D["blank"]["fg"], FG - BAG)
+eq("D3b and it names the line", D["blank"]["gaps"], ["Packaging"])
+near("D4  a rate typed as 0 is NOT a gap", D["zero"]["fg"], FG - BAG)
+eq("D4b and nothing is reported missing", D["zero"]["gaps"], [])
+ok(D["blank"]["fg"] == D["zero"]["fg"] and D["blank"]["gaps"] != D["zero"]["gaps"],
+   "D4c the two agree on the number and differ on the verdict")
+
+eq("D5  a $/size line with no size names the SIZE", D["noSize"]["gaps"], ["product size"])
+near("D5b and the flat lines still add up", D["noSize"]["fg"], NIP + BAG + DELIV)
+
+eq("D6  a percentage with no goods is a gap, not 0%",
+   D["pctOnly"]["gaps"], ["a cost for Import duty to charge on"])
+eq("D6b and yields no FG at all", D["pctOnly"]["fg"], None)
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nE. The line list is editable, and a shared rate is not a SKU's")
+# ══════════════════════════════════════════════════════════════════════
+E = run_node("edit", DOM + CORE + """
+seedTerms();
+const out = {};
+out.seedKeys = costingLines().map(l => l.key);
+out.shared = costingLines().map(l => l.shared);
+// a shared rate lives on the LINE; a per-product one in its box
+costingLineEdit('freight', false, '200');
+out.sharedRate = costingLines().find(l => l.key === 'freight').rate;
+set({ 'cst-cl-freight': '999' });     // the box must not be a second answer
+out.stillShared = costingLineRate(costingLines().find(l => l.key === 'freight'), false);
+costingLineEdit('freight', false, '-5');
+out.negative = costingLines().find(l => l.key === 'freight').rate;
+costingLineEdit('freight', false, 'junk');
+out.junk = costingLines().find(l => l.key === 'freight').rate;
+costingLineEdit('freight', false, '0');
+out.zero = costingLines().find(l => l.key === 'freight').rate;
+// add, key collision, remove
+global.NEXT_PROMPT = 'Tolling';
+costingLinesAdd(); costingLinesAdd();
+out.added = costingLines().map(l => l.key);
+global.CONFIRM = false;
+costingLineRemove('tolling');
+out.keptOnCancel = costingLines().some(l => l.key === 'tolling');
+global.CONFIRM = true;
+costingLineRemove('tolling');
+out.removed = costingLines().some(l => l.key === 'tolling');
+// presets
+global.CONFIRM = false;
+costingLinesPreset('tolling');
+out.presetCancelled = costingLines().map(l => l.key);
+global.CONFIRM = true;
+costingLinesPreset('tolling');
+out.presetApplied = costingLines().map(l => l.key);
+out.presetRates = costingLines().map(l => l.rate);
+costingLinesPreset('nope');
+out.unknownPreset = costingLines().map(l => l.key);
+console.log(JSON.stringify(out));
+""", )
+E = E  # keep the name
+
+eq("E1  the seed is the import stack", E["seedKeys"], ["fob", "freight", "duty"])
+eq("E1b FOB is per product, the two rates are shared", E["shared"], [False, True, True])
+eq("E2  a shared rate is stored on the line", E["sharedRate"], 200)
+# /!\ ONE READING OF ONE NUMBER (v12.77's E9)
+eq("E2b and the box is never a second answer", E["stillShared"], 200)
+eq("E3  a negative rate is refused", E["negative"], None)
+eq("E3b junk is refused", E["junk"], None)
+eq("E3c and 0 is kept, because it is deliberate", E["zero"], 0)
+
+ok("tolling" in E["added"] and "tolling2" in E["added"],
+   "E4  a duplicate name gets its own key", E["added"])
+ok(E["keptOnCancel"], "E4b a cancelled remove keeps the line")
+ok(not E["removed"], "E4c and a confirmed one removes it")
+
+ok("fob" in E["presetCancelled"], "E5  a cancelled preset changes nothing")
+eq("E5b an applied preset replaces the list", E["presetApplied"],
+   ["tolling", "ingredient", "packaging", "delivery"])
+# /!\ NO RATE IS EVER SEEDED (RULES.md #11)
+eq("E5c and seeds no rate", E["presetRates"], [None, None, None, None])
+eq("E5d an unknown preset does nothing", E["unknownPreset"], E["presetApplied"])
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nF. A set saved by v12.77 still runs on FOB + freight + duty")
+# ══════════════════════════════════════════════════════════════════════
+LOAD = fn_flat("costingSettingsLoad")
+mig = LOAD[LOAD.index("const cl = byKey.costing_lines;"):]
+ok("byKey.costing_freight" in mig, "F1  the v12.77 key is still read")
+ok("COSTING_LINE_SEED.map" in mig, "F1b and migrated to the import preset")
+ok(mig.index("byKey.costing_lines") < mig.index("byKey.costing_freight"),
+   "F1c with the new key winning when both are present")
+
+F = run_node("migrate", DOM + CORE + """
+function migrate(byKey) {
+  _costingLines = null;
+""" + mig[mig.index("const cl = byKey.costing_lines;"):mig.index("\n  } catch (e) {")] + """
+  return costingLines();
+}
+const out = {};
+out.v1277 = migrate({ costing_freight: { freightPerCbm: 200, dutyPct: 7 } }).map(l => [l.key, l.rate]);
+out.v1279 = migrate({ costing_lines: { lines: [
+  { key: 'tolling', label: 'Tolling', basis: 'size', rate: null, shared: false },
+  { key: 'duty', label: 'Duty', basis: 'pct', rate: 7, shared: true } ] } }).map(l => [l.key, l.rate]);
+out.both = migrate({ costing_freight: { freightPerCbm: 200, dutyPct: 7 },
+                     costing_lines: { lines: [ { key: 'tolling', label: 'T', basis: 'size', shared: false } ] } })
+            .map(l => l.key);
+out.junkBasis = migrate({ costing_lines: { lines: [
+  { key: 'x', label: 'X', basis: 'nonsense' } ] } }).map(l => l.key);
+out.empty = migrate({}).map(l => l.key);
+out.perProductRateDropped = migrate({ costing_lines: { lines: [
+  { key: 'fob', label: 'FOB', basis: 'unit', rate: 2.03, shared: false } ] } })[0].rate;
+console.log(JSON.stringify(out));
+""")
+
+eq("F2  a v12.77 set becomes the import stack",
+   [r[0] for r in F["v1277"]], ["fob", "freight", "duty"])
+eq("F2b carrying BOTH its shared rates", [r[1] for r in F["v1277"]], [None, 200, 7])
+eq("F3  a v12.79 set is read as itself", [r[0] for r in F["v1279"]], ["tolling", "duty"])
+eq("F3b including its shared rate", F["v1279"][1][1], 7)
+eq("F4  the new key wins over the old", F["both"], ["tolling"])
+eq("F5  a line with an unknown basis is dropped", F["junkBasis"], ["fob", "freight", "duty"])
+eq("F5b and an empty settings row falls back to the seed",
+   F["empty"], ["fob", "freight", "duty"])
+# /!\ A PER-PRODUCT RATE IS NOT A SHARED ONE. A rate on a non-shared line in
+# the SHARED settings row would be one product's cost charged to every other.
+eq("F6  a per-product rate in the shared row is dropped",
+   F["perProductRateDropped"], None)
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nG. The write, and the column Jason already created")
+# ══════════════════════════════════════════════════════════════════════
+SAVE = fn_flat("costingSaveQuoteFields")
+ok("cogs.cost_lines" in SAVE, "G1  the line rates are written")
+ok("prod.unit_size" in SAVE and "prod.min_run_qty" in SAVE,
+   "G1b with the size and the minimum run")
+ok("o.key + '__alt'" in SAVE, "G1c and the alternate rates alongside")
+# /!\ fob_cost IS A DECLARED MIRROR, NOT A SECOND HOME
+ok("cogs.fob_cost = lineVals.fob" in SAVE, "G2  fob_cost is kept written")
+eq("G2b by exactly one writer", js.count("cogs.fob_cost ="), 1)
+ok("case_qty" in SAVE and "setProductCaseQty" in SAVE,
+   "G3  case_qty still goes through the one writer")
+ok(".select('master_id,'" in SAVE, "G4  and the writes still ask for the row back")
+# /!\ v12.60's verifier ran Number() over BOTH sides, which turns a jsonb
+# column into NaN and would have refused every save of cost_lines.
+ok("JSON.stringify(got) === JSON.stringify(want)" in SAVE,
+   "G5  a jsonb column is verified as jsonb, not as a number")
+ok("typeof want === 'number'" in SAVE, "G5b and a numeric one still numerically")
+
+G = run_node("verify", DOM + CORE + """
+// the shipped comparison, lifted off its own lines
+function same(got, want) {
+""" + SAVE[SAVE.index("        const same = (typeof want === 'number')"):
+           SAVE.index("        if (!same) throw")].replace("const same =", "return") + """
+}
+console.log(JSON.stringify({
+  numStr: same('2.03', 2.03),
+  num: same(2.03, 2.03),
+  numBad: same(2.04, 2.03),
+  json: same({ fob: 2.03 }, { fob: 2.03 }),
+  jsonBad: same({ fob: 2.04 }, { fob: 2.03 }),
+  text: same('oz', 'oz'),
+  textBad: same('lb', 'oz'),
+}));
+""")
+ok(G["numStr"], "G6  a numeric returned as a string still verifies")
+ok(G["num"] and not G["numBad"], "G6b and a wrong number is refused")
+ok(G["json"] and not G["jsonBad"], "G7  a jsonb body verifies by value")
+ok(G["text"] and not G["textBad"], "G7b and a text column by string")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nH. Census and the UI-text budget")
+# ══════════════════════════════════════════════════════════════════════
+eq("H1  one cost engine", js.count("function costingLandedCalc("), 1)
+eq("H1b one UOM registry", js.count("const COSTING_UOM = {"), 1)
+eq("H1c one basis registry", js.count("const COSTING_LINE_BASES = {"), 1)
+eq("H2  the sensitivity margins are declared once",
+   js.count("COSTING_SENS_MARGINS"), 2)
+ok("const COSTING_SENS_MARGINS = [45, 50, 55, 60];" in js,
+   "H2b and they are the workbook's four")
+eq("H3  the strip is drawn by the table it belongs to",
+   fn_flat("costingRenderOut").count("costingSensRender()"), 1)
+# /!\ A RENDERER NOTHING CALLS IS A BLANK PANEL node --check CANNOT SEE.
+for f in ("costingSensRender", "costingPerSizeRender", "costingAltRender",
+          "costingRenderLines", "costingLineFill", "costingLinesFill"):
+    eq("H3b %s is called somewhere" % f, js.count(f + "(") >= 2, True)
+
+# the inline 16 the workbook writes by hand is a conversion here
+ok("* 16" not in fn_flat("costingRunUnits"), "H4  no magic 16 in the run conversion")
+ok("28.349523125" in js and "453.59237" in js, "H4b the grams are exact")
+
+# RULES.md #1 - visible text, tags stripped
+for m in re.finditer(r'<div class="field-hint"[^>]*>([^<]*)<', PANEL):
+    t = m.group(1).strip()
+    if t:
+        ok(len(t) < 110, "H5  a field hint is %d chars" % len(t), t)
+
+# RULES.md #21 - real characters in the new markup
+CARD = PANEL[PANEL.index("2 " + MDOT + " Unit cost"):PANEL.index('id="cst-landed-out"')]
+for ent in ("&#183;", "&#8212;", "&#9432;", "&#215;", "&#247;", "&#8634;", "&middot;"):
+    ok(ent not in CARD, "H6  no %s entity in the card markup" % ent)
+ok(chr(92) + "u" not in CARD, "H6b and no JS escape either")
+
+# /!\ AGAINST CLAUDE.md, NOT A LITERAL - v12.75's I1/I2 invariant, so v12.80
+# does not turn this suite red for shipping.
+chip = re.search(r"v(\d+\.\d+) " + MDOT + r" (\d{4}-\d{2}-\d{2})", s)
+ok(chip is not None, "H7  the version chip carries a real middot in markup")
+doc = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8", newline="").read()
+docv = re.search(r"current version \*\*v(\d+\.\d+)\*\*", doc)
+ok(docv is not None, "H7b CLAUDE.md names a version")
+eq("H7c the chip and CLAUDE.md name the SAME release",
+   chip.group(1) if chip else None, docv.group(1) if docv else None)
+ok("## v12.79 -" in doc, "H7d and THIS release still has its entry")
+
+for stem in ("sheet", "quote", "alt", "edit", "migrate", "verify"):
+    p = os.path.join(ROOT, "tests", "_v1279_%s.js" % stem)
+    if os.path.exists(p):
+        os.remove(p)
+
+print("\n%d passed, %d failed" % (passed, failed))
+sys.exit(1 if failed else 0)

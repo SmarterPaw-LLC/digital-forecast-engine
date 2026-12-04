@@ -80,6 +80,18 @@ CORE = "\n".join([
     fn_flat("productPickerMark"),
     re.search(r"const CHPR_EXTRA_IDS = \[[^\]]*\];", js).group(0),
     fn_flat("costingNum"),
+    # /!\ v12.79 - costingOnProduct now fills the size and the minimum run and
+    # seeds the per-product line rates, so the lift needs the line registry it
+    # reads. node --check is clean on a cross-function reference that throws at
+    # runtime (RULES.md #24), and this is that shape.
+    re.search(r"const COSTING_UOM = \{[\s\S]*?\n\};", js).group(0),
+    re.search(r"const COSTING_SIZE_UOM_DEFAULT\s*=\s*[^\n]*;", js).group(0),
+    re.search(r"const COSTING_RUN_UOM_DEFAULT\s*=\s*[^\n]*;", js).group(0),
+    re.search(r"const COSTING_LINE_SEED = \[[\s\S]*?\n\];", js).group(0),
+    "let _costingLines = null; let _costingLineVals = null;",
+    fn_flat("costingLineOutHtml"),
+    fn_flat("costingLineOut"),
+    fn_flat("costingLines"),
     fn_flat("costingProductList"),
     fn_flat("costingProductSel"),
     fn_flat("costingSelectProduct"),
@@ -104,7 +116,8 @@ function mk() {
            set value(x) { this._v = (x === null || x === undefined) ? '' : String(x); } };
 }
 ('cst-product cst-products-dl cst-prod-hint cst-save-btn cst-new-fields cst-msrp cst-fg '
- + 'cst-fob cst-upc cst-cbm cst-prod-note chpr-product chpr-products-dl chpr-prod-hint')
+ + 'cst-cl-fob cst-cl-alt-fob cst-upc cst-cbm cst-size cst-run cst-size-uom cst-run-uom '
+ + 'cst-prod-note chpr-product chpr-products-dl chpr-prod-hint')
   .split(' ').forEach(id => { EL[id] = mk(); });
 EL['cst-prod-hint'].textContent = 'Type any part of a name or SKU. Leave it empty to create a new product.';
 EL['chpr-prod-hint'].textContent = 'Chewy SKUs first. Type any part of a name or SKU to fill COGS and retail.';
@@ -113,11 +126,12 @@ global.document = { getElementById: id => EL[id] || null };
 
 let allProducts = [];
 let cogsByMaster = {};
-global.ROWS = 0; global.APPLIED = 0; global.CLEARED = 0;
+global.ROWS = 0; global.APPLIED = 0; global.CLEARED = 0; global.LINEROWS = 0;
 function costingRenderRows() { global.ROWS++; }
 function costingLandedApply() { global.APPLIED++; }
 function costingLandedClear() { global.CLEARED++; }
 function costingRenderOut() {}
+function costingRenderLines() { global.LINEROWS++; }
 
 // /!\ THE PRE-v12.78 BUILDERS, REPRODUCED AS THEY WERE WRITTEN.
 function oldCostingList() {
@@ -348,17 +362,20 @@ const tip0  = EL['cst-save-btn'].title;
 // a real product first, so there are figures to lose
 EL['cst-product'].value = costingSelectProduct('SP-0055');
 costingOnProduct();
-out.good = { fg: EL['cst-fg'].value, fob: EL['cst-fob'].value,
+// /!\ v12.79 - the FOB is a LINE now, so the figure the quote put there is in
+// _costingLineVals rather than in a box of its own. Reading the store is also
+// what pins the fob_cost mirror seed: this product has no cost_lines at all.
+out.good = { fg: EL['cst-fg'].value, fob: String(_costingLineVals.fob),
              btn: EL['cst-save-btn'].textContent, disabled: EL['cst-save-btn'].disabled,
              tip: EL['cst-save-btn'].title, hint: EL['cst-prod-hint'].textContent,
              border: EL['cst-product'].style.borderColor || '',
              nf: EL['cst-new-fields'].style.display, cleared: global.CLEARED };
 
 // now half-type a search over the top of it
-EL['cst-fob'].value = '2.03';
+EL['cst-cl-fob'].value = '2.03';
 EL['cst-product'].value = 'paw';
 costingOnProduct();
-out.bad = { fg: EL['cst-fg'].value, fob: EL['cst-fob'].value,
+out.bad = { fg: EL['cst-fg'].value, fob: EL['cst-cl-fob'].value,
             btn: EL['cst-save-btn'].textContent, disabled: EL['cst-save-btn'].disabled,
             tip: EL['cst-save-btn'].title, hint: EL['cst-prod-hint'].textContent,
             border: EL['cst-product'].style.borderColor || '',
@@ -488,10 +505,17 @@ for pid in ("cst-product", "chpr-product"):
         ok(ent not in line, "H3  no %s entity in the %s markup" % (ent, pid))
     ok(chr(92) + "u" not in line, "H3b and no JS escape in markup either")
 
-ok("v12.78 " + MDOT + " 2026-12-04" in s, "H4  the version chip reads v12.78")
+# /!\ THE CHIP IS CHECKED AGAINST CLAUDE.md, NOT AGAINST A LITERAL. v12.75's
+# I1/I2 already held this invariant and this suite re-spelled it as the version
+# of the day, which turns every later release red for nothing (hard rule #1).
+chip = re.search(r"v(\d+\.\d+) " + MDOT + r" (\d{4}-\d{2}-\d{2})", s)
+ok(chip is not None, "H4  the version chip carries a real middot in markup")
 doc = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8", newline="").read()
-ok("## v12.78" in doc, "H4b and CLAUDE.md names the same release")
-ok("current version **v12.78**" in doc, "H4c including its header line")
+docv = re.search(r"current version \*\*v(\d+\.\d+)\*\*", doc)
+ok(docv is not None, "H4b CLAUDE.md names a version")
+eq("H4c the chip and CLAUDE.md name the SAME release",
+   chip.group(1) if chip else None, docv.group(1) if docv else None)
+ok("## v12.78 -" in doc, "H4d and THIS release still has its entry")
 
 for stem in ("label", "resolve", "sel", "onproduct", "pop"):
     p = os.path.join(ROOT, "tests", "_v1278_%s.js" % stem)

@@ -63,7 +63,14 @@ def fn_flat(name):
     return js[i:js.index("\n}", i) + 2]
 
 
-FREIGHT_SEED = re.search(r"const COSTING_FREIGHT_DEFAULT = \{[^}]*\};", js).group(0)
+# v12.79 - the three fixed boxes are three seed LINES now.
+LINE_SEED = re.search(r"const COSTING_LINE_SEED = \[[\s\S]*?\n\];", js).group(0)
+PRESETS = re.search(r"const COSTING_LINE_PRESETS = \{[\s\S]*?\n\};", js).group(0)
+LINE_BASES = re.search(r"const COSTING_LINE_BASES = \{[\s\S]*?\n\};", js).group(0)
+UOM = re.search(r"const COSTING_UOM = \{[\s\S]*?\n\};", js).group(0)
+UOM_D = (re.search(r"const COSTING_SIZE_UOM_DEFAULT\s*=\s*[^\n]*;", js).group(0)
+         + chr(10)
+         + re.search(r"const COSTING_RUN_UOM_DEFAULT\s*=\s*[^\n]*;", js).group(0))
 
 
 def const_block(name, close):
@@ -88,9 +95,13 @@ CORE = "\n".join([
     const_block("COSTING_BASES", "};"),
     const_block("COSTING_CHANNEL_SEED", "];"),
     const_block("COSTING_COST_LABELS", "};"),
-    FREIGHT_SEED,
+    LINE_BASES,
+    UOM,
+    UOM_D,
+    LINE_SEED,
+    PRESETS,
     "let _costingChannels = null; let _costingTerms = null; let _costingSrcNote = '';",
-    "let _costingFreight = null;",
+    "let _costingLines = null; let _costingLineVals = null;",
     "function costingSaveSoon() { global.SAVES = (global.SAVES || 0) + 1; }",
     "function costingRenderOut() { global.OUTS = (global.OUTS || 0) + 1; }",
     fn_flat("costingChannels"),
@@ -111,15 +122,32 @@ CORE = "\n".join([
     fn_flat("costingInputs"),
     fn_flat("costingTargetFor"),
     fn_flat("costingRowCalc"),
-    fn_flat("costingFreight"),
-    fn_flat("costingFreightEdit"),
-    fn_flat("costingFreightFill"),
+    fn_flat("costingLines"),
+    fn_flat("costingSelVal"),
+    fn_flat("costingUomList"),
+    fn_flat("costingLineRate"),
+    fn_flat("costingLineEdit"),
+    fn_flat("costingGrams"),
+    fn_flat("costingRunUnits"),
+    fn_flat("costingLineTip"),
+    fn_flat("esc2"),
+    fn_flat("costingAltLabel"),
+    fn_flat("costingLineOutHtml"),
+    fn_flat("costingLineOut"),
+    fn_flat("costingRenderLines"),
+    fn_flat("costingLineFill"),
+    fn_flat("costingLinesFill"),
     fn_flat("costingLandedCalc"),
     fn_flat("costingFgManual"),
     fn_flat("costingFgTyped"),
     fn_flat("costingFgClearManual"),
     fn_flat("costingLandedApply"),
     fn_flat("costingLandedRender"),
+    fn_flat("costingPerSizeRender"),
+    fn_flat("costingAltRender"),
+    fn_flat("costingSensRender"),
+    fn_flat("costingSensSizeHtml"),
+    fn_flat("costingPrimaryPrice"),
     fn_flat("costingLandedClear"),
     fn_flat("setProductCaseQty"),
     fn_flat("costingSaveQuoteFields"),
@@ -136,20 +164,34 @@ function mk(id) {
            set value(x) { this._v = (x === null || x === undefined) ? '' : String(x); },
            removeAttribute(a) { if (a === 'title') this.title = ''; } };
 }
-'cst-product cst-msrp cst-fg cst-fg-src cst-fob cst-upc cst-cbm cst-frt cst-duty cst-landed-out'
+('cst-product cst-msrp cst-fg cst-fg-src cst-upc cst-cbm cst-landed-out cst-size '
+ + 'cst-size-uom cst-run cst-run-uom cst-line-head cst-line-rows cst-persize '
+ + 'cst-alt-out cst-alt-label cst-preset cst-cl-fob cst-cl-freight cst-cl-duty')
   .split(' ').forEach(id => { EL[id] = mk(id); });
 ['cash_discount','damages','coop','oh_handling','freight_out'].forEach((k, i) => {
   EL['cst-term-' + k] = mk(k); EL['cst-term-' + k].value = [2,1,3,1,4][i];
 });
 global.document = { getElementById: id => EL[id] || null };
 function set(o) { Object.keys(o).forEach(k => { EL[k].value = o[k]; }); }
-function clearAll() { 'cst-fob cst-upc cst-cbm cst-frt cst-duty cst-msrp cst-fg'.split(' ')
+function clearAll() { 'cst-cl-fob cst-upc cst-cbm cst-cl-freight cst-cl-duty cst-msrp cst-fg'.split(' ')
   .forEach(id => { EL[id].value = ''; delete EL[id].dataset.manual; }); }
 let STACK = null;
 function chewyAllowanceStack() { return STACK; }
 function getCostingAllowanceDateRange() { return { from: '2026-01-01', to: '2026-12-04' }; }
 let allProducts = []; let cogsByMaster = {};
 function chan(key) { return costingChannels().find(c => c.key === key); }
+// v12.79 - the two shared rates live on their lines now. This reads them
+// the way the shipped costingLandedCalc does: off the LINE, never the box.
+function costingFreight() {
+  const g = k => (costingLines().find(l => l.key === k) || {}).rate;
+  return { freightPerCbm: g('freight'), dutyPct: g('duty') };
+}
+function costingFreightEdit(key, raw) {
+  costingLineEdit(key === 'freightPerCbm' ? 'freight'
+                : key === 'dutyPct' ? 'duty' : key, false, raw);
+}
+function costingFreightFill() { costingRenderLines(); }
+
 """
 
 # The 261027 quotation, as it reads.
@@ -163,18 +205,25 @@ LANDED  = FOB + FREIGHT + DUTY_U         # 2.426052
 # ══════════════════════════════════════════════════════════════════════
 print("\nA. There is a place to add them, and it is one card")
 # ══════════════════════════════════════════════════════════════════════
-for fid, label in [("cst-fob", "FOB cost"), ("cst-upc", "units per master carton"),
-                   ("cst-cbm", "carton CBM"), ("cst-frt", "inbound freight $/CBM"),
-                   ("cst-duty", "import duty %")]:
+# v12.79 - the per-product rate boxes are GENERATED, one per cost line, so
+# the three that are still static markup are asserted there and the three
+# seed lines are asserted on the renderer that writes them.
+for fid, label in [("cst-upc", "units per master carton"), ("cst-cbm", "carton CBM"),
+                   ("cst-size", "product size")]:
     eq("A1  one input for %s" % label, s.count('id="%s"' % fid), 1)
     ok('for="%s"' % fid in s, "A1b and it is labelled: %s" % fid)
+eq("A1c one line table", s.count('id="cst-line-rows"'), 1)
+for key in ("fob", "freight", "duty"):
+    ok("'" + key + "'" in LINE_SEED, "A1d the seed still carries the %s line" % key)
+ok("'cst-cl-' + o.key" in fn_flat("costingRenderLines"),
+   "A1e and each line gets its own rate box")
 eq("A2  one output line", s.count('id="cst-landed-out"'), 1)
 
 # /!\ THE CARD IS NUMBERED INTO THE SEQUENCE, NOT APPENDED AFTER IT. Two
 # cards both reading "2" one scroll apart is the kind of thing nobody reports
 # and everybody trips on.
 PANEL = s[s.index('id="pricing-costing-panel"'):s.index("CHEWY 1P WHOLESALE")]
-for n, title in [(1, "Product &amp; cost"), (2, "Landed cost"),
+for n, title in [(1, "Product &amp; cost"), (2, "Unit cost"),
                  (3, "Selling cost"), (4, "Gross margin by channel")]:
     pat = ">%d %s %s" % (n, MDOT, title)
     eq("A3  card %d is %s" % (n, title), PANEL.count(pat), 1)
@@ -200,12 +249,17 @@ print("\nB. The quotation, driven through the shipped builder")
 # ══════════════════════════════════════════════════════════════════════
 B = run_node("b", CORE + DOM + """
 const out = {};
-set({ 'cst-fob': %r, 'cst-upc': %r, 'cst-cbm': %r });
+// /!\ v12.79 - a term's amount is on its LINE now, so the suite asks the line
+// for it rather than expecting the return to name three of them.
+const amt = (k, r) => { const l = (r.lines || []).find(x => x.key === k);
+                        return l ? l.v : undefined; };
+set({ 'cst-cl-fob': %r, 'cst-upc': %r, 'cst-cbm': %r });
 costingFreightEdit('freightPerCbm', String(%r));
 costingFreightEdit('dutyPct', String(%r));
 const r = costingLandedCalc();
-out.cbmPerUnit = r.cbmPerUnit; out.freightUnit = r.freightUnit;
-out.dutyUnit = r.dutyUnit; out.fg = r.fg; out.gaps = r.gaps;
+out.cbmPerUnit = r.cbmPerUnit; out.freightUnit = amt('freight', r);
+out.dutyUnit = amt('duty', r); out.fg = r.fg; out.gaps = r.gaps;
+out.fobUnit = amt('fob', r); out.goods = r.goods;
 
 // the builder writes the FG box, and the FG box is what every channel reads
 costingLandedApply();
@@ -229,6 +283,11 @@ near("B1  CBM per unit = 0.063488 / 50", B["cbmPerUnit"], CBM_U)
 near("B2  freight per unit = CBM/unit x $200", B["freightUnit"], FREIGHT)
 near("B3  duty per unit = 7% of the FOB, not of the landed", B["dutyUnit"], DUTY_U)
 near("B4  FG = 2.03 + 0.253952 + 0.1421", B["fg"], LANDED)
+# /!\ AND THE DUTY BASE IS THE FOB ALONE. Freight is a $/CBM line, so it is
+# NOT in `goods` - the one property that keeps v12.77's arithmetic true on a
+# stack that now has four bases.
+near("B4c the goods base is the FOB, not the landed cost", B["goods"], FOB)
+near("B4d so duty is 7% of exactly that", B["dutyUnit"], FOB * DUTY / 100.0)
 eq("B4b and nothing is missing", B["gaps"], [])
 eq("B5  the FG box is written to four places", B["fgBox"], "%.4f" % LANDED)
 near("B5b and costingInputs reads it back", B["inputsFg"], round(LANDED, 4))
@@ -253,17 +312,20 @@ print("\nC. A rate nobody typed is a GAP, not a rate of zero")
 # ══════════════════════════════════════════════════════════════════════
 C = run_node("c", CORE + DOM + """
 const out = {};
-const snap = k => ({ gaps: k.gaps, fg: k.fg, freightUnit: k.freightUnit, dutyUnit: k.dutyUnit });
+const amt = (key, r) => { const l = (r.lines || []).find(x => x.key === key);
+                          return l ? l.v : undefined; };
+const snap = k => ({ gaps: k.gaps, fg: k.fg, freightUnit: amt('freight', k),
+                     dutyUnit: amt('duty', k) });
 
-clearAll(); _costingFreight = null;
-set({ 'cst-fob': 2.03, 'cst-upc': 50, 'cst-cbm': 0.063488 });
+clearAll(); _costingLines = null;
+set({ 'cst-cl-fob': 2.03, 'cst-upc': 50, 'cst-cbm': 0.063488 });
 costingLandedApply();
 out.noRates = snap(costingLandedCalc());
 out.noRatesLine = document.getElementById('cst-landed-out').innerHTML;
 out.noRatesColor = document.getElementById('cst-landed-out').style.color;
 out.noRatesTip = document.getElementById('cst-landed-out').title;
 
-clearAll(); set({ 'cst-fob': 2.03, 'cst-upc': 50, 'cst-cbm': 0.063488 });
+clearAll(); set({ 'cst-cl-fob': 2.03, 'cst-upc': 50, 'cst-cbm': 0.063488 });
 costingFreightEdit('freightPerCbm', '0'); costingFreightEdit('dutyPct', '0');
 costingLandedApply();
 out.zeroRates = snap(costingLandedCalc());
@@ -275,14 +337,14 @@ out.emptyLine = document.getElementById('cst-landed-out').innerHTML;
 out.emptyFg = costingLandedCalc().fg;
 out.emptyBox = document.getElementById('cst-fg').value;
 
-clearAll(); set({ 'cst-fob': 2.03, 'cst-upc': 0, 'cst-cbm': 0.063488 });
+clearAll(); set({ 'cst-cl-fob': 2.03, 'cst-upc': 0, 'cst-cbm': 0.063488 });
 costingFreightEdit('freightPerCbm', '200');
 out.zeroUpc = snap(costingLandedCalc());
 console.log(JSON.stringify(out));
 """)
 
-eq("C1  no rates typed: both terms are gaps",
-   sorted(C["noRates"]["gaps"]), ["duty rate", "freight rate"])
+eq("C1  no rates typed: both terms are gaps, each NAMED",
+   sorted(C["noRates"]["gaps"]), ["Import duty", "Inbound freight"])
 eq("C1b freight is null, never 0", C["noRates"]["freightUnit"], None)
 eq("C1c duty is null, never 0", C["noRates"]["dutyUnit"], None)
 near("C1d fg is still offered, as the FOB alone", C["noRates"]["fg"], FOB)
@@ -299,11 +361,13 @@ near("C2c so fg is the FOB, and says nothing is missing", C["zeroRates"]["fg"], 
 ok(C["zeroColor"] != "var(--sp-orange)", "C2d and the line is not a warning")
 
 eq("C3  no FOB: fg is null, never 0", C["emptyFg"], None)
-ok("Enter the FOB cost" in C["emptyLine"], "C3b and the line asks for one")
+ok("Add a cost line rate" in C["emptyLine"], "C3b and the line asks for one")
 eq("C3c and the FG box is left alone", C["emptyBox"], "")
 
 # A carton holding 0 units cannot be divided by, and must not read as one unit.
-ok("units per carton" in C["zeroUpc"]["gaps"], "C4  0 units per carton is a gap")
+ok("carton cube" in C["zeroUpc"]["gaps"],
+   "C4  0 units per carton leaves the $/CBM line a gap", C["zeroUpc"]["gaps"])
+eq("C4b and it is costed at nothing, not at zero", C["zeroUpc"]["freightUnit"], None)
 eq("C4b and the freight term stays null", C["zeroUpc"]["freightUnit"], None)
 
 # ══════════════════════════════════════════════════════════════════════
@@ -314,7 +378,7 @@ const out = {};
 const box = document.getElementById('cst-fg');
 const line = document.getElementById('cst-landed-out');
 
-clearAll(); set({ 'cst-fob': 2.03, 'cst-upc': 50, 'cst-cbm': 0.063488 });
+clearAll(); set({ 'cst-cl-fob': 2.03, 'cst-upc': 50, 'cst-cbm': 0.063488 });
 costingFreightEdit('freightPerCbm', '200'); costingFreightEdit('dutyPct', '7');
 costingLandedApply();
 out.derived = box.value;
@@ -363,23 +427,43 @@ ok("costingLandedClear()" in onprod,
 # ══════════════════════════════════════════════════════════════════════
 print("\nE. The two rates are shared, and they ship UNSEEDED")
 # ══════════════════════════════════════════════════════════════════════
-seed = FREIGHT_SEED
+seed = LINE_SEED
 # /!\ WHAT A LANE COSTS IS NOT THIS FILE'S TO INVENT - the grocery & mass
 # precedent from v12.74. A seeded $200/CBM would put a made-up number into
 # every product's cost and look exactly like a measured one.
-ok("freightPerCbm: null" in seed, "E1  the freight rate seeds as a gap")
-ok("dutyPct: null" in seed, "E1b and so does the duty rate")
+# /!\ EVERY LINE IN EVERY PRESET, not only the two that used to be boxes.
+ok(seed.count("rate: null") == seed.count("rate:"),
+   "E1  no seed line carries a rate")
+for p in ("import", "tolling"):
+    blk = re.search(r"%s: \{[\s\S]*?\n  \] \}" % p, PRESETS)
+    ok(blk is not None, "E1b the %s preset is declared" % p)
+    ok(blk.group(0).count("rate: null") == blk.group(0).count("rate:"),
+       "E1c and no %s line carries one either" % p)
 
 load = fn_flat("costingSettingsLoad")
-ok("'costing_freight'" in load, "E2  the settings read asks for the key")
-ok("_costingFreight = null;" in load,
+ok("'costing_lines'" in load, "E2  the settings read asks for the key")
+# /!\ AND IT STILL READS v12.77's KEY, because a set saved by that release
+# carries `costing_freight` and no line list at all. Blanking the stack for
+# anyone who has already used the tab is the v12.75 targetPct rule.
+ok("'costing_freight'" in load, "E2c and ASKS FOR the one v12.77 saved")
+ok("byKey.costing_freight" in load, "E2d and migrates it")
+# /!\ BOTH HALVES, IN ONE ASSERTION. The read asked for three keys while the
+# migration read a fourth, so the path was dead: green in the suite that
+# drives the function, blank on the tab that uses it.
+keylist = re.search(r"\.in\('key', \[([^\]]*)\]\)", load)
+ok(keylist is not None, "E2e the read declares its keys")
+for k in re.findall(r"byKey\.(\w+)", load):
+    ok(("'" + k + "'") in keylist.group(1),
+       "E2f the read asks for every key it migrates: %s" % k)
+ok("_costingLines = null;" in load,
    "E2b and a failed read drops the rates with the channel set")
 save = fn_flat("costingSettingsSave")
-ok("key: 'costing_freight'" in save, "E3  and the save writes it back")
+ok("key: 'costing_lines'" in save, "E3  and the save writes it back")
 
 E = run_node("e", CORE + DOM + """
 const out = {};
 out.seeded = Object.assign({}, costingFreight());
+out.seededFob = costingLineRate(costingLines().find(l => l.key === 'fob'), false);
 costingFreightEdit('freightPerCbm', '200');
 costingFreightEdit('dutyPct', '7');
 out.typed = Object.assign({}, costingFreight());
@@ -392,21 +476,29 @@ costingFreightEdit('dutyPct', '-4');
 out.negative = costingFreight().dutyPct;
 costingFreightEdit('dutyPct', '0');
 out.zero = costingFreight().dutyPct;
-costingFreightEdit('nonsense', '99');
+costingLineEdit('nonsense', false, '99');
 out.unknownKey = Object.keys(costingFreight()).sort();
+out.unknownAdded = costingLines().length;
 
-_costingFreight = { freightPerCbm: 150, dutyPct: 3 };
-costingFreightFill();
-out.filled = [document.getElementById('cst-frt').value,
-              document.getElementById('cst-duty').value];
-_costingFreight = { freightPerCbm: null, dutyPct: null };
-costingFreightFill();
-out.filledEmpty = [document.getElementById('cst-frt').value,
-                   document.getElementById('cst-duty').value];
+// /!\ THE ROWS HAVE TO BE DRAWN BEFORE A RATE CAN BE PUT BACK IN ONE. That
+// is the v12.79b defect: the fill ran at boot, before the boxes existed.
+costingLineEdit('freight', false, '150'); costingLineEdit('duty', false, '3');
+document.getElementById('cst-cl-freight').value = '';
+document.getElementById('cst-cl-duty').value = '';
+costingLineFill();
+out.filled = [document.getElementById('cst-cl-freight').value,
+              document.getElementById('cst-cl-duty').value];
+costingLineEdit('freight', false, ''); costingLineEdit('duty', false, '');
+document.getElementById('cst-cl-freight').value = '';
+document.getElementById('cst-cl-duty').value = '';
+costingLineFill();
+out.filledEmpty = [document.getElementById('cst-cl-freight').value,
+                   document.getElementById('cst-cl-duty').value];
 console.log(JSON.stringify(out));
 """)
 
 eq("E4  nothing is seeded", E["seeded"], {"freightPerCbm": None, "dutyPct": None})
+eq("E4d and no per-product rate either", E["seededFob"], None)
 eq("E4b typed rates are kept", E["typed"], {"freightPerCbm": 200, "dutyPct": 7})
 ok(E["saves"] >= 2, "E4c and each edit queues a shared save", E["saves"])
 eq("E5  a cleared rate is a gap again", E["cleared"], None)
@@ -414,11 +506,18 @@ eq("E5b junk is a gap, not NaN", E["junk"], None)
 eq("E5c a negative rate is refused", E["negative"], None)
 eq("E5d but 0 is a deliberate zero", E["zero"], 0)
 eq("E6  an unknown key writes nothing", E["unknownKey"], ["dutyPct", "freightPerCbm"])
+eq("E6b and does not invent a line", E["unknownAdded"], 3)
 eq("E7  the boxes fill from the shared rates", E["filled"], ["150", "3"])
 eq("E7b and an unset rate leaves an empty box", E["filledEmpty"], ["", ""])
 
-init = fn_flat("costingInit")
-ok("costingFreightFill()" in init, "E8  boot fills them")
+# /!\ AND BOOT NO LONGER CHASES A BOX THAT DOES NOT EXIST YET. The shared
+# rates are put back by costingLineFill, which runs immediately after
+# costingRenderLines writes the rows - one place that puts a value in a box,
+# for both kinds of rate. H3b requires every renderer to have a caller.
+fill = fn_flat("costingLineFill")
+ok("l.shared" in fill, "E8  the fill handles a shared rate")
+ok("cst-cl-" in fill, "E8b into the generated box")
+eq("E8c and the renderer calls it", fn_flat("costingRenderLines").count("costingLineFill("), 1)
 
 # /!\ ONE READING OF THE RATE. costingFreightEdit is the only place that
 # decides what a typed rate MEANS, so the stack reads the store it writes -
@@ -427,13 +526,23 @@ ok("costingFreightFill()" in init, "E8  boot fills them")
 # path (a settings load, a reset, another operator's change) would leave
 # the stack costing a rate the card is no longer showing.
 calcfn = fn_flat("costingLandedCalc")
-eq("E9  the stack reads the store", calcfn.count("costingFreight()"), 1)
-eq("E9b and never the box", calcfn.count("costingNum('cst-frt')")
-   + calcfn.count("costingNum('cst-duty')"), 0)
-eq("E9c nothing else in the file reads those boxes",
-   js.count("costingNum('cst-frt')") + js.count("costingNum('cst-duty')"), 0)
+eq("E9  the stack reads the LINE", calcfn.count("costingLineRate("), 1)
+# /!\ AND NEVER A RATE BOX, FOR EITHER KIND OF RATE. v12.77 could only pin
+# the two fixed ids; a generated box makes the whole family checkable, so a
+# second reading cannot creep back in on a per-product rate either.
+eq("E9b and never a rate box", len(re.findall(r"costingNum\('cst-cl-", calcfn)), 0)
+# /!\ EXACTLY ONE READER, AND IT IS THE ACCESSOR. A per-product rate has no
+# store - the box IS where it lives until the save - so the guarantee is not
+# "nobody reads the box", it is "one function does, and everything else asks
+# that function". v12.77's defect was a SECOND reader beside the store.
+eq("E9c exactly one function reads a rate box",
+   len(re.findall(r"costingNum\('cst-cl-", js)), 1)
+ok("costingNum('cst-cl-" in fn_flat("costingLineRate"),
+   "E9c2 and it is costingLineRate")
 eq("E9d and one function validates a typed rate",
-   js.count("function costingFreightEdit("), 1)
+   js.count("function costingLineEdit("), 1)
+eq("E9e one function answers what a rate IS",
+   js.count("function costingLineRate("), 1)
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nF. The quote rides along behind the one product writer")
@@ -468,7 +577,7 @@ function renderInventoryTbl() { RENDERS++; }
 function ipPageVisible() { return true; }
 
 (async () => {
-  clearAll(); set({ 'cst-fob': 2.03, 'cst-upc': 50, 'cst-cbm': 0.063488 });
+  clearAll(); set({ 'cst-cl-fob': 2.03, 'cst-upc': 50, 'cst-cbm': 0.063488 });
   out.full = await costingSaveQuoteFields('SP-0681');
   out.fullSent = SENT.slice();
   out.cached = [allProducts[0].carton_cbm, allProducts[0].case_qty,
@@ -480,7 +589,7 @@ function ipPageVisible() { return true; }
 
   // /!\ ABSENT MEANS UNTOUCHED, NOT NULL (v12.04). A blank box must never
   // wipe a figure the product already carries.
-  SENT = []; clearAll(); set({ 'cst-fob': 2.03 });
+  SENT = []; clearAll(); set({ 'cst-cl-fob': 2.03 });
   out.fobOnly = await costingSaveQuoteFields('SP-0681');
   out.fobOnlySent = SENT.slice();
 
@@ -488,13 +597,13 @@ function ipPageVisible() { return true; }
   out.nothing = await costingSaveQuoteFields('SP-0681');
   out.nothingSent = SENT.length;
 
-  SENT = []; clearAll(); set({ 'cst-fob': 2.03 });
+  SENT = []; clearAll(); set({ 'cst-cl-fob': 2.03 });
   out.noMid = await costingSaveQuoteFields('');
   out.noMidSent = SENT.length;
 
   // the migration has not been run yet
   SENT = []; FAIL = { message: "column product_cogs.fob_cost does not exist" };
-  clearAll(); set({ 'cst-fob': 2.03 });
+  clearAll(); set({ 'cst-cl-fob': 2.03 });
   out.preMigration = await costingSaveQuoteFields('SP-0681');
 
   FAIL = { message: "network unreachable" };
@@ -512,16 +621,21 @@ function ipPageVisible() { return true; }
 
   // /!\ A 204 IS NOT A SAVE (v12.60). PostgREST answers a no-match UPDATE
   // exactly as it answers one that changed a row.
-  clearAll(); set({ 'cst-fob': 2.03 });
+  clearAll(); set({ 'cst-cl-fob': 2.03 });
   ROWS = [];
   out.noMatch = await costingSaveQuoteFields('SP-0681');
   ROWS = [{ master_id: 'SP-0681', fob_cost: 2.03 },
           { master_id: 'SP-0681', fob_cost: 2.03 }];
   out.twoRows = await costingSaveQuoteFields('SP-0681');
-  ROWS = [{ master_id: 'SP-0681', fob_cost: 9.99 }];
+  ROWS = [{ master_id: 'SP-0681', cost_lines: { fob: 2.03 }, fob_cost: 9.99 }];
   out.wrongValue = await costingSaveQuoteFields('SP-0681');
+  // /!\ AND A jsonb THAT CAME BACK CARRYING SOMETHING ELSE IS REFUSED TOO.
+  // v12.60's verifier ran Number() over both sides, which turns a jsonb into
+  // NaN and would have called this a save.
+  ROWS = [{ master_id: 'SP-0681', cost_lines: { fob: 9.99 }, fob_cost: 2.03 }];
+  out.wrongJson = await costingSaveQuoteFields('SP-0681');
   // a numeric that comes back as a STRING, the way PostgREST sends them
-  ROWS = [{ master_id: 'SP-0681', fob_cost: '2.0300' }];
+  ROWS = [{ master_id: 'SP-0681', cost_lines: { fob: 2.03 }, fob_cost: '2.0300' }];
   out.stringNumeric = await costingSaveQuoteFields('SP-0681');
   ROWS = undefined;
   console.log(JSON.stringify(out));
@@ -536,7 +650,14 @@ eq("F1  a full quote writes case_qty, the cube and the FOB",
 eq("F1b the case pack goes through the one writer", F["fullSent"][0]["data"],
    {"case_qty": 50})
 eq("F1c products gets only the cube", F["fullSent"][1]["data"], {"carton_cbm": CBM})
-eq("F1d product_cogs gets the FOB", F["fullSent"][2]["data"], {"fob_cost": FOB})
+eq("F1d product_cogs gets the FOB", F["fullSent"][2]["data"],
+   {"cost_lines": {"fob": FOB}, "fob_cost": FOB})
+# /!\ AND THE MIRROR IS WRITTEN FROM THE SAME FIGURE, IN THE SAME UPDATE. A
+# mirror that can disagree with what it mirrors is a second home for one fact
+# (rule 3a), and two updates could land one and lose the other.
+eq("F1e fob_cost mirrors cost_lines.fob exactly",
+   F["fullSent"][2]["data"]["fob_cost"],
+   F["fullSent"][2]["data"]["cost_lines"]["fob"])
 eq("F1e all on the master id", sorted(set(x["on"] for x in F["fullSent"])), ["SP-0681"])
 eq("F1f and no warning", F["full"], "")
 eq("F1g the in-memory catalogue is patched, not re-queried",
@@ -557,7 +678,7 @@ ok(F["renders"] >= 1, "F1m a visible Inventory grid is repainted", F["renders"])
 eq("F2  a blank box sends nothing for that field",
    [x["table"] for x in F["fobOnlySent"]], ["product_cogs"])
 eq("F2b so products is not touched at all",
-   [x["data"] for x in F["fobOnlySent"]], [{"fob_cost": FOB}])
+   [x["data"] for x in F["fobOnlySent"]], [{"cost_lines": {"fob": FOB}, "fob_cost": FOB}])
 eq("F3  no quote at all sends no write", F["nothingSent"], 0)
 eq("F3b and reports nothing", F["nothing"], "")
 eq("F4  no master id sends no write", F["noMidSent"], 0)
@@ -582,6 +703,8 @@ ok("matched 0 rows" in F["noMatch"], "F7  a no-match write is refused", F["noMat
 ok("matched 2 rows" in F["twoRows"], "F7b so is a write that hit two rows", F["twoRows"])
 ok("fob_cost came back as 9.99" in F["wrongValue"],
    "F7c and a row carrying something else is refused by name", F["wrongValue"])
+ok("cost_lines came back as" in F["wrongJson"],
+   "F7c2 and so is a jsonb carrying something else", F["wrongJson"])
 # /!\ POSTGREST SENDS NUMERICS AS STRINGS. A === comparison here would
 # refuse every real save (the v12.62 fixture lesson).
 eq("F7d a numeric returned as a string still verifies", F["stringNumeric"], "")
@@ -643,7 +766,9 @@ ok("costingLandedCalc()" in csv, "H1d read from the shipped builder, not re-deri
 
 eq("H2  one landed builder", js.count("function costingLandedCalc("), 1)
 eq("H2b one applier", js.count("function costingLandedApply("), 1)
-eq("H2c one shared-rate accessor", js.count("function costingFreight("), 1)
+eq("H2c one rate accessor", js.count("function costingLineRate("), 1)
+eq("H2d one rate editor", js.count("function costingLineEdit("), 1)
+eq("H2e one line list", js.count("function costingLines("), 1)
 # /!\ THE FG BOX IS STILL ONE BOX. A second cost input beside it would be the
 # divergence every one of these releases exists to stop.
 eq("H3  one FG input", s.count('id="cst-fg"'), 1)
@@ -652,8 +777,15 @@ eq("H3b and one reader of it", js.count("costingNum('cst-fg')"), 1)
 # RULES.md #1 - the visible line is the stack, and everything else is title.
 render = fn_flat("costingLandedRender")
 ok("el.title = tip.join(' ')" in render, "H4  the derivation is a tooltip")
-ok("Enter the FOB cost from the quotation" in render,
+ok("Add a cost line rate to build an FG cost here." in render,
    "H4b and the empty state is one short sentence")
+# /!\ AND A GAP RIDES INLINE ONLY BESIDE A FIGURE. With nothing priced every
+# line is a gap, and printing them all put 133 characters of prose on a line
+# whose whole job is to show the stack (RULES.md #1). The title still names
+# every one of them.
+ok("if (parts.length) { for (const g of r.gaps)" in render,
+   "H4d the gap list is inline only when something is priced")
+ok("r.gaps.join(', ')" in render, "H4e and the title names them regardless")
 def visible(html):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]*>", "", html)).strip()
 for lbl, html in [("a stack with two gaps", C["noRatesLine"]),

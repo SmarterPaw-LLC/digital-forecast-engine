@@ -61,7 +61,20 @@ def fn_flat(name):
     return js[i:js.index("\n}", i) + 2]
 
 
-FREIGHT_SEED = re.search(r"const COSTING_FREIGHT_DEFAULT = \{[^}]*\};", js).group(0)
+# v12.79 - the three fixed boxes became a named-line list, so the lift is
+# the line registry rather than the freight seed. The guarantee this suite
+# holds is costingSaveAsProduct, which reaches costingLandedCalc through
+# costingSaveQuoteFields (RULES.md #24).
+LINE_CORE = (chr(10)).join([
+    re.search(r"const COSTING_LINE_BASES = \{[\s\S]*?\n\};", js).group(0),
+    re.search(r"const COSTING_UOM = \{[\s\S]*?\n\};", js).group(0),
+    re.search(r"const COSTING_SIZE_UOM_DEFAULT\s*=\s*[^\n]*;", js).group(0),
+    re.search(r"const COSTING_RUN_UOM_DEFAULT\s*=\s*[^\n]*;", js).group(0),
+    re.search(r"const COSTING_LINE_SEED = \[[\s\S]*?\n\];", js).group(0),
+    "let _costingLines = null; let _costingLineVals = null;",
+    fn_flat("costingLines"), fn_flat("costingSelVal"), fn_flat("costingLineRate"),
+    fn_flat("costingGrams"), fn_flat("costingRunUnits"),
+])
 
 
 def const_block(name, close):
@@ -392,8 +405,8 @@ function ipPageVisible() { return false; }
 // /!\ THE QUOTE BOXES ARE EMPTY IN THIS HARNESS, so it returns '' without
 // sending anything - which is itself the guarantee that a save with no quote
 // entered is unchanged from v12.75.
-""" + FREIGHT_SEED + (NL + "let _costingFreight = null;" + NL)
-    + fn_flat("costingFreight") + fn_flat("costingLandedCalc") + fn_flat("setProductCaseQty")     + fn_flat("costingSaveQuoteFields") + save_fn + """
+""" + LINE_CORE + NL
+    + fn_flat("costingLandedCalc") + fn_flat("setProductCaseQty")     + fn_flat("costingSaveQuoteFields") + save_fn + """
 (async () => {
   const out = {};
   const reset = (vals, verdict) => {
