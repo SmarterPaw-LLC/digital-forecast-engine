@@ -330,17 +330,17 @@ ok("price - " not in fn_flat("costingLadderRender"),
 
 PANEL = s[s.index('id="pricing-costing-panel"'):s.index("CHEWY 1P WHOLESALE")]
 for n, title in [(1, "Product &amp; cost"), (2, "Unit cost"), (3, "Selling cost"),
-                 (4, "Gross margin by channel"), (5, "Gross margin by price")]:
+                 (4, "Gross margin by channel"), (5, "Total cost and gross margin")]:
     eq("E3  card %d is %s" % (n, title), PANEL.count(">%d %s %s" % (n, MDOT, title)), 1)
 
 # RULES.md #1 - the card's own sub-line
-sub = re.search(r"5 " + MDOT + r" Gross margin by price <span[^>]*>&mdash; ([^<]*)</span>", PANEL)
+sub = re.search(r"5 " + MDOT + r" Total cost and gross margin <span[^>]*>&mdash; ([^<]*)</span>", PANEL)
 ok(sub is not None, "E4  the card has a sub-line")
 ok(sub and len(sub.group(1)) < 70,
    "E4b inside the budget (%d chars)" % (len(sub.group(1)) if sub else 0),
    sub.group(1) if sub else None)
 # /!\ MARKUP CARRIES REAL CHARACTERS, JS LITERALS CARRY ESCAPES (RULES.md #21)
-card = PANEL[PANEL.index("5 " + MDOT + " Gross margin by price") - 400:]
+card = PANEL[PANEL.index("5 " + MDOT + " Total cost and gross margin") - 400:]
 card = card[:card.index("cst-ladder-rows") + 20]
 ok(chr(92) + "u" not in card, "E5  no JS escape in the card markup")
 

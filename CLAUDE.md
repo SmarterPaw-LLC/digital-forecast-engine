@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.81** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.82** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,63 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.82 - the roll-up is ONE COLUMN that sums, and every line shows BOTH
+
+- **Jason, 2026-12-04**, with a screenshot of the v12.81 card: *"this is NOT
+  showing in the layout i gave you. why is this so hard?"* ... *"I need COGS +
+  the other expenses in one column to sum to total cost"* ... *"and i should be
+  able to see the percent and unit cost based on the other costs (damages,
+  co op etc)"*
+
+### /!\ v12.81 HAD EVERY FIGURE RIGHT AND THREW AWAY THE THING HE DREW
+His whiteboard is a **waterfall**: six named lines in one column, ruled off,
+adding to $1.72. v12.81 collapsed them into three totals (`Unit cost`,
+`Selling cost`, `Total cost`) and put PRICES down the rows instead - so the
+only thing you could not see on the card was the stack adding up.
+
+    Line                $/unit    % of price        Our price  MSRP   $4.1900
+    COGS               $1.4700        35.08%        Total cost       -$1.7200
+    Freight in         $0.1000         2.39%        ----------------------
+    Cash discount      $0.0300         0.72%        GM $/u            $2.4700
+    Damages            $0.0000         0.00%        GM %               58.95%
+    Co-op              $0.0500         1.19%
+    OH / handling      $0.0300         0.72%
+    Freight (outbound) $0.0400         0.95%
+    ------------------------------------
+    Total cost         $1.7200        41.05%
+
+- /!\ **IT IS ITEMISED, NOT RE-DERIVED.** `costingRollupCalc` sums the same
+  `costingLandedCalc().lines` and the same `COSTING_TERM_LINES` that
+  `costingTotalCost` reads, so the column and its total cannot disagree (the
+  v12.38 rule).
+- /!\ **AND EVERY LINE CARRIES BOTH ITS CENTS AND ITS SHARE OF PRICE**,
+  whichever basis it was entered on. A damages line typed as 1% and a co-op
+  line typed as 5 cents were not comparable with each other at all - the card
+  only ever showed the one it was typed as. The `% of price` column is the
+  entered rate for a `pct` line and `$/unit over price` for a `$/unit` one.
+- /!\ **A % LINE WITH NO PRICE IS A GAP, NOT A ZERO** (RULES.md #11). Its
+  deduction is unknown until there is an invoice to charge it on.
+- **The price is the MSRP, and the top rung when there is none**, so a card
+  with a price typed only into the ladder still rolls up instead of reading
+  blank - and it says which price it used.
+- The **ladder is kept, below**, under its own `Gross margin by price` heading.
+  It is the answer to *"a way to see GM at different prices"*; it was never the
+  answer to the roll-up.
+
+### Verification
+- `node --check` clean - `tests/test_v1281.py` re-pointed at the card's name
+  (51).
+- **Driven in the live page** on his own figures: `$1.4700 + $0.1000 + $0.0300
+  + $0.0000 + $0.0500 + $0.0300 + $0.0400` summing to **$1.7200**, against a
+  $4.19 price, returning **$2.4700 GM** and **58.95%**. Console clean but for
+  the pane's expected 401s.
+
+### Still open
+- /!\ **THE ROLL-UP IS NOT IN THE CSV YET** (RULES.md #12), nor is the ladder.
+- /!\ **ONE PRICE PER ROLL-UP.** It rolls up at the MSRP; comparing two prices
+  side by side is what the ladder below it is for.
+- Everything on the v12.81 list.
 
 ## v12.81 - ONE total cost, and GM at every price
 
