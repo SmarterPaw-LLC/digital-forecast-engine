@@ -28,6 +28,8 @@ import re
 import subprocess
 import sys
 import tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops it
+from _brandcore import BRAND_JS
 
 try: sys.stdout.reconfigure(encoding='utf-8')
 except Exception: pass
@@ -177,7 +179,7 @@ h1 = (h1.replace('BOOLS', const_obj('PROD_BULK_BOOL_FIELDS'))
         .replace('CHANGE', changer)
         .replace('__FIELDS__', repr(FIELD_OPTS).replace("'", '"')))
 tmp1 = os.path.join(tempfile.gettempdir(), 'test_v1027_editor.js')
-io.open(tmp1, 'w', encoding='utf-8', newline='').write(h1)
+io.open(tmp1, 'w', encoding='utf-8', newline='').write(BRAND_JS + h1)
 r1 = subprocess.run(['node', tmp1], capture_output=True, text=True, encoding='utf-8')
 print(r1.stdout.rstrip())
 if r1.returncode != 0:
@@ -285,7 +287,7 @@ if (F) process.exit(1);
 """
 h2 = h2.replace('MIRROR', fn('prodBulkMirrorToRecords'))
 tmp2 = os.path.join(tempfile.gettempdir(), 'test_v1027_mirror.js')
-io.open(tmp2, 'w', encoding='utf-8', newline='').write(h2)
+io.open(tmp2, 'w', encoding='utf-8', newline='').write(BRAND_JS + h2)
 r2 = subprocess.run(['node', tmp2], capture_output=True, text=True, encoding='utf-8')
 print(r2.stdout.rstrip())
 if r2.returncode != 0:

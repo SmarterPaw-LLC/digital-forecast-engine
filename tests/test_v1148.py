@@ -13,6 +13,8 @@ The fixtures below are the REAL rollups the live database returned for the
 SQL the shipped builder produces, so they cannot drift from the query.
 """
 import io, json, os, re, subprocess, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops it
+from _brandcore import BRAND_JS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SP = tempfile.mkdtemp(prefix="v1148_")
@@ -78,7 +80,7 @@ DEFS = "\n".join(fn(n) for n in (
 
 
 def run_node(path, body):
-    io.open(path, "w", encoding="utf-8", newline="\n").write(body)
+    io.open(path, "w", encoding="utf-8", newline="\n").write(BRAND_JS + body)
     r = subprocess.run(["node", path], capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:
         print(r.stdout[-2000:]); print(r.stderr[-2000:])

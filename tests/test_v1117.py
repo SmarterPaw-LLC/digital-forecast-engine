@@ -83,11 +83,13 @@ ok("pnlRenderAmazonView(pnlAmazonView, { empty: true })" in rp,
 ok("if (opts && opts.empty && !cfg.onEmpty) return false;" in js,
    'A1c3 and the flag is actually READ, not merely declared')
 # EVERY Amazon filter routes through renderPnl, so one hook covers all of them.
-for ctl in ['id="pnl-from" onchange="renderPnl()"',
-            'id="pnl-to" onchange="renderPnl()"',
-            'id="pnl-brand" onchange="renderPnl()"',
-            'id="pnl-cat" onchange="renderPnl()"']:
-    ok(ctl in s, 'A2  %s funnels through renderPnl' % ctl.split('"')[1])
+# /!\ MATCHED ON THE ELEMENT, NOT ON TWO ADJACENT ATTRIBUTES. v12.76 put
+# `data-brands` between the id and the onchange on pnl-brand, and this test
+# never meant to care WHERE in the tag the handler sits - only that this
+# control carries it. That guarantee is unchanged.
+for cid in ['pnl-from', 'pnl-to', 'pnl-brand', 'pnl-cat']:
+    ok(re.search(r'id="%s"[^>]*onchange="renderPnl\(\)"' % cid, s) is not None,
+       'A2  %s funnels through renderPnl' % cid)
 ok('onPnlPeriodChange' in s and 'renderPnl()' in fnbody('onPnlPeriodChange'),
    'A2  the period control funnels through renderPnl')
 ok('renderPnl()' in fnbody('setPnlRegion'), 'A2  and so does the region control')

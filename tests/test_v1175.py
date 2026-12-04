@@ -32,6 +32,8 @@ Two errors kept that mark green, and either alone was enough:
        agreeing with CLAUDE.md.
 """
 import io, os, re, sys, json, subprocess
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops it
+from _brandcore import BRAND_JS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SP   = os.path.dirname(os.path.abspath(__file__))
@@ -128,7 +130,7 @@ def const_obj(name):
 
 
 def run_node(path, body):
-    io.open(path, "w", encoding="utf-8", newline="\n").write(body)
+    io.open(path, "w", encoding="utf-8", newline="\n").write(BRAND_JS + body)
     r = subprocess.run(["node", path], capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:
         print(r.stdout[-2000:]); print(r.stderr[-2000:])

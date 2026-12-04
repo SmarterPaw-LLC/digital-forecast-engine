@@ -19,6 +19,8 @@ r"""v12.51 - the app's own brand cell, and a drill-in that lands on the set.
     filter and reproduces that zero.
 """
 import io, os, re, sys, json, subprocess
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops it
+from _brandcore import BRAND_JS
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -51,7 +53,7 @@ def fn_flat(name):
 
 
 def run_node(path, body):
-    io.open(path, "w", encoding="utf-8", newline="\n").write(body)
+    io.open(path, "w", encoding="utf-8", newline="\n").write(BRAND_JS + body)
     r = subprocess.run(["node", path], capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:
         print(r.stdout[-2500:]); print(r.stderr[-2500:])

@@ -43,6 +43,8 @@ Guarantees pinned here:
   5. the printed format per card is unchanged
 """
 import io, os, re, sys, json, subprocess
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops it
+from _brandcore import BRAND_JS
 
 try: sys.stdout.reconfigure(encoding='utf-8')
 except Exception: pass
@@ -619,7 +621,7 @@ harness = harness.replace(
 # rides into the harness with it. Sliced REAL rather than stubbed.
 harness = harness.replace('__FN__', fn('sbNewestNonNull') + '\n' + RUDR)
 hp = os.path.join(SP, 'test_v1095_probes.js')
-io.open(hp, 'w', encoding='utf-8', newline='').write(harness)
+io.open(hp, 'w', encoding='utf-8', newline='').write(BRAND_JS + harness)
 r = subprocess.run(['node', hp], capture_output=True, text=True, encoding='utf-8')
 if r.returncode != 0:
     print('  FAIL  probe harness did not run:\n' + (r.stderr or '')[:3000]); F += 1; fails.append('harness')

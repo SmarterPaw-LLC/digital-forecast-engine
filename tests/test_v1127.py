@@ -123,14 +123,21 @@ ok(PERIOD_AT < BRAND_AT < WM_SALES,
    'A3  on the same hoisted bar as Period, not a second bar of its own')
 
 bar = s[PERIOD_AT:WM_SALES]
-ok('<select id="wmpnl-brand" onchange="walmartRerenderActiveTab()"' in bar,
+ok(re.search(r'<select id="wmpnl-brand"[^>]*onchange="walmartRerenderActiveTab\(\)"',
+             bar) is not None,
    'A4  /!\\ its handler is walmartRerenderActiveTab, NOT renderWalmartPnl. A '
    'control above three tabs that always repaints the first one is the '
    'v11.18 bug - the tab you are looking at goes stale and nothing throws')
 ok('renderWalmartPnl()' not in bar,
    'A4b and no control on the hoisted bar repaints Sales directly')
-for opt in ('All Brands', 'Meowijuana', 'Doggijuana', 'Kitty Ka-Zoom'):
-    ok('>%s<' % opt in bar, 'A5  the moved block kept its option: ' + opt)
+# /!\ THE BRANDS LEFT THE MARKUP IN v12.76 and are inserted from the one
+# registry at boot, so the guarantee moves with the mechanism: the moved block
+# still offers All Brands FIRST, and its brands still come from the list.
+# Asserting the three literals here would pin the divergence that release
+# removed - 24 dropdowns each carrying its own copy of the brand names.
+ok('>All Brands<' in bar, 'A5  the moved block kept its All Brands option')
+ok(re.search(r'<select id="wmpnl-brand"[^>]*data-brands="1"', bar) is not None,
+   'A5b and its brands are inserted from BRANDS, after All Brands')
 
 ok('id="wmpnl-cat"' in s[WM_SALES:] and 'id="wmpnl-cat"' not in bar,
    'A6  Category did NOT hoist. Campaigns have no category, so a page-level '

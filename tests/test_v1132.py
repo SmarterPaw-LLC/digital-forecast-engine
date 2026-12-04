@@ -21,6 +21,8 @@ feed that keeps updating gains a margin on the money we actually receive.
        sell-through feed as their only source, and the basis named on each.
 """
 import io, os, re, sys, json, subprocess
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops it
+from _brandcore import BRAND_JS
 
 SRC = r'C:\Users\Jason\digital-forecast-engine\index.html'
 SP  = os.path.dirname(os.path.abspath(__file__))
@@ -189,7 +191,7 @@ console.log(JSON.stringify({ all, kkz, legacy, ledger: walmartLedgerByMaster() }
 """
 HARNESS = HARNESS.replace('__CORE__', CORE)
 hp = os.path.join(SP, 'test_v1132.js')
-io.open(hp, 'w', encoding='utf-8').write(HARNESS)
+io.open(hp, 'w', encoding='utf-8').write(BRAND_JS + HARNESS)
 res = subprocess.run(['node', hp], capture_output=True, text=True, encoding='utf-8')
 if res.returncode != 0:
     print('HARNESS FAILED:\n' + (res.stderr or '')[:3000]); sys.exit(1)

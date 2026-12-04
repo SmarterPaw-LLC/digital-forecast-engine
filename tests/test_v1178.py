@@ -19,6 +19,8 @@ Nothing here is stubbed that ships: every function under test is sliced out of
 index.html, so a moved default fails the suite.
 """
 import io, os, re, sys, json, subprocess
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops it
+from _brandcore import BRAND_JS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SP   = os.path.dirname(os.path.abspath(__file__))
@@ -252,7 +254,7 @@ console.log(JSON.stringify(out));
 """
 B = B.replace("__CONST__", const_line("GA4_SETTLE_DAYS")).replace("__SET__", SET)
 p = os.path.join(SP, "_v1178_b.js")
-io.open(p, "w", encoding="utf-8", newline="").write(B)
+io.open(p, "w", encoding="utf-8", newline="").write(BRAND_JS + B)
 r = subprocess.run(["node", p], capture_output=True, text=True, encoding="utf-8")
 if r.returncode:
     print(r.stdout[-2000:]); print(r.stderr[-2000:]); raise SystemExit("node failed: " + p)
@@ -487,7 +489,7 @@ C = (C.replace("__UHS__", UH)
       .replace("__RUDR__", const_line("GA4_SETTLE_DAYS") + "\n" + SET + "\n"
                + fn("sbNewestNonNull") + "\n" + RUDR))
 p = os.path.join(SP, "_v1178_c.js")
-io.open(p, "w", encoding="utf-8", newline="").write(C)
+io.open(p, "w", encoding="utf-8", newline="").write(BRAND_JS + C)
 r = subprocess.run(["node", p], capture_output=True, text=True, encoding="utf-8")
 if r.returncode:
     print(r.stdout[-3000:]); print(r.stderr[-3000:]); raise SystemExit("node failed: " + p)
@@ -544,7 +546,7 @@ console.log(JSON.stringify(out));
 """
 D = D.replace("__CONST__", const_line("GA4_SETTLE_DAYS")).replace("__SET__", SET)
 p = os.path.join(SP, "_v1178_d.js")
-io.open(p, "w", encoding="utf-8", newline="").write(D)
+io.open(p, "w", encoding="utf-8", newline="").write(BRAND_JS + D)
 r = subprocess.run(["node", p], capture_output=True, text=True, encoding="utf-8")
 if r.returncode:
     print(r.stdout[-2000:]); print(r.stderr[-2000:]); raise SystemExit("node failed: " + p)

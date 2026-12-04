@@ -11,6 +11,8 @@ Jason: "why are all of these inconsistent? you have the mapping to the
 product and brand" - plus four defects, one per card he screenshotted.
 """
 import io, json, os, re, subprocess, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops it
+from _brandcore import BRAND_JS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SP = tempfile.mkdtemp(prefix="v1147_")
@@ -70,7 +72,7 @@ globalThis._uploadRegionsHidden = null;
 
 
 def run_node(path, body):
-    io.open(path, "w", encoding="utf-8", newline="\n").write(body)
+    io.open(path, "w", encoding="utf-8", newline="\n").write(BRAND_JS + body)
     r = subprocess.run(["node", path], capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:
         print(r.stdout[-2500:]); print(r.stderr[-2500:])

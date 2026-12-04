@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.75** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.76** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,204 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.76 - one brand list, and a fourth brand is four lines
+
+- **Jason, 2026-12-04:** *"yes do it, but don't break existing"* - on v12.75's
+  own measurement, which read: *"the fix is one BRANDS registry plus one
+  brandChip() helper with a neutral default, all 54 sites converted together."*
+
+### /!\ "DON'T BREAK EXISTING" IS THE WHOLE TEST, AND IT IS SECTION B
+The suite **reproduces the pre-v12.76 chain verbatim beside each shipped
+helper** and drives both over all three live brands, requiring byte-identical
+output - ten old expressions, lifted as they were written:
+
+| the old chain | the helper |
+|---|---|
+| `x === 'Meowijuana' ? 'c-meow' : ... : 'c-kkz'` | `brandChipClass(x)` |
+| the four-branch form ending `: 'c-kkz' : ''` | `brandChipClass(x)` |
+| `... ? '#4a9e38' : ... : '#666'` | `brandHex(x)` |
+| `x === 'Kitty Ka-Zoom' ? 'KKZ' : (x || '').slice(0, 6)` | `brandAbbr(x, 6)` |
+| the same at 5 and at 4 | `brandAbbr(x, 5)` / `brandAbbr(x, 4)` |
+| `String(x || '?').slice(0, 6)` | `brandAbbr(x, 6, '?')` |
+| `brand === 'Meowijuana' ? 'meow' : ... : channel` | `brandKey(brand, channel)` |
+| `{ 'Meowijuana': 'Meowi', ... }` | `brandAbbr(b, 5)` |
+| `'MEOWIJ' : ... : 'KKZ'` | `brandAbbr(b).toUpperCase()` |
+
+- /!\ **THAT IS WHY `brandAbbr` TAKES `max` AND `empty` INSTEAD OF BEING ONE
+  SLICE.** The 35 call sites already disagreed - **four** fallback spellings
+  (`(x || '')`, `String(x || '')`, `String(x || '?')`, a bare `x`) at **three**
+  lengths (6, 5, 4). A single fixed helper would have been a behaviour change
+  on 11 of them, which is exactly what he said not to do.
+- /!\ **AND `abbr` IS DECLARED ONLY WHERE THE OLD CODE SPECIAL-CASED IT.**
+  Kitty Ka-Zoom has one; Meowijuana and Doggijuana fall through to the same
+  `.slice(0, n)` they always did, so `Meowij` / `Doggij` / `KKZ` and
+  `Meowi` / `Doggi` / `KKZ` both still come out of one function.
+
+### What one list replaced: 114 sites, not the 54 I estimated
+| | |
+|---|---|
+| hardcoded brand `<select>` dropdowns | **24** (20 in the body, 4 in JS templates) |
+| chip-class chains | **34** (30 ending bare, 4 four-branch) |
+| `KKZ` abbreviation chains | **35** |
+| local `brandChip` renderers | **7** (5 folded in, 2 renamed) |
+| brand-name array literals | **7** |
+| solid-hex chains for white-text badges | 1 |
+| brand -> channel key chains | 2 |
+| the five-character short map | 1 |
+| generated chip / button strips | 3 (one triple, two of three buttons) |
+| **total** | **114** |
+
+v12.75 counted the dropdowns and the chip renderers and stopped there. The
+abbreviations, the keys, the hex badge and the array literals are the other
+half, and every one of them would have had to be found by hand for a fourth
+brand.
+
+### /!\ AND THE SWEEP BROKE TWO THINGS ON ITS WAY THROUGH. BOTH ARE FIXED.
+Found by running the census and the suite against the swept file, not by
+reading it:
+
+- /!\ **TWO CHIP SITES STOPPED RENDERING A CHIP AT ALL.** Both gated on the
+  class being non-empty - `cc ? '<span class="chip ' + cc + '">' : ''` - so
+  with the neutral default an unrecognised brand went from *wearing Kitty
+  Ka-Zoom's colour* to **vanishing**. Wrong colour is bad; the brand
+  disappearing is worse. Converting them to `brandChip()` is what makes
+  neutral mean neutral everywhere instead of neutral in 34 places and absent
+  in 2.
+- /!\ **AND THE SP CAMPAIGN DIALOG'S ADVERTISER PICKER WAS LEFT EMPTY.**
+  `ppcamp-advertiser` is built by `promptSpCampaignMeta()` when the dialog
+  opens, so the boot-time `brandFillSelects()` never reaches it - it offered
+  nothing but *Other (type below)*. It emits `${brandOptionsHtml()}` inline
+  now, like the other template selects, and **E1d is the rule rather than
+  that one id**: no `data-brands` select may live inside a `<script>`.
+
+### /!\ A GLOBAL `brandChip()` THAT NOTHING CALLS IS NOT THE HELPER HE NAMED
+It was shadowed by a local `const brandChip` in **six** of the seven scopes
+that render one - hard rule #1 exactly, the v10.60 lesson: a consolidation
+that leaves copies behind is not a consolidation. The seven differed only in
+their inline style (`font-size:9px`, `flex-shrink:0`, `pointer-events:none`,
+and two with none at all), **which is why `style` is the whole attribute and
+not an addition to a hardcoded base** - a base would have changed the markup
+on four of the seven.
+
+Two are genuinely different renderers and are **renamed, not folded in**:
+`brandBadge` is a solid white-on-brand badge that reads `brandHex`, and
+`brandCell` declares an `unassigned` placeholder (RULES.md #11) and wraps
+`brandChip` rather than replacing it. Nothing shadows the helper now, and the
+suite asserts that.
+
+### /!\ THE ONE DELIBERATE CHANGE, AND IT MOVES ZERO ROWS TODAY
+An unrecognised brand gets a **neutral** chip instead of a Kitty Ka-Zoom one.
+Read off the live database, 2026-12-04, before the default was changed:
+
+| brand | `products` | `fba_shipment_summaries` | `amazon_ad_spend` |
+|---|---|---|---|
+| Meowijuana | 482 | 89 | 222,476 |
+| Doggijuana | 144 | 66 | 72,300 |
+| Kitty Ka-Zoom | 40 | 46 | 3,141 |
+| anything else | **0** | 0 (37 null) | 0 |
+
+- /!\ **SO NOTHING ON SCREEN MOVES.** Every brand-bearing table holds only
+  the three, so the neutral default is reachable today only by a null - which
+  rendered as an empty chip before and still does. The change is insurance
+  against the v12.44 shape: a Feline Good product silently wearing Kitty
+  Ka-Zoom's colour in thirty places looks like an answer.
+
+### Feline Good is four lines, and its colour is not either of its blues
+    { name: 'Feline Good', abbr: null, chip: 'c-fgood', key: 'fgood', hex: '#d97706' }
+
+plus `--fgood` dark and light and one `.c-fgood` rule. **No `amazonSeller`
+flag**, so it is absent from the Amazon export nudge and present everywhere
+else - that key is what `brandNames({amazonSeller:true})` reads.
+
+- /!\ **ITS BRAND BLUES BOTH COLLIDE WITH DOGGIJUANA.** The felinegood.com
+  handoff leads on Deep Blue `#007AAA` and Blue Sky `#2AB5E4`, and Doggijuana
+  is `#60c8fa` dark / `#0369a1` light - two brands one hue apart is rule #2.
+  **Sunshine `#FCD739` (Pantone 115 C)** is the brand's own accent and clashes
+  with nothing here, darkened to `#a16207` in light mode following the
+  handoff's own `--fg-ink` precedent.
+
+### /!\ `data-brands="N"` IS AN INSERTION INDEX, NOT AN APPEND
+Several of the 21 static selects carry options on **both** sides of the brand
+list - `All Brands` before it, and `Mixed`, `(Unassigned)` or
+`Other (type below)` after. Appending would have put `(Unassigned)` above a
+brand on nine of them. `brandFillSelects()` inserts at the declared index,
+is idempotent, and **preserves the current selection**, so it is safe to call
+on a select the operator has already used.
+
+### Deliberately not converted, each one written down
+- /!\ **THE SETTINGS USER LIST PAINTS *ROLES* WITH THE BRAND CHIP CLASSES** -
+  `admin` c-meow, `editor` c-doggi, `viewer` c-kkz. Three colours each carrying
+  two concepts, which is a real rule #2 violation - and a role is **not a
+  brand**, so folding it into the registry would be wrong and recolouring it is
+  a visible change nobody asked for. The census **allows exactly that one line
+  and pins its text**, so it cannot quietly become two.
+- /!\ **THE SEVEN PER-FEED BRAND GUESSERS ARE NOT A BRAND LIST.** Two Shopify
+  parsers, `_chewyNormalizeBrand`, `chewyDeriveBrand`, the Chewy break-even
+  resolver, `wmBrandHint` and `adsAdvertiserToBrand` - **21 returns** in all.
+  `wmBrandHint` matches on **product** names (`JUANANIP`, `TUFFER`),
+  `chewyDeriveBrand` uses regexes with word boundaries and a negative
+  lookahead, and the two Shopify ones disagree on whether to default to
+  Meowijuana. A list of brand *names* cannot express any of that, so folding
+  them in would change what each returns. D4 pins the count.
+- /!\ **THE 8 `|| 'Meowijuana'` IMPORT DEFAULTS STAY** (v12.75's count,
+  unchanged here). They are legacy per-importer defaults, not a brand
+  selection, and changing one changes what an existing upload writes.
+
+### Twelve suites went red and every one was right to
+- /!\ **TEN THREW `ReferenceError` AT RUNTIME WHILE `node --check` STAYED
+  CLEAN** - RULES.md #24 exactly. Each lifts a function that used to decide a
+  brand's chip, label or option list inline and now calls the registry, so the
+  lifted copy had no `brandNames` / `brandChipClass` / `brandOptionsHtml`.
+  They get the registry, which is what the shipped function now has.
+- /!\ **AND IT IS LIFTED ONCE, IN `tests/_brandcore.py`.** Ten pasted copies
+  of the same lift would be the divergence this release removes, reproduced
+  inside the tests that guard it. `python -I` drops the script's own directory
+  from `sys.path`, which is why each one inserts the path explicitly.
+- **`test_v1117` A2 and `test_v1127` A4** asserted a handler wiring by
+  requiring `id=` and `onchange=` to sit **byte-adjacent**; `data-brands` now
+  sits between them. Re-pointed to the element, which is what they meant.
+- **`test_v1127` A5** required the three brand `<option>`s in the markup. That
+  is the mechanism this release replaced, so the assertion moved with it: the
+  block still offers `All Brands` first and its brands still come from the
+  list. Asserting the literals would have pinned the divergence in place.
+
+### Verification
+- `node --check` clean - **206 suites green** - new `tests/test_v1276.py` (74).
+- **The ten pre-v12.76 chains driven beside the shipped helpers** over all
+  three live brands, byte-identical on every one (section B), with section C
+  pinning the single deliberate difference.
+- **And driven again in the live page**: 20 selects filled, a second call
+  changing nothing, `All Brands` still first, `pf-brand`'s brands still at the
+  top, an unknown brand getting a classless chip that **keeps its label**, and
+  `--fgood` resolving to `#fcd739`.
+- **The real `brandFillSelects` driven** against a stand-in select with
+  insertBefore / remove semantics: the declared index, idempotence across three
+  calls, and a preserved selection.
+- The census counts every chip class, abbreviation, hex and name literal in the
+  shipped script and fails the build on a new hardcoded one.
+- Every brand population above read off the live database.
+
+### Still open
+- /!\ **NO FELINE GOOD PRODUCT EXISTS YET**, so nothing in production renders
+  the new chip. The wiring is done; the brand is not in the data.
+- /!\ **AND felinegood.com IS ITS OWN SHOPIFY STORE.** A Feline Good product's
+  sales would not arrive through the existing `shopify_sales_daily` feed. That
+  is a separate build from the brand list and was not measured here.
+- /!\ **THE ROLE CHIPS AND THE PER-FEED GUESSERS** (above).
+- /!\ **GROCERY & MASS AND DISCOUNT RETAIL STILL HAVE NO RETAILER MARGIN**
+  (v12.74). Two numbers from Jason and those rows answer.
+- /!\ **EVERY PER-CHANNEL TARGET IS STILL 40%** (v12.75). The column is the
+  control; the rates are his to set.
+- /!\ **AMAZON'S AND SHOPIFY'S FEE %s ARE TYPED, NOT MEASURED** (v12.74).
+- /!\ **THE TRADE TERMS ARE COMPANY-WIDE, NOT PER PRODUCT** (v12.74).
+- /!\ **THE OTHER THREE COSTING TABS STILL HAVE NO CSV** (v12.74).
+- /!\ **THE COST FIELD PER CHANNEL HAS NO CONTROL** (v12.74).
+- /!\ **THE PEAK WEEK CONTROL IS STILL UNBUILT** (v12.69).
+- /!\ **THE 15 PARENT ASINs ARE DETECTED, NOT FLAGGED** (v12.73).
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.75 list.
 
 ## v12.75 - the page is Costing, a product is CREATED here, the target is per route
 
