@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.73** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.74** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,166 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.74 - gross margin in every route to market, from one MSRP and one cost
+
+- **Jason:** *"under pricing scenarios page, this information needs to become
+  rearranged. the first tab needs to be basic costing related to gross margin
+  across different channels. take the cat treat spreadsheet as an example. I
+  need to be able to add these inputs for a new product and. when i save that
+  product, it should become a product on the backend. i need sales channels
+  (retail, grocery and mass, discount retailers, chewy, amazon etc) so that i
+  can reflect margins across marketplaces."*
+
+### What was already here, read before anything was written
+| | |
+|---|---|
+| `products.msrp` / `products.wholesale` / `products.map_price` | all present |
+| `product_cogs.landed_cost` | the declared **building block** |
+| `amazon_cogs` / `dtc_cogs` / `chewy_cogs` | derived from it by `COGS_DERIVED_INPUTS` |
+| `app_settings` | a `key` -> `jsonb` store, already holding three settings |
+
+- /!\ **SO THE COST SIDE PER CHANNEL ALREADY EXISTED AND NOTHING NEEDED A
+  MIGRATION.** `landed_cost` IS the workbook's `FG`, and the three channel
+  totals are that plus each channel's own fulfilment. What was missing is the
+  **revenue** side: there was nowhere in this app that said what we NET in a
+  route to market, and no wholesale route existed at all.
+- The channel set and the five trade-term rates live in `app_settings` under
+  `costing_channels` and `costing_terms`. **Zero schema changes in this
+  release**, and nothing for Jason to run.
+
+### The model, out of Cat_Treat_Costing.xlsx rather than described
+    our price  = MSRP x (1 - retailer margin) x (1 - distributor margin)
+    deductions = our price x (cash disc + damages + co-op + OH + freight)
+    GM $       = our price - unit cost - deductions
+    GM %       = GM $ / our price
+
+- /!\ **THAT IS THE APP'S DECLARED `GM $/u` / `GM %` PAIR, NOT A NEW MEASURE.**
+  `CHEWY_MEASURE_VOCAB` already defines `GM $/u` as *"Price/ea less allowances
+  less COGS (WHOLESALE basis)"* over *"GM $/u / Price/ea"*, and
+  `chewyPricingRender` computes exactly that. The labels are reused verbatim
+  (rule #3) and **the denominator ships as its own `Our price` column**, because
+  the one thing that differs between a wholesale route and a marketplace is
+  which price is ours.
+- /!\ **AND THE UNIT COST IS THE CHANNEL'S OWN COGS WHERE THERE IS ONE.**
+  Charging raw FG against an Amazon row would drop the FBA fee and overstate the
+  margin, so each channel declares the field it is judged on and the cell names
+  the one it used. C1-C6 drive all four fallbacks.
+
+### Section B is the whole test: the workbook's own figures, to the cent
+The shipped `costingRowCalc` driven over the 2.25 oz column:
+
+| | sheet | shipped |
+|---|---|---|
+| our price, 55% retailer margin (row 15) | $1.7955 | **$1.7955** |
+| deductions at 11% (row 28) | $0.1975 | **$0.1975** |
+| GM $ (row 29) | **$0.888** | **$0.888** |
+| GM % of wholesale (row 30) | **49.5%** | **49.46%** |
+| two-step, 50% then 30% (row 52) | $1.3965 | **$1.3965** |
+| two-step GM $ (row 53) | $0.5329 | **$0.5329** |
+| Chewy at 47% of MSRP (row 55) | $1.8753 | **$1.8753** |
+| Chewy GM $ (row 56) | $0.7340 | **$0.7340** |
+| max FG at a 40% target (row 60) | $0.8798 | **$0.8798** |
+
+That is "it matches the spreadsheet" as nine numbers rather than a claim.
+
+- /!\ **53% OFF MSRP *IS* 47% OF MSRP.** The workbook states Chewy the other
+  way round from the retail rows, and B3 requires the two spellings to land on
+  the same dollar - otherwise the row quietly prices a different deal.
+
+### The seven channels, and the two that ship EMPTY on purpose
+`Pet specialty retail` 55% - `Grocery & mass` - `Discount retailers` -
+`Two-step distributor` 50% + 30% - `Chewy (1P)` 53% / 23% allowances -
+`Amazon (3P)` 15% - `Shopify DTC` 2.9% + $0.30.
+
+- /!\ **GROCERY & MASS AND DISCOUNT CARRY NO RETAILER MARGIN, BECAUSE THE RATE
+  IS NOT KNOWN HERE.** At 0% the row would read our price as the full MSRP - the
+  best margin in the table, off a number nobody entered. They gap, with their
+  own input beside them (RULES.md #11, and "give the control" rather than the
+  explanation). A2b pins it.
+- /!\ **THE SET IS EDITABLE, WHICH IS HOW "etc" IS ANSWERED.** Add, remove or
+  reset routes on the tab; it persists to `app_settings` and is **shared** with
+  everyone signed in, which both the tooltip and the confirm prompts say.
+- /!\ **A BASIS SWITCH MOVES ITS INPUTS WITH IT.** A row flipped to a
+  marketplace loses the margin chain and its deduction becomes its own fee;
+  flipped back, the Selling cost stack returns. Leaving either behind is the
+  v12.46 defect one control over - the row answering with the old basis while
+  the control reads the new one. E1/E2.
+- **Two renders, because the rows hold inputs.** `costingRenderRows` runs when
+  the channel SET changes; `costingRenderOut` writes into per-cell ids. One
+  render would blur the box being typed in - the reason
+  `chewyPricingRender` leaves `#chpr-allow-rows` alone.
+
+### Save as product: there is ONE products writer and this is not it
+`saveProduct` generates the master ID, upserts `product_cogs` from
+`PF_COGS_BLOCKS`, holds the `walmart_item_id` invariant and writes the audit
+entry. A second writer here would have to re-spell every one of those (hard rule
+#1), so the button **fills the product card** - title, brand, category, MSRP,
+wholesale and FG onto `pf-cb-landed` - and the card's own Save does the work.
+
+- /!\ **ABSENT MEANS UNTOUCHED, NOT NULL** (the v12.04 rule). A blank box here
+  must never wipe a figure already on the product. G2/G2b.
+- `products.wholesale` is taken from the first **wholesale** route that prices,
+  never a marketplace, because that column means our invoice price. G5.
+
+### /!\ AND THE TOP-BAR CSV HAD NO PRICING BRANCH AT ALL
+`exportCSV` routes by page and sub-view, and `pnlView === 'pricing'` was simply
+absent - so every Pricing Scenarios sub-tab fell through to
+`doDownloadPnlAmazonCSV`. **Another page's rows under this page's button, since
+v7.72**, which is the v12.64 defect exactly (RULES.md #12). This tab now has its
+own exporter, written from the rendered rows rather than re-derived, and the
+other three say they have none instead of handing over a file about Amazon.
+
+### Three suites went red and every one was right to
+- /!\ **`test_v1060`: `src:` IS v10.57's PROVENANCE KEY**, and every one has to
+  resolve to a `DATA_SOURCES` table. The first cut used it for "which field did
+  this number come from", which is a different fact. Renamed to `origin:`.
+- /!\ **`test_v1104` B3/B4: NO CALLER MAY READ `chewyAllowanceStack()`
+  UNWINDOWED** - that is v11.03 behaviour and reports no coverage. This tab
+  prices FORWARD so it has no period picker; `getCostingAllowanceDateRange()` is
+  a fixed trailing year, and the Chewy row's tooltip now carries **both** the
+  rate and that window's dark share. The rate is the same either way (v11.05),
+  so the window buys provenance, not a number.
+- /!\ **`test_v1042`'s SLICE OF `CHEWY_BE_COLUMNS` RAN PAST THE REGISTRY.** Its
+  terminator was two-space-indented and that array closes with one, so the
+  window extended into whatever came next - harmless until this release declared
+  `COSTING_CHANNEL_SEED` inside it, whose `key:` entries then read as columns
+  with no body cell. Re-pointed at the array's own close.
+- `test_v1017`'s sub-tab census 38 -> 39 and its default-tab set, which is the
+  test doing its job (the v11.64 / v12.31 precedent).
+
+### Verification
+- `node --check` clean - **204 suites green** - new `tests/test_v1274.py` (123).
+- **The real `costingRowCalc`, `costingDedPct`, `costingCostFor`,
+  `costingTermsPct`, `costingChanEdit` and `costingSettingsLoad` driven**
+  against a stand-in DOM and a stubbed Supabase: the nine workbook figures, all
+  four cost fallbacks, the invoice-derived Chewy rate with an 18% dark window
+  and its fallback, both basis switches, and a settings read that cannot
+  complete.
+- Every column name and table in the first section read off
+  `information_schema` on the live database, 2026-12-04.
+
+### Still open
+- /!\ **GROCERY & MASS AND DISCOUNT RETAIL HAVE NO MARGIN YET.** Two numbers
+  from Jason and those rows answer; nothing else is missing.
+- /!\ **AMAZON'S AND SHOPIFY'S FEE %s ARE TYPED, NOT MEASURED.** The
+  Break-Even page derives the real per-SKU fee share from `sku_economics`, and
+  this tab does not read it - a 15% referral default is a planning figure.
+  Defaulting the marketplace rows off that derivation is the obvious follow-up
+  and would make them as trustworthy as the wholesale rows.
+- /!\ **THE TRADE TERMS ARE COMPANY-WIDE, NOT PER PRODUCT.** That is what the
+  workbook does (one rate column across every size), and it is why this release
+  needed no migration. A per-product override is a schema change and is Jason's
+  call.
+- /!\ **THE OTHER THREE PRICING TABS STILL HAVE NO CSV.** They now say so
+  rather than downloading the Amazon P&L, which is the honest state, not the
+  finished one.
+- /!\ **THE COST FIELD PER CHANNEL HAS NO CONTROL.** It is stored and the cell
+  names it, but a new channel always starts on `landed_cost` and there is no way
+  to point it at `dtc_cogs` from the UI.
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.73 list.
 
 ## v12.73 - a parent ASIN is a listing container, not a product
 

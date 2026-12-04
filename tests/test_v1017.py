@@ -85,7 +85,11 @@ STRIPS = {
     # v12.31 - the Order List tab. Census 37 -> 38; this going red is the
     # test doing its job, same as v11.64's 35 -> 36.
     'Inventory Planning': ['ipv-planning', 'ipv-inhouse', 'ipv-reorder', 'ipv-orderlist'],
-    'Pricing Scenarios':  ['pricing-mode-new', 'pricing-mode-existing', 'pricing-mode-chewy'],
+    # v12.74 - Channel Margins is the new FIRST tab and the default.
+    # Census 38 -> 39; this going red is the test doing its job, same as
+    # v11.64's 35 -> 36 and v12.31's 37 -> 38.
+    'Pricing Scenarios':  ['pricing-mode-costing', 'pricing-mode-new',
+                           'pricing-mode-existing', 'pricing-mode-chewy'],
     # v11.70 - the Amazon Fees tab. Census 36 -> 37; this going red is the
     # test doing its job, same as v11.64's 35 -> 36.
     # v11.41 - the SEO page's first strip. GSC keywords (organic only, what
@@ -110,7 +114,9 @@ STRIPS = {
     'Walmart Ads':        ['wmpnl-ads-tab-campaigns', 'wmpnl-ads-tab-keywords'],
 }
 DEFAULT_ON = {'chpnl-tab-sales', 'dst-uploads', 'pnl-amzn-tab-summary',
-              'ipv-planning', 'pricing-mode-new', 'ds-view-grid',
+              # v12.74 - Pricing Scenarios opens on Channel Margins, which is
+              # also the fallback in pricingSetMode.
+              'ipv-planning', 'pricing-mode-costing', 'ds-view-grid',
               'wmpnl-tab-sales', 'pnl-amzn-ads-tab-campaigns',
               # v12.07 - back to campaigns, now the campaign x day feed.
               'wmpnl-ads-tab-campaigns',

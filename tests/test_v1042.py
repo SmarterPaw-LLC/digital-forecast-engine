@@ -65,7 +65,14 @@ be = be[:be.index('function chewyBeShowGap')]
 # measure-parity assertions are about what the tab CAN show, so they read the
 # full registry.
 cols = js[js.index('const CHEWY_BE_COLUMNS = ['):]
-cols = cols[:cols.index('\n  ];')]
+# v12.74 - the terminator was two-space-indented and this array closes with
+# ONE, so the slice ran past the registry and swallowed what came after it.
+# Harmless until v12.74 declared COSTING_CHANNEL_SEED inside that window,
+# whose `key:` entries then read as columns with no body cell. The slice ends
+# at the array's own close now, so the window cannot drift again.
+_m42 = re.search(r'\n\s*\];', cols)
+assert _m42, 'CHEWY_BE_COLUMNS has no line-starting close'
+cols = cols[:_m42.end()]
 
 
 # ═════════ A. the overlapping measures now exist on both tabs ═════════

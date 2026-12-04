@@ -1,0 +1,471 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+r"""v12.74 - Pricing Scenarios tab 1: gross margin in every route to market.
+
+- **Jason:** *"under pricing scenarios page, this information needs to become
+  rearranged. the first tab needs to be basic costing related to gross margin
+  across different channels. take the cat treat spreadsheet as an example. I
+  need to be able to add these inputs for a new product and. when i save that
+  product, it should become a product on the backend. i need sales channels
+  (retail, grocery and mass, discount retailers, chewy, amazon etc) so that i
+  can reflect margins across marketplaces."*
+
+/!\ SECTION B IS THE WHOLE POINT. It drives the SHIPPED costingRowCalc over the
+2.25 oz column of Cat_Treat_Costing.xlsx and requires it to land on the
+workbook's own figures to the cent:
+
+    FG 0.710 + 55% retailer margin + 11% selling cost at $3.99 MSRP
+      -> our price $1.7955   GM $0.888   GM 49.5%        (sheet rows 15/29/30)
+    two-step 50% then 30%    -> $1.3965  GM $0.533       (sheet rows 52/53)
+    Chewy 53% -> 47% of MSRP -> $1.8753  GM $0.734       (sheet rows 55/56)
+    max FG at a 40% target   -> $0.8798                  (sheet row 60)
+
+That is "it matches the spreadsheet" as four numbers rather than a claim.
+
+/!\ AND SECTION A4 PINS THE TWO KEYS THIS RELEASE MAY NOT OVERLOAD. `src:` is
+v10.57's PROVENANCE key, which test_v1060 requires to resolve to a DATA_SOURCES
+table, and `GM $/u` / `GM %` are CHEWY_MEASURE_VOCAB's declared wholesale-basis
+pair. The first cut used `src:` for "which field did this come from" and went
+red; the labels are reused verbatim rather than coined (rule #3).
+"""
+import io, os, re, sys, json, subprocess
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SP   = os.path.dirname(os.path.abspath(__file__))
+s    = io.open(os.path.join(ROOT, "index.html"), encoding="utf-8", newline="").read()
+js   = max(re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", s), key=len)
+
+MDOT = chr(0x00B7)
+passed = failed = 0
+
+
+def ok(cond, label, extra=None):
+    global passed, failed
+    if cond:
+        passed += 1; print("  ok    %s" % label)
+    else:
+        failed += 1
+        print("  FAIL  %s%s" % (label, ("  got: %s" % extra) if extra is not None else ""))
+
+
+def eq(label, got, want):
+    ok(got == want, label, None if got == want else "%s want %s" % (ascii(got), ascii(want)))
+
+
+def near(label, got, want, tol=0.0005):
+    good = got is not None and abs(got - want) <= tol
+    ok(good, label, None if good else "%s want %s" % (got, want))
+
+
+def fn_flat(name):
+    i = js.index("function " + name + "(")
+    if js[max(0, i - 6):i] == "async ":
+        i -= 6
+    return js[i:js.index("\n}", i) + 2]
+
+
+def const_block(name, close):
+    i = js.index("const " + name + " = ")
+    return js[i:js.index("\n" + close, i) + len(close) + 1]
+
+
+def run_node(path, body):
+    io.open(path, "w", encoding="utf-8", newline="\n").write(body)
+    r = subprocess.run(["node", path], capture_output=True, text=True, encoding="utf-8")
+    if r.returncode != 0:
+        print(r.stdout[-3000:]); print(r.stderr[-3000:])
+        raise SystemExit("node failed: " + path)
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+REGS = "\n".join([
+    const_block("COSTING_TERM_LINES", "];"),
+    const_block("COSTING_BASES", "};"),
+    const_block("COSTING_CHANNEL_SEED", "];"),
+    const_block("COSTING_COST_LABELS", "};"),
+])
+
+CORE = "\n".join([
+    REGS,
+    "let _costingChannels = null; let _costingTerms = null;",
+    fn_flat("costingChannels"),
+    fn_flat("costingTerms"),
+    fn_flat("costingNum"),
+    fn_flat("costingTermsPct"),
+    fn_flat("costingDedPct"),
+    fn_flat("costingCostFor"),
+    fn_flat("costingInputs"),
+    fn_flat("costingRowCalc"),
+])
+
+DOM = """
+const VALS = {};
+global.document = { getElementById: id => (id in VALS)
+  ? { value: VALS[id], style: {}, innerHTML: '', title: '', removeAttribute() {}, options: [] }
+  : null };
+function setVals(o) { for (const k of Object.keys(VALS)) delete VALS[k]; Object.assign(VALS, o); }
+// The five seeded trade terms, as the markup ships them.
+const TERMS = { 'cst-term-cash_discount': '2', 'cst-term-damages': '1',
+                'cst-term-coop': '3', 'cst-term-oh_handling': '1',
+                'cst-term-freight_out': '4' };
+function getCostingAllowanceDateRange() { return { from: '2026-01-01', to: '2026-12-04' }; }
+let STACK = null;
+function chewyAllowanceStack() { return STACK; }
+function chan(key) { return costingChannels().find(c => c.key === key); }
+"""
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nA. The registries, and the two keys this release may not overload")
+# ══════════════════════════════════════════════════════════════════════
+eq("A1  COSTING_TERM_LINES declared once", js.count("const COSTING_TERM_LINES = ["), 1)
+eq("A1b COSTING_CHANNEL_SEED declared once", js.count("const COSTING_CHANNEL_SEED = ["), 1)
+
+seed = const_block("COSTING_CHANNEL_SEED", "];")
+for key in ["pet_specialty", "grocery_mass", "discount", "two_step", "chewy", "amazon", "shopify"]:
+    ok("key: '%s'" % key in seed, "A2  seeded: %s" % key)
+# /!\ A BUCKET WITH NO DENOMINATOR IS A GAP, NEVER A ZERO (RULES.md #11).
+# Grocery & mass and discount retail ship with NO retailer margin on purpose -
+# the rate is not known here, so the row must read as a gap with its own input
+# beside it rather than carry a made-up number.
+for key in ["grocery_mass", "discount"]:
+    row = [l for l in seed.split("\n") if "key: '%s'" % key in l][0]
+    ok("retailPct: null" in row, "A2b %s ships with NO retailer margin" % key)
+
+# /!\ `src:` IS v10.57's PROVENANCE KEY. test_v1060 requires every one to
+# resolve to a DATA_SOURCES table, so this block must not use it for "which
+# field did this number come from". The first cut did and went red.
+blk = js[js.index("// v12.74 - CHANNEL MARGINS"):js.index("const PRICING_MODES = [")]
+eq("A4  the costing block introduces no src: provenance key", blk.count("src:"), 0)
+ok("origin:" in blk, "A4b it names the field it read as `origin` instead")
+
+# /!\ AND THE MEASURE IS THE DECLARED ONE, NOT A NEW WORD (rule #3).
+rows_fn = fn_flat("costingRenderRows")
+vocab = js[js.index("const CHEWY_MEASURE_VOCAB = {"):]
+vocab = vocab[:vocab.index("\n};")]
+for lbl in ["GM $/u", "GM %"]:
+    ok("th('%s'," % lbl in rows_fn, "A5  the header reuses the declared label %r" % lbl)
+    ok("'%s':" % lbl in vocab, "A5b and %r is declared in CHEWY_MEASURE_VOCAB" % lbl)
+# The denominator ships as its own column, because WHICH price is ours is the
+# one thing that differs between a wholesale route and a marketplace.
+ok("th('Our price'," in rows_fn, "A5c and the denominator is on screen as a column")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nB. The workbook's own numbers, out of the shipped function")
+# ══════════════════════════════════════════════════════════════════════
+B = run_node(os.path.join(SP, "_v1274_b.js"), DOM + CORE + """
+const out = {};
+setVals(Object.assign({}, TERMS, { 'cst-product': '', 'cst-msrp': '3.99',
+                                   'cst-fg': '0.71', 'cst-target': '40' }));
+out.terms = costingTermsPct();
+const inp = costingInputs();
+for (const key of ['pet_specialty', 'two_step', 'chewy', 'amazon', 'grocery_mass']) {
+  const r = costingRowCalc(chan(key), inp);
+  out[key] = { price: r.price, ded: r.dedDol, cost: r.cost.v, gm: r.gm,
+               gmPct: r.gmPct, maxCost: r.maxCost, gaps: r.gaps,
+               costFrom: r.cost.origin };
+}
+// no MSRP at all
+setVals(Object.assign({}, TERMS, { 'cst-product': '', 'cst-msrp': '', 'cst-fg': '0.71' }));
+out.noMsrp = costingRowCalc(chan('pet_specialty'), costingInputs());
+// no cost at all
+setVals(Object.assign({}, TERMS, { 'cst-product': '', 'cst-msrp': '3.99', 'cst-fg': '' }));
+out.noCost = costingRowCalc(chan('pet_specialty'), costingInputs());
+console.log(JSON.stringify(out));
+""")
+
+near("B1  selling cost sums to the sheet's 11%", B["terms"], 11)
+near("B1b pet specialty: our price is the sheet's $1.7955", B["pet_specialty"]["price"], 1.7955)
+near("B1c deductions are the sheet's $0.1975", B["pet_specialty"]["ded"], 0.197505)
+near("B1d GM $/u is the sheet's $0.888", B["pet_specialty"]["gm"], 0.888, 0.001)
+near("B1e GM % is the sheet's 49.5%", B["pet_specialty"]["gmPct"], 49.46, 0.01)
+near("B1f max cost at a 40% target is the sheet's $0.8798",
+     B["pet_specialty"]["maxCost"], 0.879795)
+
+near("B2  two-step: 50% then 30% is the sheet's $1.3965", B["two_step"]["price"], 1.3965)
+near("B2b and GM $/u is the sheet's $0.533", B["two_step"]["gm"], 0.532885)
+
+# 53% off MSRP IS 47% of MSRP - the workbook states Chewy the other way round
+# and the two have to agree, or the row quietly prices a different deal.
+near("B3  Chewy: 53% margin lands on the sheet's 47% of MSRP, $1.8753",
+     B["chewy"]["price"], 1.8753)
+near("B3b and GM $/u is the sheet's $0.734", B["chewy"]["gm"], 0.733981)
+
+# /!\ A MARKETPLACE'S PRICE IS THE MSRP, because we are the seller. Running it
+# through the margin chain would discount a price nobody discounts.
+near("B4  a marketplace row prices at MSRP itself", B["amazon"]["price"], 3.99)
+
+# /!\ AND A BLANK RETAILER MARGIN IS A GAP, NOT A 0% MARGIN (v11.16). At 0% the
+# row would read our price as the full MSRP - the best margin in the table, off
+# a number nobody entered.
+eq("B5  a blank retailer margin gaps", B["grocery_mass"]["gaps"], ["retailer margin"])
+eq("B5b and prices nothing", B["grocery_mass"]["price"], None)
+eq("B6  no MSRP gaps", B["noMsrp"]["gaps"], ["MSRP"])
+eq("B6b and no GM is claimed", B["noMsrp"]["gm"], None)
+eq("B7  no unit cost gaps", B["noCost"]["gaps"], ["unit cost"])
+eq("B7b and no GM is claimed", B["noCost"]["gm"], None)
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nC. The cost is the CHANNEL'S OWN COGS where there is one")
+# ══════════════════════════════════════════════════════════════════════
+# /!\ product_cogs ALREADY DERIVES amazon_cogs / dtc_cogs / chewy_cogs from
+# landed_cost PLUS that channel's fulfilment (COGS_DERIVED_INPUTS). Charging raw
+# FG against an Amazon row would drop the FBA fee and overstate the margin.
+C = run_node(os.path.join(SP, "_v1274_c.js"), DOM + CORE + """
+global.cogsByMaster = { 'SP-0055': { landed_cost: 2.10, amazon_cogs: 5.60,
+                                     dtc_cogs: 4.40, chewy_cogs: 2.45 },
+                        'SP-0999': { landed_cost: 1.00 } };
+const out = {};
+const pick = (mid, fg, key) => {
+  setVals(Object.assign({}, TERMS, { 'cst-product': mid, 'cst-msrp': '3.99',
+                                     'cst-fg': fg, 'cst-target': '40' }));
+  const r = costingRowCalc(chan(key), costingInputs());
+  return { v: r.cost.v, from: r.cost.origin };
+};
+out.amazon      = pick('SP-0055', '2.10', 'amazon');
+out.chewy       = pick('SP-0055', '2.10', 'chewy');
+out.wholesale   = pick('SP-0055', '2.10', 'pet_specialty');
+out.noChanCogs  = pick('SP-0999', '1.25', 'amazon');
+out.fgBlank     = pick('SP-0999', '',     'amazon');
+out.nothing     = pick('',        '',     'amazon');
+console.log(JSON.stringify(out));
+""")
+eq("C1  an Amazon row is charged amazon_cogs, not FG", C["amazon"]["v"], 5.6)
+eq("C1b and the cell names the field", C["amazon"]["from"], "amazon_cogs")
+eq("C2  a Chewy row is charged chewy_cogs", C["chewy"]["v"], 2.45)
+eq("C3  a wholesale route is charged the FG typed above", C["wholesale"]["v"], 2.1)
+eq("C3b and says so", C["wholesale"]["from"], "fg")
+eq("C4  a product with no channel COGS falls back to FG", C["noChanCogs"]["v"], 1.25)
+eq("C5  and to landed_cost when FG is blank too", C["fgBlank"]["v"], 1.0)
+eq("C5b naming landed_cost", C["fgBlank"]["from"], "landed_cost")
+# /!\ ABSENT IS NOT ZERO (v11.16). A row with nothing to charge claims no cost.
+eq("C6  nothing to charge returns null, never 0", C["nothing"]["v"], None)
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nD. The deduction rate, and the window every Chewy caller passes")
+# ══════════════════════════════════════════════════════════════════════
+D = run_node(os.path.join(SP, "_v1274_d.js"), DOM + CORE + """
+const out = {};
+setVals(Object.assign({}, TERMS, { 'cst-product': '', 'cst-msrp': '3.99', 'cst-fg': '0.71' }));
+out.terms = costingDedPct(chan('pet_specialty'));
+out.own   = costingDedPct(chan('amazon'));
+STACK = { source: 'invoices', standingPct: 24.5, promoPct: 0, uncoveredPct: 18 };
+out.fromInvoices = costingDedPct(chan('chewy'));
+STACK = { source: 'none', standingPct: 0 };
+out.seeded = costingDedPct(chan('chewy'));
+STACK = null;
+out.noStack = costingDedPct(chan('chewy'));
+// a cleared term line counts as zero - these five are rates we either charge
+// or do not, and all five are on screen
+setVals(Object.assign({}, TERMS, { 'cst-term-coop': '', 'cst-product': '',
+                                   'cst-msrp': '3.99', 'cst-fg': '0.71' }));
+out.clearedCoop = costingTermsPct();
+console.log(JSON.stringify(out));
+""")
+near("D1  a wholesale route deducts the Selling cost stack", D["terms"]["pct"], 11)
+eq("D1b and names it", D["terms"]["origin"], "the Selling cost stack")
+near("D2  a marketplace deducts its own typed fee", D["own"]["pct"], 15)
+near("D3  Chewy prefers the rate the invoices carry", D["fromInvoices"]["pct"], 24.5)
+ok("chewy_rebates" in D["fromInvoices"]["origin"] and "365" in D["fromInvoices"]["origin"],
+   "D3b and names the feed and the window", D["fromInvoices"]["origin"])
+# /!\ THE DARK SHARE RIDES ALONG, because a rate read over a window that is 18%
+# uncovered is still the rate charged (v11.05) but the reader should know.
+ok("18%" in D["fromInvoices"]["origin"], "D3c and reports the window's dark share",
+   D["fromInvoices"]["origin"])
+near("D4  no invoices falls back to the seeded 23% floor", D["seeded"]["pct"], 23)
+near("D4b and so does a resolver that answers nothing", D["noStack"]["pct"], 23)
+near("D5  a cleared term line counts as zero", D["clearedCoop"], 8)
+
+# /!\ EVERY chewyAllowanceStack CALLER PASSES A WINDOW (v11.04 / test_v1104 B4).
+# An unwindowed call is v11.03 behaviour and reports no coverage at all.
+eq("D6  no unwindowed chewyAllowanceStack call survives",
+   js.count("chewyAllowanceStack()"), 0)
+ok("chewyAllowanceStack(getCostingAllowanceDateRange())" in js,
+   "D6b this tab resolves the stack over its own window")
+eq("D6c and that resolver is declared once",
+   js.count("function getCostingAllowanceDateRange("), 1)
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nE. Switching the basis moves its inputs with it")
+# ══════════════════════════════════════════════════════════════════════
+# /!\ THE v12.46 DEFECT, ONE CONTROL OVER: a row left holding the other basis's
+# margin chain would keep answering with it while the control reads the new one.
+E = run_node(os.path.join(SP, "_v1274_e.js"), DOM + CORE + """
+var costingSaveSoon = () => {}; var costingRenderRows = () => {};
+var costingRenderOut = () => {};
+""" + fn_flat("costingChanEdit") + """
+const out = {};
+costingChanEdit('pet_specialty', 'basis', 'marketplace');
+out.toMkt = Object.assign({}, chan('pet_specialty'));
+costingChanEdit('pet_specialty', 'basis', 'wholesale');
+out.back = Object.assign({}, chan('pet_specialty'));
+costingChanEdit('amazon', 'dedPct', '8.5');
+out.edited = chan('amazon').dedPct;
+costingChanEdit('amazon', 'dedPct', '');
+out.cleared = chan('amazon').dedPct;
+costingChanEdit('amazon', 'dedPct', 'not-a-number');
+out.junk = chan('amazon').dedPct;
+costingChanEdit('nope', 'dedPct', '5');
+out.unknownSurvived = true;
+out.junkBasis = (costingChanEdit('discount', 'basis', 'wat'), chan('discount').basis);
+console.log(JSON.stringify(out));
+""")
+# /!\ THE MARGIN CHAIN IS KEPT, NOT CLEARED. Found in the live smoke check:
+# the first cut nulled retailPct on the way to a marketplace, so a basis flipped
+# back by mistake had lost the 55% he typed. costingRowCalc never READS those two
+# on a marketplace row (it short-circuits to factor = 1), so nulling them could
+# not change a figure and could only lose a rate.
+eq("E1  to marketplace KEEPS the retailer margin", E["toMkt"]["retailPct"], 55)
+eq("E1b and the distributor margin", E["back"]["distPct"], None)
+eq("E1c but the deduction becomes the row's own fee, which IS read",
+   E["toMkt"]["dedSrc"], "own")
+eq("E2  back to wholesale puts the Selling cost stack back", E["back"]["dedSrc"], "terms")
+eq("E2b with the margin still there", E["back"]["retailPct"], 55)
+eq("E3  a typed rate is kept as a number", E["edited"], 8.5)
+eq("E3b a cleared box is null, not 0", E["cleared"], None)
+eq("E3c junk is null, not NaN", E["junk"], None)
+ok(E["unknownSurvived"], "E4  an unknown channel key is a no-op, not a throw")
+eq("E5  an unknown basis normalises to wholesale", E["junkBasis"], "wholesale")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nF. The shared set, and failing open on the seed")
+# ══════════════════════════════════════════════════════════════════════
+F = run_node(os.path.join(SP, "_v1274_f.js"), DOM + CORE + """
+let _costingSrcNote = '';
+""" + fn_flat("costingSettingsLoad") + """
+function mkSB(resp) { return { from: () => ({ select: () => ({ in: async () => resp }) }) }; }
+let SB = null;
+global.getSB = async () => { if (!SB) throw new Error('offline'); return SB; };
+(async () => {
+  const out = {};
+  SB = mkSB({ data: [
+    { key: 'costing_channels', value: [{ key: 'club', label: 'Club', basis: 'wat',
+                                         retailPct: 44, dedSrc: 'nonsense' }] },
+    { key: 'costing_terms', value: { cash_discount: 3, damages: 'x' } },
+  ], error: null });
+  await costingSettingsLoad();
+  out.stored = costingChannels().map(c => ({ key: c.key, basis: c.basis, dedSrc: c.dedSrc }));
+  out.terms = Object.assign({}, costingTerms());
+  out.note1 = _costingSrcNote;
+
+  _costingChannels = null; _costingTerms = null;
+  SB = mkSB({ data: [{ key: 'costing_channels', value: { not: 'an array' } }], error: null });
+  await costingSettingsLoad();
+  out.junk = costingChannels().length;
+
+  _costingChannels = null; _costingTerms = null;
+  SB = null;
+  await costingSettingsLoad();
+  out.offline = costingChannels().length;
+  out.note2 = _costingSrcNote;
+  console.log(JSON.stringify(out));
+})();
+""")
+eq("F1  a stored set is used", [c["key"] for c in F["stored"]], ["club"])
+eq("F1b with a junk basis normalised", F["stored"][0]["basis"], "wholesale")
+eq("F1c and a junk dedSrc normalised", F["stored"][0]["dedSrc"], "terms")
+eq("F2  a stored term is read", F["terms"]["cash_discount"], 3)
+eq("F2b and an unreadable one falls back to its default", F["terms"]["damages"], 1)
+eq("F3  a stored non-array is ignored for the seed", F["junk"], 7)
+# /!\ FAIL OPEN ON THE SEED, AND SAY SO - the v9.82 / v10.26 / v10.95
+# precedence. An empty table would read as "no channels are configured".
+eq("F4  a read that cannot complete still fills the table", F["offline"], 7)
+ok(F["note2"], "F4b and says the saved set could not be read", F["note2"])
+eq("F4c a successful read says nothing", F["note1"], "")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nG. One product writer, and it is not this tab")
+# ══════════════════════════════════════════════════════════════════════
+save_fn = fn_flat("costingSaveAsProduct")
+eq("G1  the tab never writes products itself", save_fn.count("from('products')"), 0)
+eq("G1b it never writes product_cogs either", save_fn.count("from('product_cogs')"), 0)
+ok("openProductModal(" in save_fn, "G1c it opens the card the one writer belongs to")
+# /!\ ABSENT MEANS UNTOUCHED, NOT NULL (the v12.04 rule). A blank box here must
+# never wipe a figure already on the product.
+ok("if (pm && inp.msrp != null)" in save_fn, "G2  a blank MSRP leaves pf-msrp alone")
+ok("if (pl && inp.fg != null)" in save_fn, "G2b a blank FG leaves pf-cb-landed alone")
+ok("!title || !brand" in save_fn, "G3  a new product refuses without title and brand")
+ok("pf-cb-landed" in save_fn, "G4  FG lands on the landed_cost building block")
+ok("'pf-cb-landed'" in js and "'landed_cost'," in js,
+   "G4b which is the field PF_COGS_BLOCKS maps to landed_cost")
+
+prim = fn_flat("costingPrimaryPrice")
+ok("basis === 'marketplace') continue" in prim,
+   "G5  products.wholesale is taken from a wholesale route, never a marketplace")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nH. The CSV, and the top-bar button that used to write another page")
+# ══════════════════════════════════════════════════════════════════════
+exp = fn_flat("exportCSV")
+ok("pnlView === 'pricing'" in exp, "H1  the top-bar button routes Pricing Scenarios")
+ok("downloadCostingCSV()" in exp, "H1b to this tab's own exporter")
+# /!\ IT HAD NO BRANCH AT ALL, so every Pricing Scenarios sub-tab fell through
+# to doDownloadPnlAmazonCSV - another page's rows under this page's button,
+# which is the v12.64 defect (RULES.md #12).
+i_pricing = exp.index("pnlView === 'pricing'")
+i_amazon  = exp.index("doDownloadPnlAmazonCSV")
+ok(i_pricing < i_amazon, "H1c ahead of the Amazon fall-through it used to reach")
+
+csv_fn = fn_flat("downloadCostingCSV")
+ok("_costingLastRows" in csv_fn, "H2  the file is written from the rendered rows")
+eq("H2b and never re-derives the table", csv_fn.count("costingRowCalc("), 0)
+for col in ["our_price", "unit_cost", "gm_per_unit", "gm_pct", "max_cost_at_target", "gaps"]:
+    ok("'%s'" % col in csv_fn, "H3  the CSV carries %s" % col)
+ok("Selling cost lines:" in csv_fn, "H3b and the inputs behind it, in the header lines")
+
+# ══════════════════════════════════════════════════════════════════════
+print("\nI. The tab strip, and the house rules")
+# ══════════════════════════════════════════════════════════════════════
+# One registry of modes, so a panel cannot be shown without a button or a button
+# wired to a panel that is not there (the v10.19 shape).
+modes = const_block("PRICING_MODES", "];")
+panels = const_block("PRICING_MODE_PANELS", "};")
+for m in ["costing", "new", "existing", "chewy"]:
+    ok("'%s'" % m in modes, "I1  mode declared: %s" % m)
+    ok("%s:" % m in panels, "I1b and mapped to a panel: %s" % m)
+    ok('id="pricing-mode-%s"' % m in s, "I1c and has a button: %s" % m)
+    ok('id="pricing-%s-panel"' % m in s or m in ("new", "existing", "chewy"),
+       "I1d and the panel exists: %s" % m)
+ok('class="subtab on" id="pricing-mode-costing"' in s,
+   "I2  Channel Margins is the tab that starts active")
+ok("'costing' : 'costing'" not in js and "_pricingMode = 'costing';" in js,
+   "I2b and the default the switcher falls back to")
+
+# RULES.md #1 - the visible line is short and the derivation is on the title.
+top = s[s.index('<div id="pricing-costing-panel"'):]
+top = top[:top.index("</div>") + 6]
+vis = re.sub(r"<[^>]*>", "", top).strip()
+ok(len(vis) <= 110, "I3  the panel's visible intro is inside the text budget", len(vis))
+ok('title="' in top and "GM $/u is our price less deductions" in top,
+   "I3b with the derivation on the tooltip (RULES.md #3)")
+
+# /!\ A DEAD CONTROL IS DISABLED WITH THE REASON, NEVER LEFT LIVE (RULES.md #10)
+ok("disabled title=" in rows_fn, "I4  a marketplace row's margin inputs are disabled")
+ok("Not used on a marketplace" in rows_fn, "I4b with the reason on them")
+ok("Kept in case the basis goes back" in rows_fn,
+   "I4c and the reason says the number is kept rather than discarded")
+cat_fn = fn_flat("costingFillCategoryPicker")
+ok("__new__" in cat_fn and "remove()" in cat_fn,
+   "I5  and the category picker's unwirable + Add new option is removed")
+
+# The three brands are declared once, on the product card's own select.
+brand_fn = fn_flat("costingFillBrandPicker")
+ok("getElementById('pf-brand')" in brand_fn,
+   "I6  the brand list is read off the card, not copied a fourth time")
+
+# Parent ASINs stay off this picker too (v12.73).
+pick_fn = fn_flat("costingFillProductPicker")
+ok("prodIsParent" in pick_fn, "I7  a parent ASIN is not offered as a product")
+
+chip = re.search(r"v(\d+)\.(\d+)\s*" + re.escape(MDOT) + r"\s*\d{4}-\d{2}-\d{2}</span>", s)
+ok(chip is not None, "I8  the version chip carries a real middot in markup")
+doc = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read()
+dm = re.search(r"current version \*\*v(\d+)\.(\d+)\*\*", doc)
+ok(chip and dm and chip.group(1, 2) == dm.group(1, 2),
+   "I8b the chip and CLAUDE.md name the SAME release",
+   None if not (chip and dm) else "chip %s.%s / doc %s.%s" % (chip.group(1, 2) + dm.group(1, 2)))
+ok("## v12.74" in doc, "I8c and this release has an entry")
+
+print("\n%d passed, %d failed" % (passed, failed))
+sys.exit(1 if failed else 0)

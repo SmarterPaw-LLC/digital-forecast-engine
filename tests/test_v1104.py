@@ -311,6 +311,10 @@ CALLERS = {
     'renderChewyBreakeven':     'getChewyBreakevenDateRange()',
     '_writeChewyBreakevenCSV':  'getChewyBreakevenDateRange()',
     '_writeChewyPnlCostCSV':    'getChewyPnlCostDateRange()',
+    # v12.74 - the Channel Margins tab reads the standing floor for its
+    # Chewy row. It prices FORWARD so it has no period picker of its own;
+    # its resolver is a fixed trailing year, which still reports coverage.
+    'costingDedPct':            'getCostingAllowanceDateRange()',
 }
 for caller, resolver in CALLERS.items():
     kw = 'async function' if caller == 'updateChewyPnlChart' else 'function'
@@ -321,7 +325,7 @@ for caller, resolver in CALLERS.items():
 ok(js.count('chewyAllowanceStack()') == 0,
    'B3  NO caller reads the unwindowed flat rate (that IS v11.03 behaviour)')
 ok(js.count('chewyAllowanceStack(') == len(CALLERS) + 1,
-   'B4  exactly the eight surfaces plus the definition touch the resolver',
+   'B4  exactly the nine surfaces plus the definition touch the resolver',
    js.count('chewyAllowanceStack('))
 
 # The dedupe and the uncovered rule are the two places this can silently go
