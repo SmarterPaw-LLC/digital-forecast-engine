@@ -276,6 +276,10 @@ set({ 'cst-term-cash_discount': 2, 'cst-term-damages': 1, 'cst-term-coop': 3,
       'cst-term-oh_handling': 1, 'cst-term-freight_out': 4 });
 // the card fills the FG box from the stack, and every route reads that box
 costingLandedApply();
+// the workbook's own input: a 55% retailer margin. v12.85 seeds this route
+// at 60 because that is what pet specialty takes, so the sheet's figures
+// are driven on the sheet's margin rather than the app's seed.
+costingChannels().forEach(c => { if (c.key === 'pet_specialty') c.retailPct = 55; });
 _costingLastRows = costingChannels().map(ch => ({ ch: ch, r: costingRowCalc(ch, costingInputs()) }));
 downloadCostingCSV();
 out.csv = global.CSVOUT;
@@ -353,10 +357,16 @@ near("E10 minimum run in units (row 72)", float(cell("Minimum run (units)") or 0
 marg = [next(csvrow(ln))[2:4] for ln in lines if ln.startswith(",Retailer margin,")]
 eq("E11 four retailer-margin rows (rows 64-67)", len(marg), 4)
 eq("E11b at the declared margins", [m[0] for m in marg],
-   ["0.4500", "0.5000", "0.5500", "0.6000"])
+   ["0.5500", "0.6000", "0.6500", "0.7000"])
 # /!\ AND 55% IS THE WORKBOOK'S OWN ROW 60 - $0.8798 max FG at a 40% target
 # over the 11% selling-cost stack, which is the figure v12.79 section B pins.
-near("E11c and 55% is the workbook's max FG (rows 60 / 66)", float(marg[2][1]), 0.8798)
+# /!\ FOUND BY INDEX IS FOUND BY LUCK. 55% was the third cell until v12.85
+# moved the strip to 55 / 60 / 65 / 70, and reading marg[2] then quietly
+# compared the workbook figure against the 65% cell.
+c55 = [m for m in marg if m[0] == "0.5500"]
+eq("E11c the 55% cell is in the file", len(c55), 1)
+near("E11d and it is the workbook's max FG (rows 60 / 66)",
+     float(c55[0][1]) if c55 else None, 0.8798)
 
 # /!\ THE FLAT TABLE IS KEPT. The workbook has no row for a per-route target,
 # a deduction source, a unit-cost source or a gap list - four facts the card

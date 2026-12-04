@@ -146,7 +146,15 @@ const TERMS = { 'cst-term-cash_discount': '2', 'cst-term-damages': '1',
 function getCostingAllowanceDateRange() { return { from: '2026-01-01', to: '2026-12-04' }; }
 let STACK = null;
 function chewyAllowanceStack() { return STACK; }
-function chan(key) { return costingChannels().find(c => c.key === key); }
+// /!\ THE WORKBOOK PRICES PET SPECIALTY AT A 55% RETAILER MARGIN, and that is
+// an external fact rather than an app default. v12.85 seeds the route at 60
+// because that is what it actually takes, so this fixture states the sheet's
+// own input instead of inheriting whatever the seed happens to be.
+function chan(key) {
+  const c = costingChannels().find(c2 => c2.key === key);
+  if (c && c.key === 'pet_specialty') c.retailPct = 55;
+  return c;
+}
 """
 
 # ══════════════════════════════════════════════════════════════════════

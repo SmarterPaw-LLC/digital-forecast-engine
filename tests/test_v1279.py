@@ -178,7 +178,15 @@ let allProducts = []; let cogsByMaster = {};
 let STACK = null;
 function chewyAllowanceStack() { return STACK; }
 function getCostingAllowanceDateRange() { return { from: '2026-01-01', to: '2026-12-04' }; }
-function chan(key) { return costingChannels().find(c => c.key === key); }
+// /!\ THE WORKBOOK PRICES PET SPECIALTY AT A 55% RETAILER MARGIN, and that is
+// an external fact rather than an app default. v12.85 seeds the route at 60
+// because that is what it actually takes, so this fixture states the sheet's
+// own input instead of inheriting whatever the seed happens to be.
+function chan(key) {
+  const c = costingChannels().find(c2 => c2.key === key);
+  if (c && c.key === 'pet_specialty') c.retailPct = 55;
+  return c;
+}
 global.PROMPTS = []; global.CONFIRM = true;
 global.prompt = t => { PROMPTS.push(t); return global.NEXT_PROMPT || ''; };
 global.confirm = () => global.CONFIRM;
@@ -316,11 +324,17 @@ near("B7b KC Treats MOQ in bags (row 73)", B["runKc"], MOQ_KC * 16 / SIZE, 1e-6)
 ok("{:,}".format(int(MOQ_LP * 16 / SIZE)) in B["perSize"],
    "B7c and it is on the card", B["perSize"])
 
-# rows 64-67
-for m in (45, 50, 55, 60):
+# rows 64-67 are the workbook's 45 / 50 / 55 / 60. v12.85 walks the margins
+# Jason named for pet specialty instead - "more like 60-70%" - so the sheet's
+# own formula is checked at every margin the strip DECLARES, and the two the
+# sheet and the strip still share are what ties it back to the sheet.
+SENS = [int(x) for x in
+        js.split("COSTING_SENS_MARGINS = [")[1].split("]")[0].split(",")]
+for m in SENS:
     want = MSRP * (1 - m / 100) * (1 - DED / 100 - TARGET / 100)
-    ok("$%.4f" % want in B["sens"], "B8  max FG at a %d%% retailer margin (row %d)"
-       % (m, 64 + [45, 50, 55, 60].index(m)))
+    ok("$%.4f" % want in B["sens"], "B8  max FG at a %d%% retailer margin" % m)
+ok(55 in SENS and 60 in SENS,
+   "B8a and two of the workbook's four are still walked", SENS)
 # /!\ 55% IS THE ROW THE TABLE ITSELF PRICES, so the strip and the Max cost
 # column may never disagree about it.
 near("B8b and the 55% cell IS the table's Max cost",
@@ -594,8 +608,8 @@ eq("H1b one UOM registry", js.count("const COSTING_UOM = {"), 1)
 eq("H1c one basis registry", js.count("const COSTING_LINE_BASES = {"), 1)
 eq("H2  the sensitivity margins are declared once",
    js.count("COSTING_SENS_MARGINS"), 2)
-ok("const COSTING_SENS_MARGINS = [45, 50, 55, 60];" in js,
-   "H2b and they are the workbook's four")
+ok("const COSTING_SENS_MARGINS = [55, 60, 65, 70];" in js,
+   "H2b and they cover what pet specialty takes (Jason, 2026-12-04)")
 eq("H3  the strip is drawn by the table it belongs to",
    fn_flat("costingRenderOut").count("costingSensRender()"), 1)
 # /!\ A RENDERER NOTHING CALLS IS A BLANK PANEL node --check CANNOT SEE.

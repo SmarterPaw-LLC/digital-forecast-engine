@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.84** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.85** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,79 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.85 - Our price can be typed on the row, and the strip covers 55-70%
+
+- **Jason, 2026-12-04:** *"1. pet specialty is more like 60-70% margin. 2. i
+  should be able to change 'our price' by channel"*
+
+### (2) /!\ OUR PRICE WAS DERIVED AND ONLY DERIVED
+`MSRP x (1 - retailer %) x (1 - distributor %)`, with no way to say what a
+route is actually invoiced at. A negotiated price, a quoted case price or a
+price list could only be entered by working backwards and typing a **margin
+that produced it** - which puts a rate nobody agreed to in the retailer column
+and then prices the Max cost ceiling off it.
+
+    Pet specialty retail    [4.25 ]   <- typed, and it is the price
+    Grocery & mass          [3.49 ]   <- typed, and the margin gap is retired
+    Discount retailers      [     ]   <- blank: $3.99, from MSRP and the margins
+
+- /!\ **BLANK DERIVES IT, AND THE DERIVED FIGURE IS THE BOX'S PLACEHOLDER** -
+  the same blank-inherits idiom as v12.84's per-route rates, one column over.
+  A blank box still shows what the margins make while staying blank, which is
+  what lets clearing it mean *derive one* rather than *price at nothing*.
+- /!\ **AND A TYPED PRICE RETIRES THE `retailer margin` GAP ON THAT ROW.**
+  Grocery & mass and Discount retailers have gapped since v12.74 because
+  nobody here knows their margin; if we invoice them at a price, the margin is
+  no longer what the row needs. Measured live: Grocery & mass at a typed $3.49
+  prices, deducts and returns **29.4% GM** with no margin typed at all.
+- The cell's tooltip says which it used, and `costingRowCalc` returns
+  **both** `price` and `derived`, so nothing downstream has to guess.
+
+### (1) The margin strip walks the margins pet specialty actually takes
+`COSTING_SENS_MARGINS` was **45 / 50 / 55 / 60** - the workbook's four - and
+the strip is anchored on Pet specialty retail. So it topped out at the
+**bottom** of the range the route trades in and the half he needed to read was
+off the end of it. It walks **55 / 60 / 65 / 70** now.
+
+- /!\ **AND THE SEED IS 60, WHICH IS THE LOW END OF THE RANGE HE GAVE** and
+  what he already had typed. Picking the middle of *"60-70"* would be
+  inventing a rate (RULES.md #11). The seed only reaches a fresh set or a
+  reset; a saved set is untouched.
+
+### Five suites went red and every one was right to
+The workbook figures - $1.7955, $0.888, 49.5%, $0.8798 - are driven through
+`COSTING_CHANNEL_SEED`'s pet specialty row, so moving the seed moved them.
+
+- /!\ **A TEST THAT REPRODUCES AN EXTERNAL DOCUMENT MUST SUPPLY THAT
+  DOCUMENT'S INPUTS**, not inherit them from an app default. The fixtures pin
+  `retailPct = 55` where they price the sheet, so the sheet's figures and the
+  app's seed can now move independently - which is what they are.
+- /!\ **AND `test_v1280` E11c WAS READING THE STRIP BY INDEX.** `marg[2]` was
+  the 55% cell until this release, after which it was the 65% one, so the
+  workbook's $0.8798 was being compared against a different margin entirely.
+  It finds the cell by its label now.
+- `test_v1279` B8 walks whatever margins the strip **declares** and requires
+  the two the sheet and the strip still share to be among them.
+
+### Verification
+- `node --check` clean - the seven costing suites green (127 / 92 / 173 / 150
+  / 88 / 50 / 37).
+- **Driven in the live page**: Pet specialty derived at **$3.9920** and
+  **36.9%**, typed up to **$4.25** for **40.1%**, cleared back to $3.9920 and
+  36.9% with the box blank and its placeholder reading `$3.99`; Grocery & mass
+  priced at a typed $3.49 with **no gaps**; the strip declaring 55 / 60 / 65 /
+  70.
+
+### Still open
+- /!\ **THE FOUR MARGINS ARE STILL NOT EDITABLE** (v12.79). They cover pet
+  specialty's range now, and a route that trades at 40% has no strip of its
+  own - the strip is anchored on the first wholesale route with a target.
+- /!\ **A TYPED PRICE IS PER ROUTE, NOT PER PRODUCT**, like the rest of
+  `costing_channels`. Costing a second product on this tab carries the first
+  one's typed prices.
+- /!\ **THE ROLL-UP AND THE LADDER ARE STILL NOT IN THE CSV** (RULES.md #12).
+- Everything on the v12.84 list.
 
 ## v12.84 - a route can carry its OWN rates, and a saved basis survives a reload
 

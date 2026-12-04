@@ -220,6 +220,7 @@ putTerm('cash_discount', 2, 'pct'); putTerm('damages', 1, 'pct');
 putTerm('coop', 3, 'pct'); putTerm('oh_handling', 1, 'pct');
 putTerm('freight_out', 4, 'pct');
 const ch = costingChannels().find(c => c.key === 'pet_specialty');
+ch.retailPct = 55;
 const r = costingRowCalc(ch, costingInputs());
 out.pct = costingTermsPct(); out.flat = costingTermsFlat();
 out.price = r.price; out.gm = r.gm; out.gmPct = r.gmPct; out.maxCost = r.maxCost;
@@ -290,6 +291,7 @@ out.extras = _costingLadderExtra.slice();
 // because both go through costingRowCalc. Two margin models would agree only
 // until one was edited (v12.77's E9, one card over).
 const ch = costingChannels().find(c => c.key === 'pet_specialty');
+ch.retailPct = 55;
 const route = costingRowCalc(ch, costingInputs());
 const rung = costingLadderCalc(route.price);
 out.routeGm = route.gm; out.rungGm = rung.gm;
