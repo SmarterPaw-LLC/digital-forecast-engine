@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.83** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.84** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,85 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.84 - a route can carry its OWN rates, and a saved basis survives a reload
+
+- **Jason, 2026-12-04:** *"5 is meant to be a standard costs out, but these
+  should also be unique by each in 4."*
+
+### /!\ AND FIRST: THE SETTINGS LOADER THREW THE BASIS AWAY ON EVERY RELOAD
+Found while reading the save path for this change, not reported.
+
+    COSTING_TERM_LINES.forEach(t => {
+      const v = Number(tm[t.key]);          // <- {v: 0.03, basis: 'unit'}
+      _costingTerms[t.key] = isFinite(v) ? v : t.def;
+    });
+
+v12.81 writes `{v, basis}` and this read `Number()` over it, which is `NaN`,
+which fell back to **the seeded default**. So switching a line to `$/unit`,
+saving, and reloading put it back to a percentage *at the seeded rate* - the
+figure silently replaced rather than lost, which is worse. It is the defect he
+already reported in v12.80 (*"i loaded a product, set the FOB cost, then
+reloaded it and it hadn't save"*), one card over, shipped by me three releases
+ago. A plain number is still read as a plain number, so a pre-v12.81 set
+migrates exactly as before.
+
+### Card 3 is the standard, and card 4 can differ from it
+The `Deduct %` cell on a wholesale route opens that route's own copy of the
+five lines:
+
+    Pet specialty retail   8.00% (dot) own        Line           $/unit   % of price
+                                                  Cash discount  [     ]  [     ]  <- inherits
+                                                  Damages        [     ]  [     ]
+                                                  Co-op          [0.10 ]  [     ]  <- own
+                                                  -----------------------------
+                                                  Selling cost   $0.2501     13.3%
+
+- /!\ **A BLANK BOX INHERITS. IT IS NOT A ZERO.** A 0 is a deliberate *no such
+  charge* everywhere else on this tab (v12.77), so inherit has to be the
+  **absence** of an override. The standard shows through as the box's
+  **placeholder**, so inheriting and overriding are told apart by eye, and
+  clearing a box is how a route goes back.
+- /!\ **AN OVERRIDE IS THE WHOLE LINE - ITS RATE AND ITS BASIS.** A rate
+  without the basis it is charged on is not a figure at all, which is why
+  `ch.terms[key]` is `{v, basis}` and never a bare number.
+- /!\ **WITH NO OVERRIDE, `costingChanDed` IS `costingTermsPct` /
+  `costingTermsFlat` EXACTLY**, so no route that has not been given its own
+  rates moves. Measured live: overriding co-op on Pet specialty took it from
+  11% to 8% + $0.10/unit while Grocery & mass and Discount retailers stayed on
+  11%.
+- The cell says which it used - *the standard cost-out above*, or *this
+  route's own rates, 1 of 5 overridden* - and an `own` chip marks the row.
+- `Use the standard` drops the override set entirely rather than leaving an
+  empty object behind, so a route that has been reset reads identically to one
+  that was never touched.
+- /!\ **THE CARET SITS BESIDE THE OUTPUT SPAN, NOT INSIDE THE CELL**, because
+  `costingRenderOut` writes that id's innerHTML on every keystroke and would
+  erase a control put in it - the v12.79 two-renders trap, one table over.
+
+### Which routes this reaches
+`Chewy (1P)` reads its standing allowances off `chewy_rebates` and the two
+marketplace rows carry a typed fee, so those three already had their own
+deduction and are untouched. The override is for the four routes that shared
+the standard stack: **Pet specialty retail, Grocery & mass, Discount
+retailers, Two-step distributor**.
+
+### Verification
+- `node --check` clean - the costing suites green.
+- **Driven in the live page**: an override moving one route and not its
+  neighbours, a cleared box inheriting again (11%, *the standard cost-out
+  above*), a second override at 5% reading 15%, `Use the standard` returning
+  the row to 11% with `ch.terms` gone, and the standard showing through as
+  placeholders on every inherited box.
+
+### Still open
+- /!\ **THE OVERRIDES ARE PER ROUTE, NOT PER PRODUCT.** `costing_channels` is
+  company-wide `app_settings`, like the standard stack, so a route's own rates
+  apply to every product costed on this tab.
+- /!\ **THE ROLL-UP AND THE LADDER ARE STILL NOT IN THE CSV** (RULES.md #12).
+  The channel CSV carries each route's deduct %, so an override is visible
+  there as a number, but not as the lines behind it.
+- Everything on the v12.83 list.
 
 ## v12.83 - the rates are typed on the line they appear on, and the cards are in order
 

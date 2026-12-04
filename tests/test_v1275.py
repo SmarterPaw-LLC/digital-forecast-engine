@@ -114,6 +114,8 @@ CORE = "\n".join([
     fn_flat("costingTermBasis"),
     fn_flat("costingTermsFlat"),
     fn_flat("costingTermsPct"),
+    fn_flat("costingChanStack"),
+    fn_flat("costingChanDed"),
     fn_flat("costingDedPct"),
     fn_flat("costingCostFor"),
     # v12.78 - costingInputs reads the product box through one resolver now,

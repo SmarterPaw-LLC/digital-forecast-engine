@@ -105,6 +105,8 @@ CORE = "\n".join([
     fn_flat("costingTermBasis"),
     fn_flat("costingTermsFlat"),
     fn_flat("costingTermsPct"),
+    fn_flat("costingChanStack"),
+    fn_flat("costingChanDed"),
     fn_flat("costingDedPct"),
     fn_flat("costingCostFor"),
     # v12.78 - costingInputs reads the product box through one resolver now,
@@ -291,7 +293,9 @@ out.clearedCoop = costingTermsPct();
 console.log(JSON.stringify(out));
 """)
 near("D1  a wholesale route deducts the Selling cost stack", D["terms"]["pct"], 11)
-eq("D1b and names it", D["terms"]["origin"], "the Selling cost stack")
+# v12.83 renamed the card the rates live on, and v12.84 made the origin say
+# whether the route is on it or on its own rates.
+eq("D1b and names it", D["terms"]["origin"], "the standard cost-out above")
 near("D2  a marketplace deducts its own typed fee", D["own"]["pct"], 15)
 near("D3  Chewy prefers the rate the invoices carry", D["fromInvoices"]["pct"], 24.5)
 ok("chewy_rebates" in D["fromInvoices"]["origin"] and "365" in D["fromInvoices"]["origin"],

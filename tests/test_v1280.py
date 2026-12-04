@@ -184,6 +184,8 @@ CORE = NL.join([
     fn_flat("costingTermBasis"),
     fn_flat("costingTermsFlat"),
     fn_flat("costingTermsPct"),
+    fn_flat("costingChanStack"),
+    fn_flat("costingChanDed"),
     fn_flat("costingDedPct"),
     fn_flat("costingCostFor"),
     fn_flat("costingInputs"),
