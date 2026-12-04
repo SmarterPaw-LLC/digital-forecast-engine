@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.77** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.78** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,145 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.78 - a catalogue is searched, not scrolled
+
+- **Jason, 2026-12-04**, with the Costing product dropdown expanded down the
+  whole screen: *"stop adding obnoxiously long drop-downs. i should be able to
+  search a product"*
+
+### /!\ THE APP ALREADY SOLVED THIS, FOR THE SAME COMPLAINT, IN v11.09
+A native `<datalist>` picker, with three helpers at module scope -
+`productPickerLabel` / `productPickerDatalist` / `productPickerIndex` - and a
+label v11.10 re-cut after he said *"oh come on. now i can't see the results."*
+A datalist sizes its dropdown to the input and truncates the **tail**, so the
+ids lead and can never be the part that is cut. **One consumer**: the Walmart
+case-SKU dialog. So the pattern existed, had already survived his review, and
+the two long product `<select>`s never reached it. Reused, not re-spelled
+(hard rule #1).
+
+| | |
+|---|---|
+| `cst-product` | **Costing -> Channel Margins**, the one he reported |
+| `chpr-product` | **Costing -> Chewy 1P**, found by census |
+
+### /!\ AND THE CENSUS FOUND A THIRD LABEL SPELLING
+`chewyPricingInit` built its own options, with its own
+`.replace(/</g,'&lt;')` instead of `esc2`, its own 70-character slice and its
+own `short_name || title || master_id` precedence. Three spellings of *name a
+product in a list*, and A3 pins the count at one.
+
+- /!\ **ITS `<optgroup>` HEADERS ARE GONE AND ITS ORDER IS NOT.** A datalist
+  offers its options in list order, so Chewy-SKU products still come first -
+  and the fact the header carried is now **in the label**, where it can also
+  be typed, because `chewy_sku` rides along as an extra id.
+- /!\ **WHICH IS WHY `productPickerLabel` TOOK AN ARGUMENT RATHER THAN A
+  SECOND FORM.** `extraIds` names fields to append **after** `master_id`, so
+  the new id lands in the ids segment and not on the truncated tail. Omitted,
+  every existing label is byte-identical to v11.10's, and section B drives
+  both halves of its brand branch to keep it that way.
+
+### /!\ A TYPED STRING THAT MATCHES NOTHING IS A GAP, NOT A NEW PRODUCT
+This is the whole risk of the change. A `<select>` could only ever hold a real
+`master_id`; a text box can hold `pawty`. Reading that as the empty
+*"create one"* state would have **Create make a duplicate of the product being
+searched for** - and `costingSaveAsProduct` writes through `saveProduct`, so it
+would have landed.
+
+`productPickerResolve` has two declared rules, in order, and refuses
+everything else:
+
+| typed | resolves to |
+|---|---|
+| the exact label the datalist offered | that product |
+| a bare `sp_sku`, `master_id` (or `chewy_sku` on the Chewy tab) | that product |
+| **`Pawty`** | **nothing** |
+| **a bare id naming two products** | **nothing** |
+| a parent ASIN's label or id | nothing (v12.73) |
+| empty | the new-product state, as before |
+
+- /!\ **A PARTIAL NAME IS NEVER MATCHED.** `Pawty` names one product today
+  and three the moment a second mix ships, and resolving it to whichever
+  sorted first is the shape of answer that looks like an answer (v12.44).
+- /!\ **TWO CANDIDATES IS A GAP, NOT A GUESS** (RULES.md #11).
+- /!\ **AND A LABEL THE LIST NEVER OFFERED MUST NOT RESOLVE EITHER.** One
+  population, two derivations: `costingProductList()` builds the datalist AND
+  the resolver, so a parent ASIN cannot reach the model through the search box
+  after v12.73 took it off every view. C7 drives both the label and the id.
+
+### /!\ AND AN UNRESOLVED BOX DISCARDS NOTHING, WHICH IS SECTION E
+`costingOnProduct` refilled five boxes from the catalogue and toggled the
+new-product fields. Run on a half-typed search it would have **blanked the FOB,
+the carton cube and the case pack** the operator had just typed off a
+quotation, and flashed the create fields in and out.
+
+| the box reads | |
+|---|---|
+| a resolved product | fills, exactly as before |
+| **half-typed** | **every field is left alone**, the line says `⚠ nothing matches`, the box goes orange, Create is **disabled with the reason** |
+| empty | the create state, exactly as before |
+
+- /!\ **`onchange`, NOT `oninput`.** A datalist fires `change` when an option
+  is picked as well as on blur, so picking still resolves instantly - and
+  typing runs nothing. A2 pins it on both boxes.
+- /!\ **THE HINT TEXT AND THE BUTTON'S TOOLTIP ARE STASHED AND PUT BACK**, not
+  cleared to `''` - the v12.62 rule. That button carries a real three-sentence
+  tooltip in markup and losing it would be permanent. E4/E4b.
+- The CSV no longer calls an unresolved box *"unsaved new product"* either.
+
+### One reader, one writer
+The box holds a **label** and everything else keys on a **master_id**, so
+`costingProductSel()` is the only reader and `costingSelectProduct(mid)` the
+only writer - `getElementById('cst-product')` appears **twice** in the file and
+G2c pins that nothing else assigns it. That is v12.77's E9 defect pre-empted:
+two readings of one number agree only until something moves it.
+
+### Verification
+- `node --check` clean - **208 suites green** - new `tests/test_v1278.py` (125).
+- **The real `productPickerLabel`, `productPickerDatalist`,
+  `productPickerIndex`, `productPickerResolve`, `productPickerMark`,
+  `costingProductList`, `costingProductSel`, `costingSelectProduct`,
+  `costingSaveBtnEnable`, `costingFillProductPicker`, `costingInputs`,
+  `costingOnProduct`, `chewyPricingProductList`, `chewyPricingFillPicker` and
+  `chewyPricingMid` driven** against a stand-in DOM whose `.value` stringifies
+  the way `HTMLInputElement` does and whose `dataset` is real.
+- /!\ **BOTH PRE-v12.78 OPTION BUILDERS ARE REPRODUCED BESIDE THE SHIPPED
+  LISTS** (section F), because this release may change how the catalogue is
+  searched and not which products are in it. The Costing population is
+  identical as a set; the Chewy one drops **exactly one** product and it is the
+  parent ASIN.
+- **And driven again in the live page** - see below.
+
+### Still open
+- /!\ **`supabase_v12_77_landed_cost.sql` IS RUN.** Jason ran it; checked on
+  `information_schema` rather than asked - `product_cogs.fob_cost` and
+  `products.carton_cbm` both exist. The v12.77 blocker is closed.
+- /!\ **THE CAT-TREAT INPUTS ARE STILL NOT BUILT.** Jason: *"i basically need
+  to be able to add all the details from the cat treat spreadsheet."* The
+  Landed cost card holds an **import** stack (FOB + freight + duty) and the
+  workbook's is a **domestic tolling** stack - tolling $/oz, ingredient,
+  packaging, inbound delivery - plus a bag fill size, a minimum run, a
+  per-ounce view, an alternate-supplier comparison and a max-FG-by-retailer-
+  margin table. Two hardcoded cards would be the divergence hard rule #1
+  forbids, so the card has to generalise to **named cost lines** over four
+  bases. Measured and designed, **not shipped**.
+- /!\ **THE OTHER LONG DROPDOWNS WERE NOT AUDITED.** These are the only two
+  product `<select>`s filled from the catalogue; the Seasonality list is a
+  table with its own search box. Any other long list in the app was not
+  measured here.
+- /!\ **A `<datalist>` GIVES NO CONTROL OVER ITS WIDTH OR ITS MATCHING.** It
+  is the browser's own popup: substring matching on Chrome and Edge, prefix on
+  some others, and no styling. That is the trade v11.10 already made and the
+  reason the ids lead.
+- /!\ **THE FREIGHT AND DUTY RATES ARE STILL NOT SET** (v12.77). They ship as
+  gaps on purpose; both are his to type once, and they are then shared.
+- /!\ **THERE IS STILL NOWHERE FOR THE MOQ** (v12.77).
+- /!\ **THE CARTON DIMS ARE STILL NOT STORED, ONLY THE CBM** (v12.77).
+- /!\ **THE QUOTE FIELDS ARE STILL ON THE COSTING TAB ONLY** (v12.77).
+- /!\ **ONE RATE PAIR FOR EVERY LANE** (v12.77).
+- /!\ **`setProductCaseQty` STILL READS A 204 AS A SAVE** (v12.77).
+- /!\ **NO FELINE GOOD PRODUCT EXISTS YET** (v12.76).
+- Everything on the v12.77 list.
 
 ## v12.77 - a landed cost is FOB + freight + duty, and now there are boxes for it
 
@@ -187,9 +326,8 @@ store is the value; the box is the editor. E9 pins it at one reading.
 - `test_v1014` and `test_v1275` re-pointed to the guarantee, neither loosened.
 
 ### Still open
-- /!\ **JASON HAS TO RUN `supabase_v12_77_landed_cost.sql`.** Two columns,
-  `if not exists`, nothing backfilled. Until then the card computes and the two
-  per-product fields do not persist - the note says so and names the file.
+- **`supabase_v12_77_landed_cost.sql` IS RUN** (closed in v12.78). Jason ran
+  it and `information_schema` confirms both columns.
 - /!\ **THE FREIGHT AND DUTY RATES ARE NOT SET.** They ship as gaps on
   purpose; both are his to type once, and they are then shared.
 - /!\ **THERE IS NOWHERE FOR THE MOQ.** This quote is priced at 3,000 pcs and

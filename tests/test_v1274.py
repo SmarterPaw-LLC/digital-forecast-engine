@@ -102,6 +102,16 @@ CORE = "\n".join([
     fn_flat("costingTermsPct"),
     fn_flat("costingDedPct"),
     fn_flat("costingCostFor"),
+    # v12.78 - costingInputs reads the product box through one resolver now,
+    # so the lift needs it (RULES.md #24: node --check passes a
+    # cross-function reference that throws at runtime).
+    "global.allProducts = global.allProducts || [];",
+    fn_flat("prodIsParent"),
+    fn_flat("productPickerLabel"),
+    fn_flat("productPickerIndex"),
+    fn_flat("productPickerResolve"),
+    fn_flat("costingProductList"),
+    fn_flat("costingProductSel"),
     fn_flat("costingInputs"),
     # v12.75 - the target moved off the one box and onto the row.
     fn_flat("costingTargetFor"),
@@ -224,6 +234,10 @@ C = run_node(os.path.join(SP, "_v1274_c.js"), DOM + CORE + """
 global.cogsByMaster = { 'SP-0055': { landed_cost: 2.10, amazon_cogs: 5.60,
                                      dtc_cogs: 4.40, chewy_cogs: 2.45 },
                         'SP-0999': { landed_cost: 1.00 } };
+// v12.78 - the product box holds a LABEL and resolves against the catalogue,
+// so a fixture that puts a master_id in it has to put the product in
+// allProducts too. A bare id still resolves when it names exactly one.
+global.allProducts = [{ master_id: 'SP-0055' }, { master_id: 'SP-0999' }];
 const out = {};
 const pick = (mid, fg, key) => {
   setVals(Object.assign({}, TERMS, { 'cst-product': mid, 'cst-msrp': '3.99',
@@ -463,8 +477,15 @@ ok("getElementById('pf-brand')" in brand_fn,
    "I6  the brand list is read off the card, not copied a fourth time")
 
 # Parent ASINs stay off this picker too (v12.73).
-pick_fn = fn_flat("costingFillProductPicker")
+# v12.78 - the filter moved into costingProductList, the ONE population that
+# feeds both the datalist and the resolver, so a parent is neither offered nor
+# resolvable by its id.
+pick_fn = fn_flat("costingProductList")
 ok("prodIsParent" in pick_fn, "I7  a parent ASIN is not offered as a product")
+ok("costingProductList()" in fn_flat("costingFillProductPicker"),
+   "I7b and the picker is built from that one list")
+ok("costingProductList()" in fn_flat("costingProductSel"),
+   "I7c as is the resolver, so it cannot offer what it will not resolve")
 
 chip = re.search(r"v(\d+)\.(\d+)\s*" + re.escape(MDOT) + r"\s*\d{4}-\d{2}-\d{2}</span>", s)
 ok(chip is not None, "I8  the version chip carries a real middot in markup")

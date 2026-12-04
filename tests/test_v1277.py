@@ -99,6 +99,15 @@ CORE = "\n".join([
     fn_flat("costingTermsPct"),
     fn_flat("costingDedPct"),
     fn_flat("costingCostFor"),
+    # v12.78 - costingInputs reads the product box through one resolver now,
+    # so the lift needs it (RULES.md #24: node --check passes a
+    # cross-function reference that throws at runtime).
+    fn_flat("prodIsParent"),
+    fn_flat("productPickerLabel"),
+    fn_flat("productPickerIndex"),
+    fn_flat("productPickerResolve"),
+    fn_flat("costingProductList"),
+    fn_flat("costingProductSel"),
     fn_flat("costingInputs"),
     fn_flat("costingTargetFor"),
     fn_flat("costingRowCalc"),

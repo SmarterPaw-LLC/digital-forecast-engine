@@ -98,6 +98,17 @@ CORE = "\n".join([
     fn_flat("costingTermsPct"),
     fn_flat("costingDedPct"),
     fn_flat("costingCostFor"),
+    # v12.78 - costingInputs reads the product box through one resolver now,
+    # so the lift needs it (RULES.md #24: node --check passes a
+    # cross-function reference that throws at runtime).
+    "global.allProducts = global.allProducts || [];",
+    fn_flat("prodIsParent"),
+    fn_flat("productPickerLabel"),
+    fn_flat("productPickerIndex"),
+    fn_flat("productPickerResolve"),
+    fn_flat("costingProductList"),
+    fn_flat("costingProductSel"),
+    fn_flat("costingSelectProduct"),
     fn_flat("costingInputs"),
     fn_flat("costingTargetFor"),
     fn_flat("costingRowCalc"),
@@ -399,7 +410,10 @@ function ipPageVisible() { return false; }
           'cst-title': 'Crunchie Munchies Salmon 3 oz', 'cst-brand': 'Meowijuana', 'cst-cat': 'treats' });
   await costingSaveAsProduct();
   out.made = { note: note(), saved: SAVED, opened: OPENED, picked: VALS['cst-product'],
-               sel: el('cst-product').value, title: el('pf-title').value,
+               // v12.78 - the box holds a label; what matters is what it
+               // RESOLVES to, which is what "lands on it" always meant.
+               sel: costingProductSel().mid, raw: el('cst-product').value,
+               title: el('pf-title').value,
                brand: el('pf-brand').value, msrp: el('pf-msrp').value,
                fg: el('pf-cb-landed').value, wholesale: el('pf-wholesale').value,
                refill: PICKER };
@@ -419,7 +433,7 @@ function ipPageVisible() { return false; }
   reset({ 'cst-product': 'SP-0001', 'cst-msrp': '4.49', 'cst-fg': '0.80' });
   await costingSaveAsProduct();
   out.existing = { note: note(), saved: SAVED, opened: OPENED,
-                   sel: el('cst-product').value, refill: PICKER,
+                   sel: costingProductSel().mid, refill: PICKER,
                    title: el('pf-title').value };
   console.log(JSON.stringify(out));
 })();
@@ -469,9 +483,17 @@ ok("cst-save-btn" in onp, "G1b whose label follows the picker")
 ok("Update product" in onp and "Create product" in onp,
    "G1c naming both states")
 pick_fn = fn_flat("costingFillProductPicker")
-ok("New product" in pick_fn, "G2  the picker still offers a new product")
-ok(pick_fn.index("New product") < pick_fn.index("list.map"),
-   "G2b as the FIRST option, before the catalog")
+# v12.78 - "+ New product" was an OPTION in a <select>; the searchable box
+# expresses the same state as an EMPTY box, which is why costingProductSel
+# returns it unresolved:false while a half-typed search is unresolved:true.
+# The affordance did not disappear, it moved - and the field's own hint says
+# so, which is what G2 now reads.
+hint = re.search(r'<div class="field-hint" id="cst-prod-hint">([^<]*)</div>', s).group(1)
+ok("empty" in hint and "new product" in hint,
+   "G2  the new-product state is still offered, as an empty box", hint)
+sel_fn = fn_flat("costingProductSel")
+ok("unresolved: false" in sel_fn,
+   "G2b and an empty box is NOT read as a gap, unlike a half-typed one")
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nH. The CSV carries the target it was judged on")
