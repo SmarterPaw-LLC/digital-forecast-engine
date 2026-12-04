@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.80** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.81** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,90 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.81 - ONE total cost, and GM at every price
+
+- **Jason, 2026-12-04**, with a whiteboard photo: *"i need a view that rolls up
+  costs like this. A COGS+ (freight in, cash, co-op, pick, out) for a total
+  cost. Then a way to see GM at different prices"*
+
+The board, and what the shipped functions return:
+
+| | board | shipped |
+|---|---|---|
+| COGS $1.47 + freight in $0.10 | $1.57 | **$1.5700** |
+| cash .03 + co-op .05 + pick .03 + out .04 | $0.15 | **$0.1500** |
+| **total cost** | **$1.72** | **$1.7200** |
+| GM $ at $4.19 | $2.47 | **$2.4700** |
+| GM % | 58.5% | **58.95%** |
+
+- /!\ **THE 58.5% ON THE BOARD IS A ROUNDING SLIP.** 2.47 / 4.19 is 58.95%,
+  and the card divides rather than reproducing the figure.
+
+### /!\ HIS FIVE DEDUCTIONS ARE CENTS PER UNIT AND THE CARD ONLY TOOK PERCENTAGES
+Every Selling cost line was a **% of our price** - that is what
+`costingTermsPct` returned and what all seven routes deducted - so cash, co-op,
+pick and out could not be entered at all. A line declares its basis now, the
+way a Unit cost line has since v12.79:
+
+| | |
+|---|---|
+| `% of price` | charged on our price for the route, which is what all five did |
+| `$/unit` | a flat cent amount, the same at every price, which is what he writes |
+
+- /!\ **`% of price` IS NOT `% of goods`.** The Unit cost card's `pct` is
+  charged on the goods lines; this one on our price. `COSTING_TERM_BASES` is
+  declared apart from `COSTING_LINE_BASES` because one label over two bases is
+  rule 3a, and A2b pins that the two are never spelled the same.
+- /!\ **AND NOTHING ON THE TAB MOVES TODAY.** Every seeded line stays
+  `% of price`, and a set saved before this release holds a **plain number**
+  which migrates to that basis - so `costingTermsFlat()` is 0 and every channel
+  GM is unchanged until somebody switches a line. Section C reproduces the
+  pre-v12.81 arithmetic beside the shipped one and requires them identical,
+  still at the workbook's own $0.888.
+- The flat half reaches **both** `costingRowCalc` and its `maxCost`, because
+  cents per unit do not shrink when the invoice does.
+
+### Card 5: Gross margin by price
+`Our price . Unit cost . Selling cost . Total cost . GM $/u . GM %`
+
+- /!\ **THE RUNGS ARE PRICES THIS TAB ALREADY DERIVED** - every route's own
+  price, plus the MSRP, plus whatever he types. Seeding made-up price points
+  would put invented figures beside measured ones (RULES.md #11, the v12.74
+  grocery & mass precedent), and D1c requires each rung to say where it came
+  from.
+- /!\ **IT IS NOT A SECOND MARGIN MODEL.** `costingLadderCalc` calls the
+  **same** `costingRowCalc` the channel table calls, on a synthetic
+  marketplace-basis row whose price IS the rung - so a rung at a route's own
+  price returns that route's GM to the cent (D3), and E2 pins the call at one.
+  Two implementations of one margin agree only until one is edited.
+- /!\ **A PRICE WITH NO UNIT COST IS A GAP, NOT A FULL-MARGIN SALE** (B8).
+
+### Verification
+- `node --check` clean - new `tests/test_v1281.py` (51).
+- **The whiteboard driven end to end** through the shipped `costingLandedCalc`,
+  `costingTermsFlat`, `costingTotalCost` and `costingLadderCalc`.
+- **And driven again in the live page**, returning his figures exactly.
+- **Four sibling suites re-pointed, none loosened** - `costingTermsPct` now
+  asks `costingTermBasis` which line it is on, so test_v1274 / 1275 / 1279 /
+  1280 threw `ReferenceError` while `node --check` stayed clean (RULES.md #24
+  again). Each lifts the registry the shipped function now reads.
+- /!\ **AND THE REPAIR PATCH WENT THROUGH A BASH HEREDOC FIRST**, which
+  collapsed every doubled backslash and broke all four suites for three extra
+  rounds. RULES.md #22, in the exact shape the rule describes.
+
+### Still open
+- /!\ **THE CSV DOES NOT CARRY THE TOTAL COST OR THE LADDER YET**
+  (RULES.md #12). v12.80's export is the workbook's layout and this card is not
+  in that workbook; the figures are all derivable from rows already in the file,
+  but the two new sections are not written.
+- /!\ **THE LADDER IS NOT SAVED.** A typed price lives in
+  `_costingLadderExtra` for the session only.
+- /!\ **A LINE'S BASIS IS SHARED, LIKE ITS RATE.** The Selling cost stack is
+  company-wide `app_settings`, so switching one to `$/unit` switches it for
+  everyone signed in - which the card's existing tooltip already says of the
+  rates.
+- Everything on the v12.80 list.
 
 ## v12.80 - the CSV is the workbook's layout, and a rate SAVES ITSELF
 
