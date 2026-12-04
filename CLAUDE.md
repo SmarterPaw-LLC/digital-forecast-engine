@@ -232,10 +232,13 @@ survives its own keystroke. Console clean but for the pane's expected 401s.
   string numeric, a jsonb body and a text column.
 
 ### Still open
-- /!\ **JASON HAS TO RUN `supabase_v12_79_cost_lines.sql`.** Five columns,
-  `if not exists`, plus one idempotent backfill that carries `fob_cost` into
-  `cost_lines`. Until then the card computes and the per-product line rates,
-  the size and the minimum run do not persist.
+- **`supabase_v12_79_cost_lines.sql` IS RUN.** Jason ran it; checked on
+  `information_schema` rather than asked - all five columns exist
+  (`product_cogs.cost_lines` jsonb, `products.unit_size` numeric,
+  `unit_size_uom` text, `min_run_qty`, `min_run_uom`). The backfill carried
+  **0 rows**, because `fob_cost` is null on every `product_cogs` row - the
+  v12.77 column exists and no quotation has been saved through it yet, so
+  there was nothing to carry.
 - /!\ **THERE IS ONE ALTERNATE SUPPLIER, NOT A LIST.** The workbook compares
   two and so does the card. A third would want a column per supplier, which is
   a different table from the one this builds.
