@@ -101,7 +101,7 @@ CORE = NL.join([
     fn_flat("costingTermsFlat"),
     fn_flat("costingTermsPct"),
     fn_flat("costingTermEdit"),
-    fn_flat("costingRenderTermRows"),
+    fn_flat("costingTermsFill"),
     fn_flat("costingDedPct"),
     fn_flat("costingCostFor"),
     fn_flat("costingInputs"),
@@ -229,7 +229,7 @@ out.oldMax = r.price * (1 - out.pct / 100 - costingTargetFor(ch) / 100);
 
 // a saved set from before v12.81 holds PLAIN NUMBERS, and every one was a %
 _costingTerms = { cash_discount: 2, damages: 1, coop: 3, oh_handling: 1, freight_out: 4 };
-costingRenderTermRows();
+costingTermsFill();
 out.migratedBasis = COSTING_TERM_LINES.map(l => costingTermBasis(l.key));
 out.migratedVals = COSTING_TERM_LINES.map(l => costingTermVal(l.key));
 // and a junk basis cannot be written
@@ -329,18 +329,18 @@ ok("price - " not in fn_flat("costingLadderRender"),
    "E2b and the renderer subtracts nothing of its own")
 
 PANEL = s[s.index('id="pricing-costing-panel"'):s.index("CHEWY 1P WHOLESALE")]
-for n, title in [(1, "Product &amp; cost"), (2, "Unit cost"), (3, "Selling cost"),
-                 (4, "Gross margin by channel"), (5, "Total cost and gross margin")]:
+for n, title in [(1, "Product &amp; cost"), (2, "Unit cost"),
+                 (3, "Total cost and gross margin"), (4, "Gross margin by channel")]:
     eq("E3  card %d is %s" % (n, title), PANEL.count(">%d %s %s" % (n, MDOT, title)), 1)
 
 # RULES.md #1 - the card's own sub-line
-sub = re.search(r"5 " + MDOT + r" Total cost and gross margin <span[^>]*>&mdash; ([^<]*)</span>", PANEL)
+sub = re.search(r"3 " + MDOT + r" Total cost and gross margin <span[^>]*>&mdash; ([^<]*)</span>", PANEL)
 ok(sub is not None, "E4  the card has a sub-line")
 ok(sub and len(sub.group(1)) < 70,
    "E4b inside the budget (%d chars)" % (len(sub.group(1)) if sub else 0),
    sub.group(1) if sub else None)
 # /!\ MARKUP CARRIES REAL CHARACTERS, JS LITERALS CARRY ESCAPES (RULES.md #21)
-card = PANEL[PANEL.index("5 " + MDOT + " Total cost and gross margin") - 400:]
+card = PANEL[PANEL.index("3 " + MDOT + " Total cost and gross margin") - 400:]
 card = card[:card.index("cst-ladder-rows") + 20]
 ok(chr(92) + "u" not in card, "E5  no JS escape in the card markup")
 

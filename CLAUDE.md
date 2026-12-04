@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.82** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.83** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,70 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.83 - the rates are typed on the line they appear on, and the cards are in order
+
+- **Jason, 2026-12-04:** *"also 5 comes before 4 on the page, why is this? 3
+  isn't necessary - just have the percents in 5 editable. this whole page is
+  very confusingly laid out"*
+
+### /!\ CARD 5 WAS NUMBERED 5 AND DRAWN BETWEEN 3 AND 4
+v12.81 inserted the block after the Selling cost card's markup and kept the
+number it was given, so the page read **1, 2, 3, 5, 4**. The roll-up is card
+**3** now, which is where it sits. Deleting the old card 3 is what makes the
+numbering and the order agree without moving anything.
+
+### /!\ AND A CARD OF FIVE RATES WHOSE EFFECT WAS SHOWN IN ANOTHER CARD IS THE SPLIT
+Card 3 held five boxes. Card 5 showed what they did. Two cards for one fact,
+and the number you were typing was two cards away from the number you were
+reading. The rates are typed **on their own line in the roll-up now**, in the
+column they are charged in:
+
+    Line                  $/unit   % of price
+    COGS                 $1.4700       35.08%   <- card 2, derived
+    Cash discount        [0.0300]       0.72%   <- typed
+    Damages               $0.1257       [3.00]  <- typed as a percentage
+
+- /!\ **THE CELL HE TYPES IN IS THE BASIS, so the dropdown is gone.** Cents in
+  the `$/unit` column is `$/unit`; a figure in the `% of price` column is a
+  share of our price. The other cell goes muted and shows what that works out
+  to, which is the v12.82 guarantee kept: every line still carries both.
+- /!\ **THE TYPED CELL CARRIES `cst-term-<key>` AND THE DERIVED ONE CARRIES
+  `cst-term-d-<key>`**, because that id is what `costingTermsPct` and
+  `costingTermsFlat` read out of the DOM. `costingTermCell` writes the value
+  into the id-bearing box **before** it re-renders, so the totals are right in
+  the same tick that the basis moves.
+- `Reset rates` moved onto the card that now holds the rates.
+
+### /!\ AND THE DEAD RENDERER WENT WITH THE CARD
+`costingRenderTermRows` early-returns on a missing host, so it would have run
+on every basis change, every reset and every boot, rendering nothing, saying
+nothing. Replaced by `costingTermsFill`, which is the part that was still
+needed: **Reset clears the store and `costingRenderOut` prices every channel
+off the BOXES**, so without a fill first, one paint would have priced on the
+rates that had just been cleared.
+
+- /!\ **READING THE STORE DIRECTLY IS THE REAL FIX** - the v12.77 *two
+  readings of one number* rule - and it is not done here: five sibling suites
+  drive these rates through the DOM, so it is its own change rather than a
+  rider on a layout release.
+
+### Verification
+- `node --check` clean - the six costing suites green (127 / 92 / 173 / 149 /
+  87 / 50), three of them re-pointed at the card census.
+- **Driven in the live page**: the panel reads `1 Product & cost`,
+  `2 Unit cost`, `3 Total cost and gross margin`, `4 Gross margin by channel`
+  in that order, the old card is gone, his stack still totals **$1.7200** for
+  **$2.4700** and **58.95%**, and typing `3` into co-op's `% of price` cell
+  moves the line to **3% = $0.1257/unit** with the id following it.
+
+### Still open
+- /!\ **THE SELLING COST STACK IS STILL ONE SET FOR EVERY ROUTE.** Jason:
+  *"5 is meant to be a standard costs out, but these should also be unique by
+  each in 4."* Card 3 is the standard; a per-channel override of these same
+  lines is the next change and is **not** in this release.
+- /!\ **THE ROLL-UP AND THE LADDER ARE STILL NOT IN THE CSV** (RULES.md #12).
+- Everything on the v12.82 list.
 
 ## v12.82 - the roll-up is ONE COLUMN that sums, and every line shows BOTH
 

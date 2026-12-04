@@ -227,7 +227,7 @@ eq("A2  one output line", s.count('id="cst-landed-out"'), 1)
 # and everybody trips on.
 PANEL = s[s.index('id="pricing-costing-panel"'):s.index("CHEWY 1P WHOLESALE")]
 for n, title in [(1, "Product &amp; cost"), (2, "Unit cost"),
-                 (3, "Selling cost"), (4, "Gross margin by channel")]:
+                 (3, "Total cost and gross margin"), (4, "Gross margin by channel")]:
     pat = ">%d %s %s" % (n, MDOT, title)
     eq("A3  card %d is %s" % (n, title), PANEL.count(pat), 1)
 
