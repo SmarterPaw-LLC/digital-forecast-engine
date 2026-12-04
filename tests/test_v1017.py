@@ -86,9 +86,11 @@ STRIPS = {
     # test doing its job, same as v11.64's 35 -> 36.
     'Inventory Planning': ['ipv-planning', 'ipv-inhouse', 'ipv-reorder', 'ipv-orderlist'],
     # v12.74 - Channel Margins is the new FIRST tab and the default.
+    # v12.75 - Jason: "Pricing Scenarios should become 'Costing'". The page
+    # key, every id and switchPnlView('pricing') are unchanged.
     # Census 38 -> 39; this going red is the test doing its job, same as
     # v11.64's 35 -> 36 and v12.31's 37 -> 38.
-    'Pricing Scenarios':  ['pricing-mode-costing', 'pricing-mode-new',
+    'Costing':            ['pricing-mode-costing', 'pricing-mode-new',
                            'pricing-mode-existing', 'pricing-mode-chewy'],
     # v11.70 - the Amazon Fees tab. Census 36 -> 37; this going red is the
     # test doing its job, same as v11.64's 35 -> 36.
@@ -114,7 +116,7 @@ STRIPS = {
     'Walmart Ads':        ['wmpnl-ads-tab-campaigns', 'wmpnl-ads-tab-keywords'],
 }
 DEFAULT_ON = {'chpnl-tab-sales', 'dst-uploads', 'pnl-amzn-tab-summary',
-              # v12.74 - Pricing Scenarios opens on Channel Margins, which is
+              # v12.74 - Costing opens on Channel Margins, which is
               # also the fallback in pricingSetMode.
               'ipv-planning', 'pricing-mode-costing', 'ds-view-grid',
               'wmpnl-tab-sales', 'pnl-amzn-ads-tab-campaigns',
@@ -182,7 +184,7 @@ for dead, why in [
 # Every converted switcher routes through the one applier.
 for f, label in [('switchChewyPnlView', 'Chewy P&L'), ('switchDataView', 'Data'),
                  ('switchPnlAmazonView', 'Amazon P&L'), ('setIpView', 'Inventory Planning'),
-                 ('pricingSetMode', 'Pricing Scenarios'), ('setDigitalSalesView', 'Digital Sales')]:
+                 ('pricingSetMode', 'Costing'), ('setDigitalSalesView', 'Digital Sales')]:
     ok('subtabApply(' in fn(f), '%s switcher calls subtabApply' % label)
 
 

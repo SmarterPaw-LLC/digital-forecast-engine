@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.74** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.75** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,148 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.75 - the page is Costing, a product is CREATED here, the target is per route
+
+- **Jason, 2026-12-04:** *"1. Pricing Scenarios should become 'Costing' 2. The
+  PRODUCT drop-down requires me to select an existing product. I should be able
+  to create a NEW product here. 3. Gross margin is different by channel, eg. we
+  need higher GM% for chewy than for a discount retailer, so setting a target
+  doesn't make sense, the target should be by sales channel."*
+
+### (1) The rename reaches 18 surfaces, not the nav button
+| | |
+|---|---|
+| the nav button and the page header | 🧮 Costing |
+| the Chewy allowance notes (4) | *"set the rates on Costing -> Chewy"* |
+| the Chewy P&L Cost-to-Chewy tooltip | *"matching the Costing convention"* |
+| two alerts, incl. the CSV router's | *"Open Costing -> Channel Margins first"* |
+| **the page key, every element id, `switchPnlView('pricing')`** | **untouched** |
+
+- /!\ **A PAGE RENAMED IN THE NAV WHILE A TOOLTIP ONE CLICK AWAY STILL SENDS
+  HIM TO THE OLD NAME IS RULE #8 BROKEN BY THE RENAME ITSELF.** A1 pins the old
+  string at **zero** occurrences in the file.
+- /!\ **AND THE KEY IS NOT THE NAME.** Renaming `'pricing'` would move every
+  saved view, the hash route and `switchPnlView`'s own argument - a rename that
+  changes behaviour is not a rename (the v7.79 lesson). A3 pins it.
+
+### (2) /!\ "Save as product" OPENED A CARD AND STOPPED
+The button filled the product card correctly and left him on a second surface
+finishing a job he started here. **That is the v12.54 defect** - a correct
+hand-off that cannot act - and it is why the picker read as requiring an
+existing product: creating one was somewhere else.
+
+`costingSaveAsProduct` now **calls `saveProduct()`**. Still exactly one
+products writer (hard rule #1): the master ID, the `product_cogs` upsert from
+`PF_COGS_BLOCKS`, the `walmart_item_id` invariant and the audit entry are all
+that function's, unchanged and not re-spelled. F1/F1b/F1c pin that this tab
+writes nothing itself.
+
+- /!\ **`saveProduct` REPORTS INTO ITS OWN NOTE AND RETURNS NOTHING, INCLUDING
+  WHEN IT REFUSES.** Reading `#productSaveNote` is the only way to tell a save
+  from a refusal, and on a refusal the card is left **open with the figures in
+  it** because the fix is a field on that card (v12.60: a write that matched
+  nothing may never read as one that saved). F7 drives it.
+- /!\ **THE IDS ARE SNAPSHOT BEFORE THE WRITE**, because `saveProduct`
+  generates the master ID itself. Diffing the catalogue afterwards is how this
+  tab learns which row it made without re-spelling that rule - and then it
+  **selects it**, so the tab is costing the product it just created rather than
+  sitting on a blank form that would start a second one. F5c/F5d.
+- /!\ **A SAVE THAT LANDED BUT COULD NOT BE IDENTIFIED IS NOT A FAILURE**
+  (v10.19). It says so rather than inventing an ID.
+- **One button, naming both states** - `💾 Create product` / `💾 Update
+  product`, following the picker. A second button would be a second affordance
+  for one action. G1.
+
+### (3) The target belongs to the ROUTE
+    Channel . Basis . Retailer % . Distrib % . Deduct % . Our price .
+    Unit cost . GM $/u . GM % . >> Target % << . Max cost
+
+v12.74 read **one box for the whole table**, so Chewy and a discount retailer
+answered to the same floor - the two routes that most need different ones. The
+column sits between `GM %` and the `Max cost` it drives, and it colours its own
+row's GM.
+
+- /!\ **THE SEEDS ARE NOT INVENTED RATES.** What a route's target should be is
+  Jason's policy, not this file's to guess. Every route seeds on
+  `COSTING_TARGET_DEFAULT`, which **IS the single 40% the table already ran
+  on**, so no figure moves and the column is the control that differentiates
+  them. B3b pins that every seed is the declared default.
+- /!\ **ABSENT IS THE DEFAULT; CLEARED IS A GAP.** A set saved by v12.74
+  carries no `targetPct` **at all** and was running on that 40%, so the load
+  tests `'targetPct' in c` rather than the value - a `!= null` test would blank
+  Max cost on every row for anyone who has already used the tab. A target the
+  operator cleared is a real null and stays one (v11.16, the v10.4 column-set
+  migration in miniature). C2/C3/C3b.
+- /!\ **A CLEARED TARGET IS NOT A 0% TARGET.** At 0 the ceiling would read as
+  the whole price less deductions and say the route can pay almost anything
+  (RULES.md #11). D5.
+- The CSV carries `target_pct` per row and the header line no longer names one.
+
+### Section D is the request as a number
+Chewy at a 48% target and a discount route at 25%, both driven through the
+shipped `costingRowCalc`, **with v12.74's one-box arithmetic reproduced beside
+it**:
+
+| at $3.99 MSRP | our price | shipped ceiling | v12.74 ceiling |
+|---|---|---|---|
+| Chewy, 53% off MSRP, 23% allowances | $1.8753 | **$0.5438** (48% target) | $0.6939 (40%) |
+| Discount, 40% retailer margin, 11% terms | $2.3940 | **$1.5322** (25% target) | $1.1731 (40%) |
+
+D2c requires the two to differ, which is what one box could never do. And D4
+re-drives the **workbook's own four figures** - $1.7955 / $0.888 / 49.5% /
+$0.8798 - so this release may not move them.
+
+### Verification
+- `node --check` clean - **205 suites green** - new `tests/test_v1275.py` (90).
+- **The real `costingRowCalc`, `costingTargetFor`, `costingSettingsLoad` and
+  `costingSaveAsProduct` driven** against a stand-in DOM whose `.value`
+  stringifies the way `HTMLInputElement` does, and a stubbed `saveProduct`:
+  a creation, a refusal, a missing title, an update, the v12.74 migration, a
+  cleared target, and a settings read that cannot complete.
+- `test_v1274` re-pointed to the guarantee (its B figures are unchanged -
+  the seed targets ARE the 40% the box carried) and `test_v1017`'s census
+  label renamed.
+
+### /!\ (4) WHAT A FOURTH BRAND WOULD TAKE, MEASURED
+Jason asked what wiring a **Feline Good** brand needs. Counted in the shipped
+file, 2026-12-04:
+
+| | |
+|---|---|
+| hardcoded brand `<select>` dropdowns in markup | **24** |
+| chip renderers where **anything not Meowijuana or Doggijuana is painted Kitty Ka-Zoom** | **30** |
+| sites special-casing the `KKZ` abbreviation | 22 |
+| `|| 'Meowijuana'` default fallbacks in the importers | 8 |
+| CSS vars / chip classes | `--meow` `--doggi` `--kkz`, `c-meow` `c-doggi` `c-kkz` |
+| brand -> channel abbreviation map | `meow` / `doggi` / `kkz`, inline |
+
+- /!\ **THE 30 ARE THE REAL PROBLEM, NOT THE 24.** A missing dropdown option
+  is visible and gets reported. A Feline Good product silently wearing a Kitty
+  Ka-Zoom chip in thirty places is the v12.44 shape: it looks like an answer.
+- **This is hard rule #1 in its exact form - the divergence IS the bug.** The
+  fix is one `BRANDS` registry plus one `brandChip(brand)` helper with a
+  neutral default, with all 54 sites converted in the same change (rule #5).
+  **Not done here**, because it is a sweep across every page and Jason asked
+  what it would take, not for it.
+- /!\ **AND felinegood.com IS ITS OWN SHOPIFY STORE**, so a Feline Good
+  product's sales would not arrive through the existing `shopify_sales_daily`
+  feed. That is a separate question from the brand list and was not measured.
+
+### Still open
+- /!\ **THE 54 BRAND SITES ABOVE.** Nothing in this release touched them.
+- /!\ **GROCERY & MASS AND DISCOUNT RETAIL STILL HAVE NO RETAILER MARGIN.**
+  Two numbers from Jason and those rows answer.
+- /!\ **EVERY TARGET IS STILL 40%.** The column is the control; the rates are
+  his to set, and until he does, Chewy and a discount route still read the same
+  floor - correctly, because that is what is configured.
+- /!\ **AMAZON'S AND SHOPIFY'S FEE %s ARE TYPED, NOT MEASURED** (v12.74).
+- /!\ **THE TRADE TERMS ARE COMPANY-WIDE, NOT PER PRODUCT** (v12.74).
+- /!\ **THE OTHER THREE COSTING TABS STILL HAVE NO CSV** (v12.74).
+- /!\ **THE COST FIELD PER CHANNEL HAS NO CONTROL** (v12.74).
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.74 list.
 
 ## v12.74 - gross margin in every route to market, from one MSRP and one cost
 

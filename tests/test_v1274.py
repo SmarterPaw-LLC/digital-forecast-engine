@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-r"""v12.74 - Pricing Scenarios tab 1: gross margin in every route to market.
+r"""v12.74 - Costing tab 1: gross margin in every route to market.
 
 - **Jason:** *"under pricing scenarios page, this information needs to become
   rearranged. the first tab needs to be basic costing related to gross margin
@@ -80,7 +80,13 @@ def run_node(path, body):
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
+# v12.75 - COSTING_CHANNEL_SEED references COSTING_TARGET_DEFAULT now, so
+# the declaration is lifted with it rather than restated here.
+_tgt_default = re.search(r"const COSTING_TARGET_DEFAULT = \d+;", js)
+assert _tgt_default, "COSTING_TARGET_DEFAULT is not declared"
+
 REGS = "\n".join([
+    _tgt_default.group(0),
     const_block("COSTING_TERM_LINES", "];"),
     const_block("COSTING_BASES", "};"),
     const_block("COSTING_CHANNEL_SEED", "];"),
@@ -97,6 +103,8 @@ CORE = "\n".join([
     fn_flat("costingDedPct"),
     fn_flat("costingCostFor"),
     fn_flat("costingInputs"),
+    # v12.75 - the target moved off the one box and onto the row.
+    fn_flat("costingTargetFor"),
     fn_flat("costingRowCalc"),
 ])
 
@@ -157,7 +165,7 @@ print("\nB. The workbook's own numbers, out of the shipped function")
 B = run_node(os.path.join(SP, "_v1274_b.js"), DOM + CORE + """
 const out = {};
 setVals(Object.assign({}, TERMS, { 'cst-product': '', 'cst-msrp': '3.99',
-                                   'cst-fg': '0.71', 'cst-target': '40' }));
+                                   'cst-fg': '0.71' }));
 out.terms = costingTermsPct();
 const inp = costingInputs();
 for (const key of ['pet_specialty', 'two_step', 'chewy', 'amazon', 'grocery_mass']) {
@@ -219,7 +227,7 @@ global.cogsByMaster = { 'SP-0055': { landed_cost: 2.10, amazon_cogs: 5.60,
 const out = {};
 const pick = (mid, fg, key) => {
   setVals(Object.assign({}, TERMS, { 'cst-product': mid, 'cst-msrp': '3.99',
-                                     'cst-fg': fg, 'cst-target': '40' }));
+                                     'cst-fg': fg }));
   const r = costingRowCalc(chan(key), costingInputs());
   return { v: r.cost.v, from: r.cost.origin };
 };
@@ -398,9 +406,9 @@ ok("basis === 'marketplace') continue" in prim,
 print("\nH. The CSV, and the top-bar button that used to write another page")
 # ══════════════════════════════════════════════════════════════════════
 exp = fn_flat("exportCSV")
-ok("pnlView === 'pricing'" in exp, "H1  the top-bar button routes Pricing Scenarios")
+ok("pnlView === 'pricing'" in exp, "H1  the top-bar button routes Costing")
 ok("downloadCostingCSV()" in exp, "H1b to this tab's own exporter")
-# /!\ IT HAD NO BRANCH AT ALL, so every Pricing Scenarios sub-tab fell through
+# /!\ IT HAD NO BRANCH AT ALL, so every Costing sub-tab fell through
 # to doDownloadPnlAmazonCSV - another page's rows under this page's button,
 # which is the v12.64 defect (RULES.md #12).
 i_pricing = exp.index("pnlView === 'pricing'")
