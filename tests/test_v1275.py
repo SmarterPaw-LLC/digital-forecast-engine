@@ -217,8 +217,11 @@ ok("targetPct: COSTING_TARGET_DEFAULT" in add_fn,
 # /!\ AND A RESTORED PRESET COPIES THE SEED, which B3b has just pinned at that
 # same default - so it inherits the guarantee rather than re-spelling it.
 pre_fn = fn_flat("costingChanAddPreset")
-ok("COSTING_CHANNEL_SEED[mine]" in pre_fn,
-   "B4b  and a restored preset is copied from the seed, which B3b pins")
+# v12.88 - the restore source is costingDefaults(), which with nothing saved
+# IS the seed B3b pins and after an edit is Jason's own set. Either way the
+# route comes back whole, from one place.
+ok("defs[mine]" in pre_fn and "costingDefaults()" in pre_fn,
+   "B4b  and a restored preset is copied from the defaults, seeded by B3b")
 eq("B4c  not rebuilt field by field", pre_fn.count("targetPct:"), 0)
 
 calc = fn_flat("costingRowCalc")

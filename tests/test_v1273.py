@@ -219,7 +219,10 @@ ok("filter(prodIsParent)" in fn, "D6b and still lists what is flagged")
 ok("!seen.has(p.master_id)" in fn,
    "D7  a hand-flagged row the detector does not know is still listed")
 ok("renderParentAsinSettings();" in js, "D8  Settings loads it on open")
-eq("D8b from exactly one place", js.count("renderParentAsinSettings(); }"), 1)
+# v12.88 put a second call in that boot block, so the closing brace is no
+# longer byte-adjacent to this one. The question is the call, not the brace.
+eq("D8b from exactly one place",
+   js.count("renderParentAsinSettings();") - js.count("await renderParentAsinSettings();"), 1)
 ok("parentAsinCandidateSql" in js, "D9  the detector SQL is declared once")
 eq("D9b and it is", js.count("function parentAsinCandidateSql("), 1)
 
