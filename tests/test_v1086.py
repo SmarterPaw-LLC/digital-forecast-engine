@@ -232,8 +232,32 @@ ok("String(v).slice(0, 4)} wk ${String(v).slice(4)" in JS,
    'falls back to Walmart vocabulary if the converter is unavailable')
 
 # DISPLAY ONLY - nothing may write a converted value back.
+#
+# v12.89 put the ONE deliberate write in this 48-function span: an operator
+# clicking "dismiss" on the missing-detail worklist. The byte range was only
+# ever a proxy for "the renderers", so it is re-pointed at that - the rail's
+# RENDERERS and FETCHERS still write nothing, and the single write is named
+# rather than tolerated.
 rail = JS[JS.index('function _dzFmtRange'):JS.index('function renderAllDzRecentUploads')]
-ok('.update(' not in rail and '.upsert(' not in rail,
+
+
+def _fnsrc(name):
+    i = JS.index('function ' + name + '(')
+    if JS[max(0, i - 6):i] == 'async ':
+        i -= 6
+    return JS[i:JS.index('\n}', i) + 2]
+
+
+_writes = re.findall(r'\.(?:update|upsert)\(', strip_comments(rail))
+ok(len(_writes) == 1,
+   'the rail span holds exactly one write', len(_writes))
+ok("fba_detail_dismissed" in _fnsrc('fbaDetailDismSave'),
+   "and it is v12.89's dismissal, not a renderer writing a setting")
+_rendered = ''.join(_fnsrc(n) for n in
+                    ['_dzFmtRange', 'renderDzRecentUploads', 'uploadCoverageHtml',
+                     'uploadCoverageFetch', 'renderUploadCoverage',
+                     'renderAllUploadCoverage', 'fbaDetailGapHtml', 'feeSettleHtml'])
+ok('.update(' not in _rendered and '.upsert(' not in _rendered,
    'the rail never writes - conversion is display-only')
 
 ok('function _dzRawRange(' in JS, 'raw stored value kept for the tooltip')
@@ -276,7 +300,10 @@ LOCALS = {'f', 'g', 'r', 'v', 'd', 'n', 'c', 'e', 'it', 'cfg', 'sb', 'main', 'li
           'requestAnimationFrame', 'ResizeObserver', 'getComputedStyle',
           # v12.43 - the rail now reaches a CSV export, which is the first
           # function in its reach to use these three browser globals.
-          'Blob', 'alert', 'URL'} | KEYWORDS | BUILTINS
+          'Blob', 'alert', 'URL',
+          # v12.89 - and the missing-detail worklist's "dismiss all" is the
+          # first in its reach to ask for a confirmation.
+          'confirm'} | KEYWORDS | BUILTINS
 # v10.90 - the rail builds its UI out of prose inside template literals, so
 # "...that session covered (not when you uploaded it)" and "upload
 # session(s) on record" both look like calls to a naive regex. Blank the

@@ -114,7 +114,28 @@ ok('without making this card taller' in RAIL,
 print('\nE. earlier guarantees still hold')
 
 # v10.85 - the card may never grow for the log.
-ok('.update(' not in RAIL and '.upsert(' not in RAIL, 'the rail still never writes')
+#
+# v12.89 - re-pointed from the byte range to what it meant. The span holds 48
+# functions and now carries one deliberate write - an operator dismissing a
+# row on the missing-detail worklist. The RENDERERS still write nothing, which
+# is the guarantee; the one write is named so a second cannot creep in.
+def _fnsrc(name):
+    i = JS.index('function ' + name + '(')
+    if JS[max(0, i - 6):i] == 'async ':
+        i -= 6
+    return JS[i:JS.index('\n}', i) + 2]
+
+
+_writes = re.findall(r'\.(?:update|upsert)\(', RAIL)
+ok(len(_writes) == 1, 'the rail span holds exactly one write', len(_writes))
+ok('fba_detail_dismissed' in _fnsrc('fbaDetailDismSave'),
+   "and it is v12.89's dismissal, not a card growing for the log")
+_rendered = ''.join(_fnsrc(n) for n in
+                    ['_dzFmtRange', 'renderDzRecentUploads', 'uploadCoverageHtml',
+                     'renderUploadCoverage', 'renderAllUploadCoverage',
+                     'fbaDetailGapHtml', 'feeSettleHtml'])
+ok('.update(' not in _rendered and '.upsert(' not in _rendered,
+   'the rail still never writes')
 ok('list.clientHeight' in RAIL, 'budget still comes from the clipped list box')
 # v10.87 - no clickable affordance flattened into a tooltip.
 ok(chr(0x2197) + ' Open' not in ''.join(tips), 'no link text stranded in the header tooltip')
