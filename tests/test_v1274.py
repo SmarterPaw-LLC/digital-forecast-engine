@@ -438,7 +438,13 @@ print("\nH. The CSV, and the top-bar button that used to write another page")
 # ══════════════════════════════════════════════════════════════════════
 exp = fn_flat("exportCSV")
 ok("pnlView === 'pricing'" in exp, "H1  the top-bar button routes Costing")
-ok("downloadCostingCSV()" in exp, "H1b to this tab's own exporter")
+# v12.87 - the top-bar button opens this tab's export DIALOG, which asks
+# for a format and which sections. It still reaches one exporter.
+ok("costingExportDialog()" in exp, "H1b to this tab's own exporter")
+dlg = fn_flat("costingExportDialog")
+ok("costingExportModel()" in dlg, "H1b2 and the dialog reads the one model")
+ok("costingWriteCsv(" in dlg and "costingWriteXlsx(" in dlg,
+   "H1b3 offering both writers")
 # /!\ IT HAD NO BRANCH AT ALL, so every Costing sub-tab fell through
 # to doDownloadPnlAmazonCSV - another page's rows under this page's button,
 # which is the v12.64 defect (RULES.md #12).
@@ -446,7 +452,9 @@ i_pricing = exp.index("pnlView === 'pricing'")
 i_amazon  = exp.index("doDownloadPnlAmazonCSV")
 ok(i_pricing < i_amazon, "H1c ahead of the Amazon fall-through it used to reach")
 
-csv_fn = fn_flat("downloadCostingCSV")
+# v12.87 split the exporter: costingExportModel builds the rows,
+# costingWriteCsv writes them. The question is unchanged.
+csv_fn = fn_flat("costingExportModel") + fn_flat("costingWriteCsv")
 ok("_costingLastRows" in csv_fn, "H2  the file is written from the rendered rows")
 # /!\ v12.80 LAID THE FILE OUT LIKE THE WORKBOOK, so the Inputs and
 # waterfall sections do price the primary route and the alternate supplier.

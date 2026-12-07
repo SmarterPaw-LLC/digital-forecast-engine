@@ -536,7 +536,8 @@ ok("unresolved: false" in sel_fn,
 # ══════════════════════════════════════════════════════════════════════
 print("\nH. The CSV carries the target it was judged on")
 # ══════════════════════════════════════════════════════════════════════
-csv_fn = fn_flat("downloadCostingCSV")
+# v12.87 - the rows are built in costingExportModel now.
+csv_fn = fn_flat("costingExportModel") + fn_flat("costingWriteCsv")
 ok("'target_pct'" in csv_fn, "H1  the per-row column is in the header row")
 ok("c.target == null ? '' : Number(c.target).toFixed(2)" in csv_fn,
    "H1b written from the same row the table rendered")
@@ -545,13 +546,19 @@ ok("c.target == null ? '' : Number(c.target).toFixed(2)" in csv_fn,
 # spreadsheet.
 eq("H2  the context lines no longer name one target",
    csv_fn.count("Target GM: "), 0)
-cols = re.search(r"out\.push\(\['channel',([\s\S]*?)\]\.join\(','\)\);", csv_fn)
+# v12.87 - the flat table is a keyed section of the model now, so its
+# header is a `head:` list rather than a line pushed into the file.
+cols = re.search(r"head: \['channel',([\s\S]*?)\],", csv_fn)
 ok(cols is not None, "H3  the header row is still one list")
 n_cols = len(re.findall(r"'[a-z_]+'", "['channel'," + cols.group(1) + "]"))
 # /!\ THE LAST forEach IS THE FLAT TABLE. v12.80 writes the workbook layout
 # from an earlier one, and counting cells across both would compare this
 # header row against another section's rows.
-rowblk = csv_fn[csv_fn.rindex("_costingLastRows.forEach"):]
+# v12.87 - csv_fn is the model AND the writer concatenated, so rindex() ran
+# past the flat table into the writer. The block is bounded on BOTH ends now:
+# the one push that builds a flat row, up to its own close.
+i0 = csv_fn.index("flat.rows.push([")
+rowblk = csv_fn[i0:csv_fn.index("]);", i0)]
 n_cells = rowblk.count("\n      ")
 eq("H3b and the body writes exactly that many cells", n_cells, n_cols)
 

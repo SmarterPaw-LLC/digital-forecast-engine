@@ -761,7 +761,8 @@ eq("G2b this tab still writes no product row itself",
 # ══════════════════════════════════════════════════════════════════════
 print("\nH. The export carries the stack, and the census holds")
 # ══════════════════════════════════════════════════════════════════════
-csv = fn_flat("downloadCostingCSV")
+# v12.87 - the rows are built in costingExportModel now.
+csv = fn_flat("costingExportModel") + fn_flat("costingWriteCsv")
 # /!\ v12.80 REPLACED A ONE-LINE SUMMARY WITH THE WATERFALL ITSELF, and the
 # old line was DEAD anyway - it read lc.fob / lc.freightUnit / lc.dutyUnit,
 # all removed in v12.79, so it printed "no quote entered" on a costed product.

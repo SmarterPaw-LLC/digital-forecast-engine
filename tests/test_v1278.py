@@ -485,7 +485,8 @@ save = fn_flat("costingSaveAsProduct")
 ok("inp.unresolved" in save, "G4  the product writer refuses an unresolved box")
 ok(save.index("inp.unresolved") < save.index("openProductModal"),
    "G4b BEFORE it opens the card, not after")
-csv = fn_flat("downloadCostingCSV")
+# v12.87 - the rows are built in costingExportModel now.
+csv = fn_flat("costingExportModel") + fn_flat("costingWriteCsv")
 ok("unresolved" in csv, "G5  and the CSV does not call it an unsaved new product")
 
 # ══════════════════════════════════════════════════════════════════════

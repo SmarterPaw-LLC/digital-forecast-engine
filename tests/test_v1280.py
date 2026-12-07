@@ -112,7 +112,7 @@ for name, renderer in [("costingPerSizeCalc", "costingPerSizeRender"),
                        ("costingSensCalc", "costingSensRender")]:
     eq("B1  one %s" % name, js.count("function " + name + "("), 1)
     ok(name + "(" in fn_flat(renderer), "B1b and %s reads it" % renderer)
-    ok(name + "(" in fn_flat("downloadCostingCSV"), "B1c and so does the CSV")
+    ok(name + "(" in fn_flat("costingExportModel") + fn_flat("costingWriteCsv"), "B1c and so does the CSV")
 
 # and the renderers no longer do the arithmetic themselves
 sens = fn_flat("costingSensRender")
@@ -131,7 +131,8 @@ print("\nC. The exporter's landed-cost line was DEAD, and is gone")
 # /!\ v12.79 REMOVED fob / freightUnit / dutyUnit FROM THE RETURN and the
 # exporter kept reading them, so it printed "no quote entered" on a fully
 # costed product. The suite checked this function for other things.
-csv = fn_flat("downloadCostingCSV")
+# v12.87 - the rows are built in costingExportModel now.
+csv = fn_flat("costingExportModel") + fn_flat("costingWriteCsv")
 for dead in ("lc.fob", "lc.freightUnit", "lc.dutyUnit", "lc.rate", "lc.duty"):
     eq("C1  no dead read: %s" % dead, csv.count(dead), 0)
 eq("C1b and nothing else in the file reads them either",
@@ -210,6 +211,9 @@ CORE = NL.join([
     fn_flat("costingLineFill"),
     fn_flat("costingRenderLines"),
     fn_flat("costingLinesPreset"),
+    fn_flat("costingExportModel"),
+    fn_flat("costingPicked"),
+    fn_flat("costingWriteCsv"),
     fn_flat("downloadCostingCSV"),
 ])
 
@@ -380,6 +384,12 @@ ok("Cat_Treat_Costing.xlsx" in CSV, "E13 and the file says what it is laid out l
 print("\nF. Census")
 # ══════════════════════════════════════════════════════════════════════
 eq("F1  one Costing exporter", js.count("function downloadCostingCSV("), 1)
+# /!\ AND ONE MODEL BEHIND IT. The workbook and the CSV are two
+# renderings of costingExportModel, never two derivations - a second
+# builder is how the two files start disagreeing about a figure.
+eq("F1b  and one model behind it", js.count("function costingExportModel("), 1)
+eq("F1c  one CSV writer", js.count("function costingWriteCsv("), 1)
+eq("F1d  one workbook writer", js.count("function costingWriteXlsx("), 1)
 # /!\ ONE RENDERER PER CONCEPT, each with a caller (the v12.79 rule).
 for name in ("costingLineOut", "costingRenderLines", "costingPerSizeRender",
              "costingAltRender", "costingSensRender", "costingLineFill"):
