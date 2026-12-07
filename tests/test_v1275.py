@@ -207,9 +207,19 @@ eq("B3b and every one is the declared default, not an invented rate",
    len([l for l in seed_rows if "targetPct: COSTING_TARGET_DEFAULT" in l]),
    len(seed_rows))
 
-add_fn = fn_flat("costingChanAdd")
+# v12.86 split the one adder in two: costingChanAdd is now the picker's
+# toggle, a custom route comes from costingChanAddCustom, and a removed preset
+# is restored by costingChanAddPreset. BOTH ways in have to land on the
+# declared default, so this drives both rather than whichever one kept the name.
+add_fn = fn_flat("costingChanAddCustom")
 ok("targetPct: COSTING_TARGET_DEFAULT" in add_fn,
    "B4  a channel added by hand gets the same default")
+# /!\ AND A RESTORED PRESET COPIES THE SEED, which B3b has just pinned at that
+# same default - so it inherits the guarantee rather than re-spelling it.
+pre_fn = fn_flat("costingChanAddPreset")
+ok("COSTING_CHANNEL_SEED[mine]" in pre_fn,
+   "B4b  and a restored preset is copied from the seed, which B3b pins")
+eq("B4c  not rebuilt field by field", pre_fn.count("targetPct:"), 0)
 
 calc = fn_flat("costingRowCalc")
 ok("costingTargetFor(ch)" in calc, "B5  the row calc reads the ROW's target")

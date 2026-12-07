@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.86** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.87** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,82 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.87 - the export asks for a format and which sections, and Excel reads it
+
+- **Jason, 2026-12-07**, with the CSV open in Excel: *"when i export csv, let
+  me choose excel and what sections to export. use the excel formatting we used
+  in other modules"*
+
+### /!\ AND HIS SCREENSHOT CARRIES A SECOND DEFECT HE DID NOT REPORT
+Row 1 of it reads `# SmarterPaw Costing Â· Paper Cat Tunnel` - the separator
+arriving as two characters. The file is UTF-8 and **Excel opens a `.csv` as the
+system codepage unless the file is led by a BOM**, so every middot this
+exporter has written since v12.80 has been mojibake the moment it was opened in
+the program it was built for. Three characters: `'\ufeff' +`.
+
+### One model, two writers
+`downloadCostingCSV` built the file by pushing strings into one array, so
+*which sections* was not a question it could be asked - there were no sections
+in it, only lines that happened to start one. It is split:
+
+| | |
+|---|---|
+| `costingExportModel()` | the figures, as **keyed sections** of rows |
+| `costingWriteCsv(model, pick)` | the same file as before, plus the BOM |
+| `costingWriteXlsx(model, pick)` | the formatted workbook |
+| `costingExportDialog()` | format, and a tick per section |
+
+- /!\ **TWO RENDERINGS, NEVER TWO DERIVATIONS** - the v12.38 rule, the one
+  that makes the Seasonality exporter write from the stashed chart. The
+  workbook cannot carry a figure the CSV does not, because neither computes
+  anything.
+- /!\ **THE DIALOG IS BUILT FROM THE MODEL, SO IT CANNOT OFFER A SECTION THE
+  FILE HAS NOT GOT.** `Per-oz view`, the alternate supplier and the two
+  ceiling sections are conditional - no size, no second quote, no target and
+  they are simply not in the model, so they are not ticks that write nothing
+  (the v10.19 shape, closed by construction rather than by a check).
+- `sect()` already named all eight sections and threw the name away. It
+  declares a **key** now; the ninth is the flat per-route table.
+
+### The workbook is the Inventory one's conventions, not a second look
+`COSTING_XLSX_C` is `downloadInventoryXlsx`'s palette - same header ink, same
+band greens, same zebra - so the two files read as one family (hard rule #1).
+
+- /!\ **A FIGURE THE CSV FORMATTED AS A NUMBER IS WRITTEN AS A NUMBER**,
+  carrying the places it was quoted to: `9.98` lands as `9.98` under
+  `#,##0.00` and a target of `0.4000` under `#,##0.0000`. Written as text,
+  not one cell in the file could be summed, sorted or charted - and his
+  screenshot is a sheet of exactly that.
+- /!\ **`not set` STAYS A STRING, AND IS NOT A ZERO** (RULES.md #11). It is
+  italic and red rather than quietly becoming 0 in a numeric column.
+- /!\ **THE FLAT TABLE GETS ITS OWN SHEET**, because it is 15 columns against
+  the waterfall's 4 or 5 - one grid would make every column the wrong width
+  for one of them. It carries the frozen first column and an auto-filter.
+- The column widths are the whole answer to the other half of his screenshot:
+  `Product size (oz)` reading as `Product si` is a 46-character label in a
+  default-width column.
+
+### Verification
+- `node --check` clean.
+- **Driven in the live page**: the model returning six sections and the flat
+  table (`persize` and `alt` correctly absent on a product with no size and no
+  second quote); the CSV **led by the BOM**, its header line written **once**,
+  78 lines whole and 30 with two sections picked; the workbook read **back
+  out of its own buffer** - two sheets, six banded section titles, the frozen
+  header, `9.98` as a number under `#,##0.00`, `0.4` under `#,##0.0000`,
+  `not set` still a string, and the per-route sheet filtered; and the dialog
+  driven end to end - every section ticked, Cancel writing **nothing**, and
+  Excel with only the waterfall ticked producing one banded section and **no
+  `GM by channel` sheet at all**.
+
+### Still open
+- /!\ **THE ROLL-UP AND THE LADDER ARE STILL NOT IN THE MODEL** (RULES.md
+  #12). The export now asks which sections, and those two are not among them.
+  Every figure behind them is in the file; the two cards are not.
+- /!\ **THE PICKS ARE NOT REMEMBERED.** The dialog opens with everything
+  ticked each time.
+- Everything on the v12.86 list.
 
 ## v12.86 - a removed route can be added back
 
