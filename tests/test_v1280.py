@@ -191,6 +191,7 @@ CORE = NL.join([
     fn_flat("costingTermsPct"),
     fn_flat("costingChanStack"),
     fn_flat("costingChanDed"),
+    re.search(r"^const COSTING_CHEWY_FLOOR_PCT = .*$", js, re.M).group(0), fn_flat("costingDedSrcOf"),
     fn_flat("costingDedPct"),
     fn_flat("costingCostFor"),
     fn_flat("costingInputs"),

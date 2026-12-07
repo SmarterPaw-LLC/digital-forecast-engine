@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.95** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.96** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,123 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.96 - ONE number called Fees & deductions, always off GM $
+
+- **Jason, 2026-12-07:** *"also WTF IS THIS? the deduct should be fees and
+  deductions and SHOULD ALWAYS DEDUCT FROM GM $. I'VE SAID THIS FIVE TIMES
+  NOW"* ... *"i think you need to scrap this and rebuild it. the whole module
+  SUCKS"* ... *"just focus on making it right."*
+
+### /!\ HE SAID IT FIVE TIMES AND I KEPT POLISHING THE LABEL
+**The dropdown was the defect. He never asked for a source picker** - I built
+one in v12.93 and then spent v12.93 and v12.95 renaming it (`Deduct from` ->
+`Deduct % from` -> `Deduct % source`) instead of deleting it. Three releases
+spent on a control that should not exist.
+
+    was:  Deduct %   [ Deduct % source: the standard cost-out  v ]
+    is:   Fees & deductions   [ 11.00 ]  >
+
+One column, named for what it holds. One editable number. Always off GM $.
+
+### /!\ AND WHERE THE RATE COMES FROM IS DERIVED, NOT ASKED
+`costingDedSrcOf(ch)` is precedence, and every route answers without anybody
+choosing a mode first:
+
+| | |
+|---|---|
+| 1. a rate **typed** on the row | an override, and it always wins |
+| 2. the route's **own lines** | when it has any named |
+| 3. the **Chewy rebate invoices** | the measured standing allowance |
+| 4. the **standard cost-out** | card 3, which is what a trade route pays |
+
+- /!\ **A MARKETPLACE WITH NEITHER IS A GAP, NOT THE TRADE STACK**
+  (RULES.md #11). Amazon pays no cash discount, damages or co-op, so falling
+  through to card 3 would charge it 11% of a stack it is not on - an invented
+  figure in the column beside measured ones. C2/C2b drive both sides: Amazon
+  gaps, pet specialty reads the standard 11%.
+- /!\ **AND THAT IS WHAT RETIRED THE BASIS FLIP.** v12.74 rewrote `dedSrc` on
+  every basis switch so the row could not answer with the other basis's
+  number. `costingDedSrcOf` reads the basis itself, so the guarantee holds off
+  **one fewer piece of state** and a flip back by mistake loses nothing.
+  `test_v1274` E1c-E1e and `test_v1288` D6 pin the new form.
+- /!\ **HAVING LINES IS WHAT BEING ON ITS OWN LINES MEANS.** The predicate was
+  `dedSrc === 'lines'`, which could only mean anything while a dropdown read
+  it. So **`costingChanLoad` drops a leftover array** off a route whose SAVED
+  source was not `lines` - otherwise a route a v12.93 dropdown had put on its
+  lines and then back on the standard would silently start charging them.
+  D4/D4b/D4c drive the drop, the keep and that the saved object is untouched.
+- /!\ **AND THE SEEDED 23 CAME OFF THE CHEWY ROUTE.** A typed rate now beats
+  every derivation, so `dedPct: 23` on the seed would have had Chewy quoting
+  the floor for ever instead of the rate its invoices carry.
+  `COSTING_CHEWY_FLOOR_PCT` is the declared fallback inside the branch that
+  needs it; `test_v1274` D3/D4/D4b are unchanged and still green.
+- **Itemising replaces the single number**, so `costingChanLineAdd` and
+  `costingChanLinePreset` clear `dedPct`. Without it Amazon's seeded 15% would
+  keep beating the fee lines the operator has just named.
+
+### /!\ THE CELL IS THE ROW'S OWN RATE BOX, NOT A FIFTH SPELLING OF ONE
+`numIn` already writes retailer %, distrib % and target % through
+`costingChanEdit`, which parses, treats a blank as a gap, saves and re-renders
+the **output only**. A second writer for this one number is how two readings of
+it drift apart (hard rule #1), so it gained an id and a trailing slot and this
+column uses it.
+
+- /!\ **THE DERIVED FIGURE IS THE BOX'S PLACEHOLDER, NOT ITS VALUE**, so a
+  route on the standard cost-out **shows 11.00 while staying blank** - which is
+  what lets clearing it mean *go back* rather than *deduct nothing*. That is
+  v12.84's blank-inherits idiom, one column over. G4d pins that nothing writes
+  `.value`.
+- /!\ **AND THE CARET RIDES AFTER THE INPUT, NEVER INSIDE IT.** The old cell
+  was a `<span>` whose innerHTML `costingRenderOut` rewrote on every keystroke;
+  a control put in there was the v12.79 trap. There is no innerHTML write left.
+
+### /!\ AND THE COLUMN MOVED, BECAUSE THE ORDER IS THE ANSWER
+*"what is this deduct from?"* was asked twice and answered in a tooltip. It now
+sits between the GM pair and the Contribution pair, so the row reads as the
+subtraction it is:
+
+    Unit cost   GM $/u   GM %    Fees & deductions   Contribution $/u   Contribution %
+    $2.08       $7.91    79.18%  [15.00]             $6.4115            64.18%
+
+G6/G6b require that order in the body **and** in the header.
+
+### The sweep, because one label is one measure (rule 3a)
+| | |
+|---|---|
+| the channel table | `Fees & deductions`, 14 columns, unchanged count |
+| the defaults panel | the same column, and **7** not 8 - its picker is gone too |
+| the row's gap list | `fees and deductions`, not `deduction %` |
+| `Contribution $/u` / `%` / `Max cost` / `GM %` tooltips | all four name it |
+| the export | `fees_and_deductions_pct` / `_from` / `_per_unit` |
+| the ladder | /!\ **re-based onto a wholesale row at a 0% retailer margin**, because a marketplace with no fee of its own is a gap now and the rung has to deduct the standard cost-out. Same factor of 1, same figures - `test_v1281` is green unchanged |
+
+### Verification
+- `node --check` clean - the **eleven** costing suites green
+  (141 / 95 / 174 / 150 / 92 / 52 / 38 / 103 / 70 / 116 / 55).
+- /!\ **NINE SUITES THREW `ReferenceError` WHILE `node --check` STAYED CLEAN** -
+  RULES.md #24, again. Each lifts `costingDedPct`, which now calls
+  `costingDedSrcOf` and reads `COSTING_CHEWY_FLOOR_PCT`; five more lift the
+  loader, which now calls `costingChanLoad`. Every CORE carries them.
+- /!\ **AND THE FIRST RE-POINT PATCH MATCHED NOTHING, TWICE** - once because
+  the anchors carried `/!\` and `\"` as literal characters and the patch used
+  cooked literals, once because `git checkout` had restored the suite with
+  **CRLF**. Both now handled at the top of `patches/t1296b.py`.
+
+### Still open
+- /!\ **MSRP STILL DOES NOT SAVE ITSELF.** Jason, same session: *"when i set an
+  msrp, why do i have to click 'update product' which then opens the product
+  card, and click save again? it should just save."* `cst-msrp` carries only
+  `oninput="costingRenderOut()"` and `costingSaveQuoteFields` writes neither
+  `products.msrp` nor `product_cogs.landed_cost`. **Measured, not shipped** -
+  it is the next change.
+- /!\ **A ROUTE CAN CARRY BOTH A TYPED RATE AND LINES.** Adding a line clears
+  the rate, but typing one afterwards shadows the lines, and the panel then
+  shows a Selling cost total the column is not using.
+- /!\ **THE ROUTE SET AND ITS RATES ARE STILL COMPANY-WIDE** (v12.94).
+- /!\ **`Target %` IS STILL STATED AFTER DEDUCTIONS** (v12.92).
+- /!\ **THE LINES BEHIND A ROUTE ARE STILL NOT IN THE EXPORT** (v12.93).
+- Everything on the v12.95 list.
 
 ## v12.95 - the deduction is SHOWN being taken off GM, in his own numbers
 

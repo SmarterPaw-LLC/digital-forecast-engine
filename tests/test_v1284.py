@@ -261,7 +261,7 @@ print("\nD. Census")
 # ══════════════════════════════════════════════════════════════════════
 eq("D1  one merged stack", js.count("function costingChanStack("), 1)
 eq("D1b one deduction", js.count("function costingChanDed("), 1)
-ded = fn_flat("costingDedPct")
+ded = fn_flat("costingDedSrcOf") + fn_flat("costingDedPct")
 # /!\ TWO CALLS, ONE DERIVATION. v12.93 added a second stacked source - a
 # route's OWN cost-out lines - and it sums the stack the same way the standard
 # one does, through this helper. What D2b forbids is costingDedPct doing the
@@ -272,12 +272,15 @@ eq("D2  both stacked sources go through it", ded.count("costingChanDed("), 2)
 eq("D2b and no longer sums the stack itself", ded.count("costingTermsPct("), 0)
 
 rows = fn_flat("costingRenderRows")
-# /!\ THE CARET SITS BESIDE THE OUTPUT SPAN. costingRenderOut writes that id's
-# innerHTML on every keystroke and would erase a control placed inside it -
-# the v12.79 two-renders trap, one table over.
-ok("cst-out-' + ch.key + '-dedpct'></span>" in rows.replace('"', "'")
-   or "-dedpct\"></span>" in rows,
-   "D3  the output span is closed before the caret")
+# v12.96 - /!\ THE CARET SITS BESIDE THE BOX, NOT INSIDE IT. The cell is one
+# editable rate now and costingRenderOut writes that id's PLACEHOLDER on every
+# keystroke; a control inside the input would be unreachable, and the earlier
+# output span it replaced would have been erased outright - the v12.79
+# two-renders trap, one table over.
+ok('''id="cst-in-' + ch.key + '-' + field''' in rows,
+   "D3  every rate box on the row carries its own id")
+ok("+ (extra || '') + '</td>'" in rows,
+   "D3d the caret is appended outside the input, never inside it")
 ok("costingChanTermsToggle(" in rows, "D3b and the caret toggles the row")
 
 html = fn_flat("costingChanTermsHtml")

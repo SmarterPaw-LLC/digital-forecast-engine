@@ -99,7 +99,9 @@ CORE = "\n".join([
     re.search(r"const COSTING_TERM_BASIS_DEFAULT\s*=\s*[^\n]*;", js).group(0),
     fn_flat("costingTermVal"), fn_flat("costingTermBasis"),
     fn_flat("costingTermsFlat"), fn_flat("costingTermsPct"),
-    fn_flat("costingChanStack"), fn_flat("costingChanDed"), fn_flat("costingDedPct"),
+    fn_flat("costingChanStack"), fn_flat("costingChanDed"),
+    re.search(r"^const COSTING_CHEWY_FLOOR_PCT = .*$", js, re.M).group(0),
+    fn_flat("costingDedSrcOf"), fn_flat("costingDedPct"),
     fn_flat("costingCostFor"),
     "global.allProducts = global.allProducts || [];",
     fn_flat("prodIsParent"), fn_flat("productPickerLabel"), fn_flat("productPickerIndex"),
@@ -142,29 +144,39 @@ ok("(c.dedSrc === 'chewy' || c.dedSrc === 'own')" not in js,
    "A2  /!\\ the loader's two longhand validators are GONE")
 ok("t === 'terms' || t === 'own' || t === 'chewy'" not in js,
    "A2b and so is costingDefEdit's")
-eq("A2c costingDedSrcOk is the one validator, and both loaders call it",
-   js.count("costingDedSrcOk("), 3)
+# v12.96 - ONE load pass over a saved route, for the live set and for the
+# defaults, so the validator is called in one place rather than two.
+eq("A2c costingDedSrcOk is the one validator, and one load pass calls it",
+   js.count("costingDedSrcOk("), 2)
 eq("A2d and it is declared once", js.count("function costingDedSrcOk("), 1)
-# the defaults picker is built FROM the registry, so it can never offer three
-eq("A3  the defaults dropdown is built from the registry",
-   js.count("Object.keys(COSTING_DED_SRC).map("), 2)
+eq("A2e and both stores load through that one pass", js.count("costingChanLoad)"), 2)
+# /!\\ AND THE REGISTRY IS NOT RENDERED ANYWHERE. Jason, five times: "the deduct
+# should be fees and deductions and SHOULD ALWAYS DEDUCT FROM GM $." He never
+# asked for a source picker - it was mine, and two releases went on renaming
+# its label instead of deleting it. What a route's rate is read from is a fact
+# about that route's own state, so costingDedSrcOf DERIVES it.
+eq("A3  /!\\ THE SOURCE DROPDOWN IS GONE FROM BOTH SURFACES",
+   js.count("Object.keys(COSTING_DED_SRC).map("), 0)
+eq("A3b and no control writes the field either", js.count("'dedSrc'"), 0)
+eq("A3c the source is derived, in one place", js.count("function costingDedSrcOf("), 1)
 
 # --- the label he asked about ------------------------------------------------
 ok("th('Deduct from')" not in js and "'Deduct from'" not in js,
    "A4  /!\\ the `Deduct from` HEADER IS GONE")
-# v12.95 - `Deduct % from [its own rate]` still parsed as "deduct the % FROM
-# its own rate". The label names the thing it picks, and every option reads as
-# a source after it.
-eq("A4b and the column names what it asks for", js.count("th('Deduct % source'"), 1)
-ok("'Deduct % from'" not in js and "Deduct % from</span>" not in js,
-   "A4e and the preposition form is gone from both surfaces")
-# /!\ THE ONE SURVIVOR IS THIS RELEASE'S OWN COMMENT, which names the header it
-# replaced. A label is quoted; a comment is not.
-eq("A4c the only occurrence left is a source comment", js.count("Deduct from"), 1)
-ok("the old `Deduct from` header was asking badly" in js,
-   "A4d and it is that comment")
+# v12.96 - the column is named for what it HOLDS, which is what he called it:
+# "the deduct should be fees and deductions". One label, both tables.
+eq("A4b /!\\ THE COLUMN IS `Fees & deductions`, ON BOTH TABLES",
+   js.count("th('Fees &amp; deductions'"), 2)
+ok("th('Deduct %'" not in js and "'Deduct % source'" not in js
+   and "'Deduct % from'" not in js and "'Deduct from'" not in js,
+   "A4e and every earlier spelling of the header is gone")
+eq("A4c and the words survive nowhere in the file", js.count("Deduct %"), 0)
+# /!\\ AND IT ALWAYS COMES OFF GM $. That is the sentence he repeated five
+# times, and it is the one thing the column may never stop saying.
+ok("GM $/u less the fees and deductions on this row" in js,
+   "A4d Contribution says it is GM less this row's fees and deductions")
 ok("deducted before margin" not in js,
-   "A5  /!\\ AND THE `Deduct %` TOOLTIP NO LONGER SAYS `before margin`")
+   "A5  /!\\ AND THE TOOLTIP NO LONGER SAYS `before margin`")
 ok("taken off GM $/u to reach Contribution $/u" in js,
    "A5b it names the two measures the deduction sits between")
 
@@ -183,7 +195,11 @@ const grab = r => ({ price: r.price, ded: r.ded.pct, flat: r.ded.flat,
 // Amazon as it ships: one typed 15% referral fee and nothing itemised.
 out.typed = grab(costingRowCalc(chan('amazon'), inp));
 // the same route put on its OWN cost-out: a % referral fee and a flat FBA fee
-const amz = chan('amazon', { dedSrc: 'lines',
+// v12.96 - /!\ ITEMISING REPLACES THE SINGLE NUMBER, which is why
+// costingChanLineAdd and costingChanLinePreset clear `dedPct`: a typed rate
+// beats every derivation, so Amazon's seeded 15% would otherwise keep winning
+// over the fee lines the operator has just named.
+const amz = chan('amazon', { dedPct: null,
   lines: [{ key: 'line_1', label: 'Referral fee' },
           { key: 'line_2', label: 'FBA fulfilment' }],
   terms: { line_1: { v: 15, basis: 'pct' }, line_2: { v: 3.22, basis: 'unit' } } });
@@ -218,7 +234,8 @@ near("B3  gm less contribution IS the deduction, to the cent",
      B["lines"]["gm"] - B["lines"]["contrib"] - B["lines"]["dedDol"], 0.0, 1e-12)
 eq("B4  the cell says where the rate came from",
    B["lines"]["origin"], "this route's own cost-out, 2 lines")
-eq("B4b and the typed one still says its own", B["typed"]["origin"], "typed on this row")
+eq("B4b and the typed one still says its own",
+   B["typed"]["origin"], "a rate typed on this row")
 # a trade route is priced exactly as it was
 near("B5  pet specialty is untouched by any of it", B["pet"]["ded"], 11.0)
 near("B5b and still returns its own GM", B["pet"]["gmPct"], 47.95, 0.01)
@@ -234,26 +251,38 @@ const inp = costingInputs();
 const grab = r => ({ ded: r.ded.pct, origin: r.ded.origin, gaps: r.gaps,
                      gm: r.gm, gmPct: r.gmPct, contrib: r.contrib,
                      contribPct: r.contribPct, maxCost: r.maxCost });
-out.none   = grab(costingRowCalc(chan('amazon', { dedSrc: 'lines', lines: [] }), inp));
-out.absent = grab(costingRowCalc(chan('shopify', { dedSrc: 'lines' }), inp));
-out.junk   = grab(costingRowCalc(chan('shopify', { dedSrc: 'lines',
+out.none   = grab(costingRowCalc(chan('amazon', { dedPct: null, lines: [] }), inp));
+out.absent = grab(costingRowCalc(chan('shopify', { dedPct: null }), inp));
+out.junk   = grab(costingRowCalc(chan('shopify', { dedPct: null,
                                    lines: [null, 3, { label: 'no key' }] }), inp));
 // one real line with NO rate typed is not the same thing: the line exists.
-out.unrated = grab(costingRowCalc(chan('amazon', { dedSrc: 'lines',
+out.unrated = grab(costingRowCalc(chan('amazon', { dedPct: null,
   lines: [{ key: 'line_1', label: 'Referral fee' }], terms: {} }), inp));
+// /!\ AND A WHOLESALE ROUTE IN THE SAME STATE IS NOT A GAP: the standard
+// cost-out IS what a trade route pays, and that rate is a measured one.
+out.trade = grab(costingRowCalc(chan('pet_specialty', { dedPct: null }), inp));
 console.log(JSON.stringify(out));
 """)
 
 for k, lbl in (("none", "an empty list"), ("absent", "no `lines` key at all"),
                ("junk", "a list of unusable entries")):
     ok(C[k]["ded"] is None, "C1  %s gaps the deduction rather than reading 0" % lbl)
-    ok("deduction %" in C[k]["gaps"], "C1b %s puts it on the row's gap list" % lbl)
+    ok("fees and deductions" in C[k]["gaps"],
+       "C1b %s puts it on the row's gap list, under the column's own name" % lbl)
     ok(C[k]["gm"] is None and C[k]["gmPct"] is None
        and C[k]["contrib"] is None and C[k]["contribPct"] is None,
        "C1c %s leaves all FOUR margin fields null" % lbl)
     ok(C[k]["maxCost"] is None, "C1d and no Max cost is quoted off it")
 eq("C2  and the gap names itself",
-   C["none"]["origin"], "no cost-out lines on this route yet")
+   C["none"]["origin"], "no fee rate on this route yet")
+# /!\\ AND THE GAP IS THE MARKETPLACE'S, NOT EVERY ROUTE'S. Amazon pays no cash
+# discount, damages or co-op, so falling through to card 3 would charge it 11%
+# of a stack it is not on - an invented figure sitting in the column beside
+# measured ones. A trade route in the same state reads the standard, because
+# for a trade route that IS the rate.
+near("C2b a wholesale route with no rate of its own reads the standard",
+     C["trade"]["ded"], 11)
+eq("C2c and says which", C["trade"]["origin"], "the standard cost-out above")
 # /!\ A NAMED LINE WITH NO RATE IS NOT THE SAME GAP. The route HAS a cost-out;
 # that one line charges nothing yet, which is what a blank box means everywhere
 # else on this tab.
@@ -293,7 +322,7 @@ const cases = [
   { terms: { coop: { v: 7, basis: 'nonsense' } } },          // a junk basis
   { terms: { coop: { v: 'x', basis: 'pct' } } },             // a junk rate
   { terms: { cash_discount: { v: 0, basis: 'pct' } } },      // a deliberate 0
-  { terms: {}, lines: [{ key: 'line_1', label: 'Stray' }] }, // a LEFTOVER list
+  { terms: {}, lines: [] },                                  // an EMPTY list
 ];
 const pick = r => [r.key, r.label, r.own, r.basis, r.v];
 for (const over of cases) {
@@ -309,15 +338,35 @@ console.log(JSON.stringify(out));
 for i, same in enumerate(D["same"]):
     ok(same, "D1.%d the shipped stack is identical to the pre-v12.93 one" % (i + 1))
 eq("D2  and it is still the five standard lines", D["rows"], [5] * 7)
-# /!\ CASE 7 IS THE PREDICATE. A route back on the standard with a leftover
-# `lines` array must read the STANDARD - the heading and the stack cannot
-# disagree, because dedSrc is what decides both.
-ok(D["same"][6], "D3  /!\\ a leftover `lines` array on a `terms` route changes nothing")
+# /!\ CASE 7 IS THE PREDICATE. An EMPTY list is not a cost-out, so the route
+# reads the STANDARD - the heading and the stack cannot disagree.
+ok(D["same"][6], "D3  /!\\ an empty `lines` array on a trade route changes nothing")
 stk = fn_flat("costingChanStack")
 eq("D3b costingChanLines is the one predicate, and the stack asks it",
    stk.count("costingChanLines(ch)"), 1)
-ok("ch.dedSrc !== 'lines'" in fn_flat("costingChanLines"),
-   "D3c and that predicate reads dedSrc, not the array")
+ok("return ok.length ? ok : null;" in fn_flat("costingChanLines"),
+   "D3c and the list ITSELF is that predicate now, not a stored mode")
+
+# /!\ WHICH IS WHY THE LOAD PASS DROPS A LEFTOVER ARRAY. A v12.93 dropdown
+# could put a route on its own lines and then back on the standard, leaving the
+# array behind - and having lines is now what being ON them means, so it would
+# silently start charging them. One pass on load, so no saved set changes what
+# it deducts.
+D7 = run_node(os.path.join(SP, "_v1293_d7.js"), DOM + CORE
+    + fn_flat("costingChanLoad") + """
+const out = {};
+const stray = { key: 'two_step', label: 'Two-step', basis: 'wholesale',
+                dedSrc: 'terms', targetPct: 40, cogs: 'landed_cost',
+                lines: [{ key: 'line_1', label: 'Stray' }],
+                terms: { line_1: { v: 9, basis: 'pct' } } };
+out.dropped = !('lines' in costingChanLoad(stray));
+out.untouched = Array.isArray(stray.lines);
+out.kept = (costingChanLoad(Object.assign({}, stray, { dedSrc: 'lines' })).lines || []).length;
+console.log(JSON.stringify(out));
+""")
+ok(D7["dropped"], "D4  /!\\ a leftover list off a `terms` route is DROPPED on load")
+ok(D7["untouched"], "D4b and the saved object itself is not mutated")
+eq("D4c while a route that really was on its lines keeps them", D7["kept"], 1)
 
 # ===========================================================================
 print("\nE. /!\\ A RESTORED ROUTE MUST NOT SHARE THE DEFAULT'S OBJECTS")
@@ -399,7 +448,7 @@ print("\nG. The table the panel spans, and the cell the caret lives in")
 # ===========================================================================
 eq("G1  the channel table declares its column count once",
    js.count("const COSTING_CHAN_COLS = 14;"), 1)
-eq("G1b and the defaults panel its own", js.count("const COSTING_DEF_COLS  = 8;"), 1)
+eq("G1b and the defaults panel its own", js.count("const COSTING_DEF_COLS  = 7;"), 1)
 # /!\ ANCHORED INSIDE costingRenderRows, because the Unit cost card one panel
 # up builds its header the same way and would be counted instead.
 rrh = fn_flat("costingRenderRows")
@@ -407,21 +456,38 @@ rrh = rrh[rrh.index("head.innerHTML = '<tr>'"):]
 rrh = rrh[:rrh.index("</tr>';")]
 eq("G2  /!\\ the header really has that many cells", rrh.count("+ th("), 14)
 dfl = fn_flat("costingDefaultsHtml")
-eq("G2b and so does the defaults header", dfl.count("+ th("), 8)
+eq("G2b and so does the defaults header", dfl.count("+ th("), 7)
 # /!\ SCOPED TO THE PANEL. Six other tables in the app legitimately span 12.
 ok('colspan="12"' not in fn_flat("costingChanTermsHtml"),
    "G3  /!\\ v12.92's STALE colspan=12 IS GONE - the table grew to 14 and it had not")
 ok("colspan=\"' + (sc === 'def' ? COSTING_DEF_COLS : COSTING_CHAN_COLS) + '\"" in js,
    "G3b the panel spans whichever table it is in")
-# /!\ THE FIGURE IS A SPAN INSIDE THE CELL, NEVER THE CELL. costingRenderOut
-# writes that id's innerHTML on every keystroke, so a caret put in the <td>
-# would be erased the first time a rate moved (the v12.79 trap).
+# v12.96 - /!\ ONE CONTROL ON EVERY ROUTE, AND IT IS THE ROW'S OWN RATE BOX.
+# `numIn` already writes retailer %, distrib % and target % through
+# costingChanEdit; a second writer for this one number is how two readings of
+# it drift apart (hard rule #1).
 rr = fn_flat("costingRenderRows")
-eq("G4  the deduct figure is addressed as a span",
-   rr.count("<span id=\"cst-out-' + ch.key + '-dedpct\"></span>"), 1)
-eq("G4b and no source renders it as the cell itself", rr.count("out(ch.key, 'dedpct')"), 0)
-eq("G5  the caret is built once and used on every source", rr.count("const caret = "), 1)
-eq("G5b every row carries it", rr.count("+ caret"), 2)
+eq("G4  /!\\ the cell is the shared rate box, not a fifth spelling of one",
+   rr.count("const dedCell = numIn('dedPct', ch.dedPct, false, '', caret);"), 1)
+eq("G4b and no output cell renders it", rr.count("dedpct"), 0)
+eq("G4c and nothing else in the row writes the field", rr.count("'dedPct'"), 1)
+# /!\ AND costingRenderOut WRITES THE BOX'S PLACEHOLDER, NOT ITS VALUE, so a
+# route on the standard cost-out SHOWS 11.00 while staying blank - which is
+# what lets clearing it mean "go back" rather than "deduct nothing" (v12.84).
+ro = fn_flat("costingRenderOut")
+ok("del.placeholder = " in ro and "del.value" not in ro,
+   "G4d the derived figure is the placeholder and never the value")
+eq("G5  the caret is built once", rr.count("const caret = "), 1)
+eq("G5b and is handed to numIn as the cell's trailing content, never into the input", rr.count("+ (extra || '') + '</td>'"), 1)
+# /!\ AND THE COLUMN SITS WHERE THE SUBTRACTION HAPPENS. Jason asked twice what
+# the deduction comes off; the column ORDER is the answer now - GM $/u, GM %,
+# what comes off, what is left.
+body = rr[rr.index("return '<tr>'"):]
+for a, b in (("'gmpct'", "dedCell"), ("dedCell", "'contrib'")):
+    ok(body.index(a) < body.index(b), "G6  %s comes before %s in the row" % (a, b))
+ok(rrh.index("th('GM %'") < rrh.index("th('Fees &amp; deductions'")
+   < rrh.index("th('Contribution $/u'"),
+   "G6b and the header agrees, between the GM pair and the Contribution pair")
 
 # ===========================================================================
 print("\nH. The release says which release it is")

@@ -97,7 +97,7 @@ CORE = "\n".join([
     REGS,
     "let _costingChannels = null; let _costingTerms = null;",
     const_block("COSTING_DED_SRC", "};"),
-    fn_flat("costingDedSrcOk"), fn_flat("costingChanLines"),
+    fn_flat("costingDedSrcOk"), fn_flat("costingChanLoad"), fn_flat("costingChanLines"),
     fn_flat("costingChanClone"),
     fn_flat("costingChanPrice"),
     fn_flat("costingChannels"),
@@ -111,6 +111,7 @@ CORE = "\n".join([
     fn_flat("costingTermsPct"),
     fn_flat("costingChanStack"),
     fn_flat("costingChanDed"),
+    re.search(r"^const COSTING_CHEWY_FLOOR_PCT = .*$", js, re.M).group(0), fn_flat("costingDedSrcOf"),
     fn_flat("costingDedPct"),
     fn_flat("costingCostFor"),
     # v12.78 - costingInputs reads the product box through one resolver now,
@@ -365,8 +366,12 @@ var costingRenderOut = () => {};
 const out = {};
 costingChanEdit('pet_specialty', 'basis', 'marketplace');
 out.toMkt = Object.assign({}, chan('pet_specialty'));
+out.toMktSrc = costingDedSrcOf(chan('pet_specialty'));
+out.toMktDed = costingDedPct(chan('pet_specialty')).pct;
 costingChanEdit('pet_specialty', 'basis', 'wholesale');
 out.back = Object.assign({}, chan('pet_specialty'));
+out.backSrc = costingDedSrcOf(chan('pet_specialty'));
+out.backDed = costingDedPct(chan('pet_specialty')).pct;
 costingChanEdit('amazon', 'dedPct', '8.5');
 out.edited = chan('amazon').dedPct;
 costingChanEdit('amazon', 'dedPct', '');
@@ -385,9 +390,22 @@ console.log(JSON.stringify(out));
 # not change a figure and could only lose a rate.
 eq("E1  to marketplace KEEPS the retailer margin", E["toMkt"]["retailPct"], 55)
 eq("E1b and the distributor margin", E["back"]["distPct"], None)
-eq("E1c but the deduction becomes the row's own fee, which IS read",
-   E["toMkt"]["dedSrc"], "own")
-eq("E2  back to wholesale puts the Selling cost stack back", E["back"]["dedSrc"], "terms")
+# v12.96 - /!\ AND THE DEDUCTION STILL FOLLOWS THE BASIS, WITH NO STORED
+# FIELD REWRITTEN TO MAKE IT. v12.74 flipped `dedSrc` on the way through, which
+# only meant anything while a dropdown read it. costingDedSrcOf reads the basis
+# itself: a marketplace with no typed rate and no lines of its own GAPS rather
+# than falling through to our trade terms, which is the same guarantee off one
+# fewer piece of state - and the saved field is left exactly as it was, so a
+# flip back by mistake loses nothing (E2b, one line down, is the other half).
+eq("E1c the deduction GAPS on a marketplace with no fee of its own",
+   E["toMktSrc"], "none")
+eq("E1d so the row cannot quote the trade stack it is no longer on",
+   E["toMktDed"], None)
+eq("E1e and the stored source is not rewritten behind it",
+   E["toMkt"]["dedSrc"], E["back"]["dedSrc"])
+eq("E2  back to wholesale puts the Selling cost stack back", E["backSrc"], "terms")
+ok(E["backDed"] is not None,
+   "E2d and it reads the standard cost-out again rather than gapping")
 eq("E2b with the margin still there", E["back"]["retailPct"], 55)
 eq("E3  a typed rate is kept as a number", E["edited"], 8.5)
 eq("E3b a cleared box is null, not 0", E["cleared"], None)

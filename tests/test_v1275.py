@@ -106,7 +106,7 @@ CORE = "\n".join([
     REGS,
     "let _costingChannels = null; let _costingTerms = null; let _costingSrcNote = '';",
     const_block("COSTING_DED_SRC", "};"),
-    fn_flat("costingDedSrcOk"), fn_flat("costingChanLines"),
+    fn_flat("costingDedSrcOk"), fn_flat("costingChanLoad"), fn_flat("costingChanLines"),
     fn_flat("costingChanClone"),
     fn_flat("costingChanPrice"),
     fn_flat("costingChannels"),
@@ -120,6 +120,7 @@ CORE = "\n".join([
     fn_flat("costingTermsPct"),
     fn_flat("costingChanStack"),
     fn_flat("costingChanDed"),
+    re.search(r"^const COSTING_CHEWY_FLOOR_PCT = .*$", js, re.M).group(0), fn_flat("costingDedSrcOf"),
     fn_flat("costingDedPct"),
     fn_flat("costingCostFor"),
     # v12.78 - costingInputs reads the product box through one resolver now,
@@ -247,7 +248,7 @@ ok(i_gm < i_tgt < i_max,
 # ══════════════════════════════════════════════════════════════════════
 print("\nC. /!\\ ABSENT IS THE DEFAULT, CLEARED IS A GAP")
 # ══════════════════════════════════════════════════════════════════════
-load_fn = fn_flat("costingSettingsLoad")
+load_fn = fn_flat("costingChanLoad") + fn_flat("costingSettingsLoad")
 ok("'targetPct' in c" in load_fn,
    "C1  the migration tests the KEY, not the value")
 eq("C1b so a cleared target is never silently refilled",

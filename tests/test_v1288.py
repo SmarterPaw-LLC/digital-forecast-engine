@@ -74,7 +74,7 @@ CORE = NL.join([
     "function getSB() { return Promise.reject(new Error('offline')); }",
     re.search(r"const COSTING_DEF_FIELDS = \[[\s\S]*?\];", js).group(0),
     re.search(r"const COSTING_DED_SRC = \{[\s\S]*?\n\};", js).group(0),
-    fn_flat("costingDedSrcOk"), fn_flat("costingChanLines"),
+    fn_flat("costingDedSrcOk"), fn_flat("costingDedSrcOf"), fn_flat("costingChanLoad"), fn_flat("costingChanLines"),
     fn_flat("costingChanClone"),
     fn_flat("costingChanPrice"),
     fn_flat("costingChannels"),
@@ -296,12 +296,14 @@ out.cogsKept = cw.cogs;
 // an empty label is refused rather than stored blank
 costingDefEdit('chewy', 'label', '   ');
 out.labelKept = cw.label;
-// the basis carries its deduction source with it
+// v12.96 - the basis decides the deduction through costingDedSrcOf, so there
+// is no stored source for the flip to carry and none for it to lose
 const two = costingDefaults().find(c => c.key === 'two_step');
+const twoSrc = two.dedSrc;
 costingDefEdit('two_step', 'basis', 'marketplace');
-out.flipped = { basis: two.basis, dedSrc: two.dedSrc };
+out.flipped = { basis: two.basis, src: costingDedSrcOf(two), kept: two.dedSrc === twoSrc };
 costingDefEdit('two_step', 'basis', 'wholesale');
-out.flippedBack = { basis: two.basis, dedSrc: two.dedSrc };
+out.flippedBack = { basis: two.basis, src: costingDedSrcOf(two), kept: two.dedSrc === twoSrc };
 // and a Chewy route keeps its own source on either basis - it is still Chewy
 costingDefEdit('chewy', 'basis', 'marketplace');
 out.chewySrc = cw.dedSrc;
@@ -343,12 +345,13 @@ eq("D5  an undeclared field cannot be written", D["chewyKey"], "chewy")
 eq("D5b junk in the deduction source is refused", D["dedSrcKept"], "chewy")
 eq("D5c junk in the COGS field is refused", D["cogsKept"], "chewy_cogs")
 eq("D5d an empty label is refused, not stored blank", D["labelKept"], "Chewy (1P)")
-# /!\ THE DEDUCTION SOURCE MOVES WITH THE BASIS, the same pairing
-# costingChanEdit holds - the v12.46 defect, one surface over.
-eq("D6  a marketplace default deducts its own fee",
-   D["flipped"], {"basis": "marketplace", "dedSrc": "own"})
+# v12.96 - /!\ THE DEDUCTION STILL MOVES WITH THE BASIS and the stored field is
+# left alone, the same pairing costingChanEdit holds - the v12.46 defect, one
+# surface over, closed off one fewer piece of state.
+eq("D6  a marketplace default with no fee of its own GAPS",
+   D["flipped"], {"basis": "marketplace", "src": "none", "kept": True})
 eq("D6b and flipped back it reads the standard cost-out",
-   D["flippedBack"], {"basis": "wholesale", "dedSrc": "terms"})
+   D["flippedBack"], {"basis": "wholesale", "src": "terms", "kept": True})
 # /!\ AND A CHEWY ROUTE KEEPS ITS OWN SOURCE ON EITHER BASIS. It is still
 # Chewy, so its allowances are still the rebate invoices - the same thing
 # costingChanEdit does, which is the point: one pairing, two surfaces.
