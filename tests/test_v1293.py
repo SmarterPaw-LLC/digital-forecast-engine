@@ -152,7 +152,12 @@ eq("A3  the defaults dropdown is built from the registry",
 # --- the label he asked about ------------------------------------------------
 ok("th('Deduct from')" not in js and "'Deduct from'" not in js,
    "A4  /!\\ the `Deduct from` HEADER IS GONE")
-eq("A4b and the column names what it asks for", js.count("th('Deduct % from'"), 1)
+# v12.95 - `Deduct % from [its own rate]` still parsed as "deduct the % FROM
+# its own rate". The label names the thing it picks, and every option reads as
+# a source after it.
+eq("A4b and the column names what it asks for", js.count("th('Deduct % source'"), 1)
+ok("'Deduct % from'" not in js and "Deduct % from</span>" not in js,
+   "A4e and the preposition form is gone from both surfaces")
 # /!\ THE ONE SURVIVOR IS THIS RELEASE'S OWN COMMENT, which names the header it
 # replaced. A label is quoted; a comment is not.
 eq("A4c the only occurrence left is a source comment", js.count("Deduct from"), 1)
@@ -373,8 +378,8 @@ for fn in ("costingChanScopeSet", "costingChanScopeAfter", "costingChanTermCell"
 for fn in ("costingChanTermsClear", "costingChanTermsToggle", "costingChanLineAdd"):
     ok(re.search(r"function " + fn + r"\(scope, chKey", js) is not None,
        "F2b %s takes the scope first" % fn)
-eq("F3  and all five store-writers resolve through the one helper",
-   len(re.findall(r"costingChanScopeSet\(scope\)\.find", js)), 5)
+eq("F3  and all six store-writers resolve through the one helper",
+   len(re.findall(r"costingChanScopeSet\(scope\)\.find", js)), 6)
 # /!\ THE FORK. costingDefaults() hands back the SEED CONSTANT until something
 # is saved, so an editor that mutated what it returned would rewrite the
 # built-in seven in place, for everyone, permanently.

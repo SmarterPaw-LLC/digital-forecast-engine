@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.94** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.95** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,68 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.95 - the deduction is SHOWN being taken off GM, in his own numbers
+
+- **Jason, 2026-12-07, on v12.93:** *"you did not address either of my points."*
+
+### /!\ v12.93 SHIPPED THE MACHINERY AND LEFT BOTH LABELS READING WRONG
+`Deduct % from [its own rate]` parses as *"deduct the % FROM its own rate"* -
+which is nonsense, and is why he asked the same question twice. Renaming the
+header was not enough: **every option has to read as a source after it.**
+
+| was | is |
+|---|---|
+| `Deduct % from` | **`Deduct % source`** |
+| `its own rate` | **`a rate typed on the row`** |
+| `Chewy rebate invoices` | **`the Chewy rebate invoices`** |
+
+### /!\ AND THE ANSWER IS A SUBTRACTION NOW, NOT A TOOLTIP
+*"what is this deduct from? it would be deducted after GM"* - the app already
+did it after GM and said so only on hover. The panel shows this row's own three
+numbers, permanently:
+
+    Deduct % source [a rate typed on the row]
+    GM $7.91 less $1.50 deducted = $6.41 contribution
+
+- /!\ **AND IT IS WRITTEN BY `costingRenderOut`, NOT BY THE ROW PASS.** The
+  first cut rendered it into the markup `costingRenderRows` builds, which runs
+  **before** the figures are computed - caught live reading
+  *"GM $7.91 less $1.50"* while the row computed **$4.7185 / $3.1915**. A stale
+  answer to the question he asked twice is worse than no answer. It carries an
+  id and is written like every other computed cell on this card.
+- /!\ **AND THE FIRST PLACEMENT PUT IT INSIDE `if (ch.dedSrc !== 'own')`**, so
+  it was blank on exactly the source his screenshot was open on. Both found by
+  driving the panel on all four sources rather than on one.
+
+### /!\ AND A MARKETPLACE'S LINES ARE ONE CLICK, NOT A BLANK PANEL
+*"amazon has fees instead of deductions."* v12.93 built the own-lines source
+and then opened on an empty table with `+ Add line`, so the feature read as
+missing. A marketplace route with no lines yet offers **`+ Marketplace fees`**:
+
+- /!\ **NAMES ONLY, NOT ONE RATE** (RULES.md #11). `Referral fee` and `FBA fee`
+  are already this app's words - the Amazon P&L and Break-Even both use them -
+  so they are reused, not coined. What Amazon charges this SKU is **measured**
+  on Break-Even and is his to type; seeding a figure here would put an invented
+  number beside measured ones.
+- It is idempotent, and it does not appear once the route has lines.
+
+### Verification
+- `node --check` clean - the ten costing suites green.
+- **Driven in the live page** at $9.99 / $2.08, the panel opened on **all four
+  sources** and the line checked against `costingRowCalc` each time: a typed
+  rate **$7.91 / $1.50 / $6.41**, the standard cost-out **$1.92 / $0.00 /
+  $1.92**, Chewy **$2.62 / $1.08 / $1.54**, Shopify **$7.91 / $0.29 / $7.62** -
+  every one matching to the cent. Amazon switched to its own lines showing
+  **`+ Marketplace fees`**, one click naming `Referral fee` and `FBA fee` with
+  **no rates**, the button then gone, a second click changing nothing, and
+  15% + $3.22 returning **$4.7185 / $3.1915 / 31.95%**. `dupIds: 0`.
+
+### Still open
+- /!\ **THE ROUTE SET AND ITS RATES ARE STILL COMPANY-WIDE** (v12.94).
+- /!\ **`Target %` IS STILL STATED AFTER DEDUCTIONS** (v12.92).
+- /!\ **THE LINES BEHIND A ROUTE ARE STILL NOT IN THE EXPORT** (v12.93).
+- Everything on the v12.94 list.
 
 ## v12.94 - a typed price belongs to the PRODUCT, not to the route
 
