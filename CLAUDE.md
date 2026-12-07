@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.97** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.98** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,94 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.98 - the Chewy row reads what Chewy actually pays us
+
+- **Jason, 2026-12-07:** *"pawty mix already has costing to chewy in the chewy
+  cost tab. despite this, the cost to chewy doesn't autofill"*
+
+### /!\ AN ESTIMATE WAS STANDING IN FRONT OF A MEASURED FIGURE
+`Cost to Chewy` is this app's own name for it: that tab's `Price/ea` tooltip
+reads *"What Chewy pays us per unit = Cost / case qty for CS, or Cost as-is
+for EA. **This is the cost to Chewy.**"* Pawty Mix is **$32.00 per CS of 4 =
+$8.00/ea** there, measured off Chewy's own Catalog Details export. The Costing
+tab was pricing the same route at **MSRP x (1 - 53%) = $8.4553** - a planning
+figure quoted beside measured ones, which is the thing RULES.md #11 exists to
+stop.
+
+    was:  Chewy (1P)   [        ]   $8.4553   <- MSRP x the seeded margin
+    is:   Chewy (1P)   [   8.00 ]   $8.0000   <- the Chewy vendor catalog
+
+### /!\ AND IT IS v12.96'S PRECEDENCE, ONE COLUMN OVER
+The deduction already walks typed rate -> own lines -> the Chewy rebate
+**invoices** -> the standard cost-out. The price walked typed -> derived, with
+the Chewy **catalog** nowhere in it:
+
+| | |
+|---|---|
+| 1. a price **typed** on the row | an override, and it always wins |
+| 2. the route's **measured** price | what the partner actually pays us |
+| 3. MSRP x the **margin chain** | the derivation, which is an estimate |
+
+- /!\ **A DECLARED MAP, NOT A PICKER.** `COSTING_PRICE_SRC = { chewy:
+  'chewy_catalog' }`. A route either has a measured price somewhere in this
+  app or it has not, and asking which is a question nobody should have to
+  answer - the v12.96 rule, which deleted a picker rather than renaming it.
+- /!\ **ONE LOOKUP AND ONE NORMALISER, BOTH SHIPPED.** `chewyCatalogFor` is
+  the single resolver every Chewy consumer already goes through (our own
+  `chewy_sku` first, the upload's guess second, a typed v12.36 entry last) and
+  `chewyCatalogPricePerEach` is the one place CS is divided by `case_qty`.
+  Re-deriving either here is how two readings of one number drift apart
+  (hard rule #1).
+- /!\ **EVERY GAP FALLS THROUGH TO THE DERIVATION, NOT TO NOTHING.**
+  `chewyCatalogPricePerEach` returns a distinct reason per gap -
+  `no-catalog`, `no-cost`, `no-case-qty`, `unknown-uom` - and all four mean we
+  do not know this price. Driven live: each one returns `measured: null` and
+  the row prices at **$8.4553** with **no gap pushed**, which is exactly
+  v12.97's behaviour.
+- /!\ **AND A MEASURED PRICE RETIRES THE `retailer margin` GAP**, the same way
+  a typed one has since v12.85. The margin is what the row needed in order to
+  DERIVE a price; with one measured it has nothing left to answer.
+- /!\ **THE PLACEHOLDER IS WHAT A BLANK BOX WILL ACTUALLY USE.** It showed the
+  derived figure; on a Chewy row that would have the box advertising a number
+  the row is not charging. The tooltip names the source either way, and a
+  typed price's tooltip now says what clearing it goes **back to**.
+
+### Verification
+- `node --check` clean - the eleven costing suites green at **unchanged
+  counts** (55 / 141 / 96 / 176 / 150 / 92 / 52 / 38 / 103 / 70 / 116), which
+  is the check that this release moved nothing that was already measured.
+- **Driven in the live page on Pawty Mix's own figures** - chewy_sku 161576,
+  $32.00 per CS of 4, `chewy_cogs` $2.76: the Chewy row pricing at **$8.00**
+  against a derived $8.4553, unit cost **$2.76 from `chewy_cogs`**, GM
+  **$5.24**, contribution **$3.40 / 42.5%** at the 23% floor the signed-out
+  pane falls back to. /!\ **AND THAT RECONCILES TO HIS COST TO CHEWY TAB TO
+  THE CENT**: at the measured 26.50% standing allowance it is
+  `$8.00 - $2.12 - $2.76 = $3.12`, which is the `GM $/u` his screenshot shows.
+- A typed $9.25 still winning and its tooltip naming what clearing goes back
+  to; clearing it returning **$8.00**, not $8.4553; an `EA`-quoted row reading
+  the cost **as-is**; Amazon and pet specialty returning `measured: null` and
+  deriving exactly as before. Console clean but for the pane's 401s.
+
+### Still open
+- /!\ **AMAZON'S MEASURED PRICE IS NOT WIRED.** The Break-Even page derives a
+  real per-SKU fee share and net proceeds from `sku_economics`, and
+  `COSTING_PRICE_SRC` has no entry for it - so the Amazon row still prices at
+  the MSRP. That is a second source and a second release (the v12.74 note,
+  still open).
+- /!\ **THE MEASURED PRICE IS NOT IN THE EXPORT AS A SOURCE.** The CSV carries
+  the price the row used, which is the right figure; it does not say whether
+  that figure was measured, typed or derived - unlike the deduction, which has
+  carried `_from` since v12.96.
+- /!\ **v12.97 AND v12.98 HAVE NO SUITE OF THEIR OWN YET**, and eight suites
+  needed `costingMeasuredPrice` added to their harnesses by hand - which is
+  the build-time problem below.
+- /!\ **`tests/_costingcore.py` IS WRITTEN AND NOT WIRED IN.** Jason:
+  *"what is it going to take to get faster development times here."* The
+  module is in the repo with the spine the ten costing suites share; converting
+  them onto it is the next change and was deliberately not ridden in behind a
+  fix he was waiting on (the v12.55 rule).
+- Everything on the v12.97 list.
 
 ## v12.97 - MSRP and the FG cost save themselves. The button opens the card.
 

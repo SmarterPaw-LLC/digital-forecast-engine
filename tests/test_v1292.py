@@ -96,6 +96,12 @@ CORE = "\n".join([
     fn_flat("costingDedSrcOk"), fn_flat("costingChanLines"),
     fn_flat("costingChanClone"),
     fn_flat("costingChanPrice"),
+    # v12.98 - the measured price outranks the derived one, so the row
+    # calc calls this (RULES.md #24). Without chewyCatalogFor in the
+    # harness it answers null and every figure below is unchanged.
+    re.search(r"^const COSTING_PRICE_SRC = .*$", js, re.M).group(0),
+    fn_flat("costingMoney"),
+    fn_flat("costingMeasuredPrice"),
     fn_flat("costingChannels"), fn_flat("costingTerms"), fn_flat("costingNum"),
     const_block("COSTING_TERM_BASES", "};"),
     re.search(r"const COSTING_TERM_BASIS_DEFAULT\s*=\s*[^\n]*;", js).group(0),
