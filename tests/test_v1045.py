@@ -84,8 +84,17 @@ ok('amazon_cogs_eu' not in decl, 'Amazon EU stays manual (own freight + duty)')
 for inline in ["sumOrNull('landed_cost', 'fulfillment_amazon', 'production_labor')",
                "sumOrNull('landed_cost', 'overhead_dtc', 'fulfillment_dtc', 'shipping_cost', 'production_labor')"]:
     ok(js.count(inline) == 0, 'no site restates a formula inline')
-ok(js.count('COGS_DERIVED_INPUTS.chewy_cogs') >= 6,
-   'every derive site computes Chewy too (found %d)' % js.count('COGS_DERIVED_INPUTS.chewy_cogs'))
+# v12.97 - /!\ COUNTING THE SITES WAS THE WRONG CHECK. Three of them
+# collapsed into one field-keyed cogsDerived, so a floor of 6 went red on a
+# CONSOLIDATION. The invariant it was reaching for is that no site computes
+# Amazon or DTC without computing Chewy, which cannot drift as sites merge.
+_amz = js.count('COGS_DERIVED_INPUTS.amazon_cogs')
+_dtc = js.count('COGS_DERIVED_INPUTS.dtc_cogs')
+_chw = js.count('COGS_DERIVED_INPUTS.chewy_cogs')
+ok(_chw == _amz == _dtc,
+   'every derive site computes Chewy too (amz=%d dtc=%d chwy=%d)' % (_amz, _dtc, _chw))
+ok('COGS_DERIVED_INPUTS[field]' in fn('cogsDerived'),
+   '  and the shared derivation answers for whichever total it is asked')
 
 # The surfaces that have to know about a new building block.
 # These payloads ENUMERATE every cost field to preserve the ones the operation

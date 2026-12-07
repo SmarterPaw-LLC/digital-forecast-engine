@@ -317,8 +317,16 @@ ok('PF_COGS_BLOCKS' in save and 'PF_COGS_TOTALS' in save, 'the save writes all t
 ok('pfCogsLoad(' in fn('openProductModal'), 'openProductModal calls the loader')
 ok('pfCogsPayload(' in fn('saveProduct'), 'saveProduct calls the payload builder')
 # ⚠ v6.20 landed_cost gate: without landed cost a "total" is only fees.
+# v12.97 - /!\ THE GATE MOVED INTO cogsDerived, which is the ONE derivation
+# the grid, the card and the Costing tab all read. So it is asserted where it
+# lives, AND the card is required to route through it - a gate spelled here as
+# well would be the fourth copy the consolidation removed.
 rec = fn('pfCogsRecalc')
-ok('b.landed_cost != null' in rec, 'the v6.20 landed_cost gate is enforced')
+der = fn('cogsDerived')
+ok('c.landed_cost == null' in der, 'the v6.20 landed_cost gate is enforced')
+ok('return null' in der, '  and an ungated stack has NO total, not 0 (RULES.md #11)')
+ok(rec.count('cogsDerived(') == 1 and 'b.landed_cost' not in rec,
+   '  with the card reading it rather than restating it')
 # ⚠ v10.44 — the formulas are ONE declaration now. They were copy-pasted
 # across seven sites and Chewy would have been an eighth copy, which is how a
 # set of duplicated formulas falls out of step. Assert the declaration, and
@@ -339,12 +347,24 @@ inline_amz = js.count("sumOrNull('landed_cost', 'fulfillment_amazon', 'productio
 inline_dtc = js.count("sumOrNull('landed_cost', 'overhead_dtc', 'fulfillment_dtc', 'shipping_cost', 'production_labor')")
 ok(inline_amz == 0 and inline_dtc == 0,
    'no site restates a formula inline (amz=%d dtc=%d)' % (inline_amz, inline_dtc))
-ok(rec.count('COGS_DERIVED_INPUTS') == 3, 'the product card derives all three channels')
+# v12.97 - the three channels are three apply() calls over one derivation,
+# which reads the declaration by FIELD rather than naming each total.
+ok(rec.count("apply('pf-cogs") == 3,
+   'the product card derives all three channels')
+ok('COGS_DERIVED_INPUTS[field]' in der,
+   '  off the shared declaration, keyed by the field it was asked for')
 ok('pf-cogs-eu' not in rec, '  and never Amazon EU')
 ok("dataset.manual" in rec, 'a manual override stops the live derive')
 ok('pfCogsClearManual' in js, '  and can be cleared')
-ok('Math.abs(Number(c[field]) - derived) > 0.005' in load,
-   'a stored total that disagrees with the blocks is detected as an override on load')
+# v12.97 - the tolerance is declared once and the test is cogsIsOverride,
+# because the Costing tab's autosave has to ask the same question.
+ovr = fn('cogsIsOverride')
+ok('const COGS_OVERRIDE_TOL = 0.005' in js, 'the override tolerance is declared once')
+ok('Math.abs(Number(c[field]) - d) > COGS_OVERRIDE_TOL' in ovr,
+   'a stored total that disagrees with the blocks is detected as an override')
+ok('cogsIsOverride(c, field)' in load, '  and the card asks it on load')
+ok('c[field] == null) return false' in ovr,
+   '  while an ABSENT total is not an override - there is nothing to protect')
 
 
 # ═════════ G. behaviour — the derive rule ═════════

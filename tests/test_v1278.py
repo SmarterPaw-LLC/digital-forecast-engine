@@ -98,6 +98,9 @@ CORE = "\n".join([
     fn_flat("costingSaveBtnEnable"),
     fn_flat("costingFillProductPicker"),
     fn_flat("costingInputs"),
+    # v12.97 - costingOnProduct names the button for the state it is in and
+    # reads the declared create tooltip to put it back (RULES.md #24).
+    re.search(r"^const COSTING_CREATE_TIP = [\s\S]*?;$", js, re.M).group(0),
     fn_flat("costingOnProduct"),
     fn_flat("chewyPricingProductList"),
     fn_flat("chewyPricingFillPicker"),
@@ -393,14 +396,17 @@ out.back = { tip: EL['cst-save-btn'].title, hint: EL['cst-prod-hint'].textConten
 EL['cst-product'].value = '';
 costingOnProduct();
 out.empty = { btn: EL['cst-save-btn'].textContent, disabled: EL['cst-save-btn'].disabled,
+              tip: EL['cst-save-btn'].title,
               nf: EL['cst-new-fields'].style.display, cleared: global.CLEARED };
-out.hint0 = hint0; out.tip0 = tip0;
+out.hint0 = hint0; out.tip0 = tip0; out.createTip = COSTING_CREATE_TIP;
 console.log(JSON.stringify(out));
 """)
 
 eq("E1  a picked product fills FG", E["good"]["fg"], "2.4261")
 eq("E1b and the FOB from the quote", E["good"]["fob"], "2.03")
-ok("Update" in E["good"]["btn"], "E1c and the button says Update")
+# v12.97 - an existing product has nothing left to save, so the button OPENS
+# the card. MSRP and the FG cost keep themselves.
+ok("Open product card" in E["good"]["btn"], "E1c and the button opens the card")
 ok(not E["good"]["disabled"], "E1d and it is enabled")
 
 # /!\ THE WHOLE POINT OF SECTION E: a half-typed search discards nothing.
@@ -419,7 +425,16 @@ ok(E["bad"]["hint"].startswith(WARN), "E3d and the gap is on the field's own lin
 ok("var(--sp-orange)" in E["bad"]["border"], "E3e and the box is marked")
 
 # v12.62: stashed and put back, never cleared to ''
-eq("E4  the real tooltip comes back", E["back"]["tip"], E["tip0"])
+# v12.97 - /!\ AND THE TOOLTIP IS THE STATE'S OWN. The button says what it
+# does, so the sentence that comes back is the one for the state it comes
+# back TO - which is a stronger check than the markup's, because a blanked
+# tooltip and a stale one are both failures here.
+eq("E4  the tooltip comes back", E["back"]["tip"], E["good"]["tip"])
+ok(E["back"]["tip"], "E4a and is never blank (v12.62)")
+eq("E4e and the create state puts back the DECLARED one",
+   E["empty"]["tip"], E["createTip"])
+ok(E["empty"]["tip"] != E["good"]["tip"],
+   "E4f which is not the open-the-card one")
 eq("E4b and the hint's own words come back", E["back"]["hint"], E["hint0"])
 eq("E4c and the border is released", E["back"]["border"], "")
 ok(not E["back"]["disabled"], "E4d and the writer is enabled again")
