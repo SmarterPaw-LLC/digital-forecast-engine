@@ -95,6 +95,8 @@ print("\nB. the real renderer, driven")
 # it is the point - a stub would let the two drift.
 HARNESS = (fn_flat("fbaDetailGapHtml") + "\n" + fn_flat("fbaDetailGapTip") + "\n"
            + fn_flat("fbaDetailGapBlock") + "\n" + fn_flat("fbaDetailGapToggle") + "\n"
+           # v12.89 - the renderer asks which rows have been dismissed.
+           + fn_flat("fbaDetailDismissed") + "\n"
            + fn_flat("shipGroupBrand") + "\n" + fn_flat("shipBrandCell") + r"""
 const allProducts = [];
 function setShipmentBrand() {}
@@ -103,6 +105,7 @@ function esc2(x) { return String(x == null ? '' : x)
 const FBA_DETAIL_GAP_SOURCES = { fba_shipment_summaries: true };
 const _fbaDetailGap = {};
 const _fbaDetailGapOpen = {};
+const _fbaDetailDism = { ids: null, err: null };
 const document = { getElementById: () => null };
 
 // The 7 read off the live database on 2026-11-23.

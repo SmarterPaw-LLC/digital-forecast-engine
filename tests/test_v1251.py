@@ -97,12 +97,15 @@ ok("summary: { brand: r.brand }, items: []" in H,
    "B3  shaped as a group with NO items, which is what a summary-only row is")
 
 HARNESS = (fn_flat("fbaDetailGapHtml") + "\n" + fn_flat("fbaDetailGapTip") + "\n"
+           # v12.89 - the renderer asks which rows have been dismissed.
+           + fn_flat("fbaDetailDismissed") + "\n"
            + fn_flat("shipGroupBrand") + "\n" + fn_flat("shipBrandCell") + r"""
 function esc2(x) { return String(x == null ? '' : x)
   .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 const allProducts = [{ master_id: 'SP-0034', brand: 'Meowijuana' }];
 const _fbaDetailGap = {};
 const _fbaDetailGapOpen = { dz: true };
+const _fbaDetailDism = { ids: null, err: null };
 const document = { getElementById: () => null };
 
 const NO_BRAND = { shipment_id:'FBA179Z6SM14', shipment_name:'x', region:'CA',
@@ -222,8 +225,12 @@ ok(S.index("renderFbaShipmentsTbl()") < S.index("fbaDetailGapSetBrand"),
 G = fn_flat("fbaDetailGapSetBrand")
 ok("if (!hit) return;" in G,
    "E3  a shipment that is not in the list repaints nothing")
-ok('[id^="fdg-"]' in G,
-   "E4  every open host, because the setter cannot know which card asked")
+RP = fn_flat("fbaDetailGapRepaint")
+ok("fbaDetailGapRepaint()" in G and '[id^="fdg-"]' in RP,
+   "E4  every open host, because the setter cannot know which card asked "
+   "(v12.89: through the one repaint it now shares with the dismissal)")
+ok(s.count('[id^="fdg-"]') == 1,
+   "E4b /!\\ and there is ONE spelling of it in the file, not a copy per setter")
 ok("rows.splice" not in G and "filter(" not in G,
    "E5  /!\\ THE ROW STAYS. It is listed for having no DETAIL; tagging a brand "
    "does not close that gap, and dropping it would read as work that was done")

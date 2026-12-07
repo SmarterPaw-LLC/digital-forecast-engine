@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.88** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.89** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,116 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.89 - the missing-detail list holds work that can still be done
+
+- **Jason, 2026-12-07**, on the seven CA 2023 rows: *"i think we need to clean
+  out the shipments from 2023 here so they don't clog up the helper"*
+
+### /!\ MEASURED FIRST: THE HELPER IS WORKING, AND THAT IS WHY THE CLOG SHOWS
+His screenshot reads **17 shipments need detail** - ten US rows created
+2026-12-03 and 2026-12-07, plus the seven CA 2023 ones. Read off the live
+table today, after he worked the list:
+
+| | |
+|---|---|
+| the ten he pulled this week | **all ten now carry detail** |
+| still listed | **7**, every one **CA, Closed, 2023**, 1,717 units |
+
+So the ten were real work and they are done. What is left is a cohort that
+**cannot** be done: Amazon stops serving a closed shipment's per-shipment
+`.tsv`, so a 2023 row can never leave this list on its own. That is a
+permanent entry in a worklist - the v12.73 parent-ASIN shape, where 18% of
+the review backlog was work nobody could ever complete.
+
+### /!\ IT IS A DISMISSAL, NOT A DELETE
+    FBA170ZZSJKJ  2023-02-14  CA  Closed  + Set  15  400   x   <- dismiss
+    FBA170ZZSJKJ  2023-02-14  CA  Closed  + Set  15  400   <-  <- restore
+
+**Nothing is removed from `fba_shipment_summaries`.** The row stays on the
+FBA Shipments tab, stays in this block's CSV, and the units line still counts
+it. 1,717 units really did ship to Amazon CA and really have no item detail;
+what changes is whether that counts as **work**.
+
+- /!\ **AND IT IS THE COGS ALERT'S OWN PATTERN, NOT A SECOND ONE.** The same
+  `x` to dismiss, the same return arrow to restore, the same word
+  **dismissed** (hard rule #1, and rule 3a on the label). `cogsToggleDismiss`
+  has done exactly this for a missing-COGS alert since v4.x.
+- /!\ **THE UNITS LINE IS DELIBERATELY OVER ALL ROWS.** Dismissing a shipment
+  does not give its units item detail, so a figure that shrank on a dismissal
+  would be reporting the judgement as the data (RULES.md #11). It reads
+  **1,717 units with no item detail** whether the seven are dismissed or not.
+- /!\ **AND THE `every shipment has detail` TICK IS NOT DRAWN WHEN THE LIST IS
+  ONLY DISMISSED ROWS** (v10.19). That state reads
+  `✓ nothing left to pull · 7 dismissed`, which is what is true. With no rows
+  at all the line is **byte-identical** to before.
+- `dismiss all 7` sits in the footer and appears only when **more than one**
+  row is still listed as work, so it can never be the whole affordance for a
+  single row. It names the count the operator can see, and it confirms.
+- /!\ **ONE WRITE PER ACTION, NOT PER ROW.** Driven live: dismiss one,
+  restore it, dismiss all seven - **three** saves.
+
+### /!\ IT LIVES IN app_settings, SO THERE IS NOTHING TO RUN
+`fba_detail_dismissed`, an array of shipment ids. *"Amazon will not serve this
+.tsv"* is an operator judgement about a worklist, not a fact about the
+shipment - and the shipment's row is upserted wholesale by every list-CSV
+upload anyway. **Zero schema changes.**
+
+- /!\ **A READ THAT FAILED LEAVES THE SET EMPTY, NOT STALE, AND SAYS SO.**
+  Every row comes back as work and the footer reads `dismissals not read` -
+  over-reporting a gap is recoverable, hiding one silently is not.
+- /!\ **A SAVE THAT DID NOT LAND IS PUT BACK** (v10.19). The set moves first,
+  the refusal reverts it by name, and the **audit entry is written after the
+  save and cannot revert it** - logging is not what decides whether the
+  dismissal happened.
+
+### /!\ AND THE UPLOAD LINE WEARS THE SAME LABEL, SO IT COUNTS THE SAME THING
+`parseFbaShipmentSummary` reports `📥 N need detail` on the upload toast -
+the **same words** this block uses (rule 3a). Left counting every row, the
+toast would have said `7 need detail` while the block one row below said
+`nothing left to pull · 7 dismissed`. **That is the v12.51 defect** - *"also
+the info doesn't match"* - reintroduced by the dismissal. It counts the
+worklist, and its clean-state tooltip names the dismissed instead of claiming
+every shipment has its detail.
+
+### Verification
+- `node --check` clean.
+- **Driven in the live page** on the seven real rows: dismissing one taking
+  the head to `6 shipments need detail · 1 dismissed` with the units line
+  **unchanged at 1,717** and the bulk link renaming itself to `dismiss all 6`;
+  restoring it; `dismiss all 7` confirming by count and landing
+  `✓ nothing left to pull · 7 dismissed` with **no `dismiss all` offered and
+  seven restore arrows**; a dismissed row sorting **below** a live one and
+  rendering at half opacity; the header and body cell counts agreeing at 8;
+  the CSV writing a **`Dismissed`** column, seven rows, all `yes`; a refused
+  save leaving the set **exactly where it was** and reporting itself by name;
+  and a failed dismissals **read** showing all seven as work with
+  `dismissals not read` beside them. Console clean.
+- The seven rows, their statuses and their 1,717 units read off the live
+  database, 2026-12-07, as was the fact that the ten recent ones now carry
+  detail.
+
+### Also fixed: the singular read `1 shipment need detail`
+On the same line, pre-existing. It reads `needs` now; the plural is
+untouched, so `test_v1250`'s literal still holds.
+
+### Still open
+- /!\ **THE 7 ARE NOT DISMISSED YET.** `fba_detail_dismissed` does not exist
+  in `app_settings` as of 2026-12-07 - the control is shipped, the click is
+  Jason's.
+- /!\ **AND NOTHING WAS DELETED.** If he wants the seven rows gone from
+  `fba_shipment_summaries` rather than set aside, that is a separate and
+  irreversible step, and it is his to ask for.
+- /!\ **THE FBA SHIPMENTS TAB STILL LISTS THEM.** Its filter is labelled
+  **Missing detail** and means a data fact; this block's **need detail** means
+  a worklist. Two labels, two measures, which is rule 3a satisfied rather than
+  broken - but the drill-in link no longer claims the tab shows *"exactly
+  these rows"*, because it does not.
+- /!\ **THE DISMISSALS ARE COMPANY-WIDE**, like everything else in
+  `app_settings`. The tooltips say so.
+- /!\ **THE AMAZON FBA STATUS TOOLTIP IS STILL FAR TOO LONG** (v12.59 /
+  RULES.md #1). Promised to Jason, not done.
+- Everything on the v12.88 list.
 
 ## v12.88 - the seven presets are yours, so a restore brings back YOUR numbers
 

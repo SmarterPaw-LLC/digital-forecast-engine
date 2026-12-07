@@ -466,10 +466,23 @@ eq("F5a and the only other caller is the region toggle",
 ok("loadUploadRegionsHidden()" in _all,
    "F5b and the region setting is read before the first grid is drawn")
 
-# The rail span stays display-only; the settings writers live elsewhere.
+# The rail RENDERS; it does not write. v12.89 put one deliberate write in
+# this 48-function span - an operator clicking "dismiss" on the missing-detail
+# worklist - so the byte-range test is re-pointed at what it meant: no
+# RENDERER writes, and the one write in the span is named rather than tolerated.
 _rail = js[js.index("function _dzFmtRange"):js.index("function renderAllDzRecentUploads")]
-ok(".upsert(" not in _rail and ".update(" not in _rail,
-   "F6 the rail span contains no write")
+_rw = re.findall(r"\.(?:upsert|update)\(", nocomment(_rail))
+eq("F6 the rail span holds exactly one write", len(_rw), 1)
+ok("fba_detail_dismissed" in nocomment(fn("fbaDetailDismSave"))
+   and ".upsert(" in nocomment(fn("fbaDetailDismSave")),
+   "F6a and it is v12.89's dismissal - an operator judgement about a worklist, "
+   "not a coverage grid writing a setting")
+_rend = "".join(nocomment(fn(n)) for n in
+                ["renderDzRecentUploads", "uploadCoverageHtml", "uploadCoverageFetch",
+                 "renderUploadCoverage", "renderAllUploadCoverage", "fbaDetailGapHtml",
+                 "feeSettleHtml", "uploadCoverageRetryHtml"])
+ok(".upsert(" not in _rend and ".update(" not in _rend,
+   "F6b /!\ and NO renderer or fetcher on the rail writes anything")
 
 eq("F7 version chip", len(re.findall(r">v\d+\.\d+ · [\d-]+<", s)), 1)
 
