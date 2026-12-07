@@ -97,6 +97,14 @@ second table that looks like the one below it.
   **again unmoved**; the panel closing to nothing; and the signed-out refusal
   reaching **both** notes. Console clean but for the pane's expected 401s.
 
+### Also fixed: the name box offered a channel we do not sell to
+Jason: *"why is this the helper text here?"* The placeholder read
+`Club, Farm & Feed...`, which I invented in v12.86 - three trade channels
+in a list, none of them ours, in a box whose whole job is to take a REAL
+route name. A placeholder that looks like a value is worse than none. It
+reads `Channel name...`, which is the control's own vocabulary and invents
+nothing.
+
 ### Still open
 - /!\ **THE SEVEN FBA 2023 ROWS ARE STILL NOT DISMISSED** (v12.89).
 - /!\ **A CUSTOM ROUTE STILL HAS NO DEFAULT** (v12.88), so removing one is
