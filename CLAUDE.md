@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.99** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.100** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,59 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.100 - the table says what is missing, and one click puts it back
+
+- **Jason, 2026-12-07, on v12.99:** *"the other channels are still missing"*
+
+### /!\ v12.99 STOPPED THE BLEEDING AND LEFT HIM WITH THE WOUND
+The removals he had already made were company-wide and real, and the
+recovery I gave him was **a sentence in chat**: press `+ Add channel`, then
+click each of the six. The screen itself said nothing - card 4 rendered a
+one-route set as though that were the configuration - and `+ Add channel`
+reads like *make a new one*, not *put back what you had*.
+
+    4 . Gross margin by channel      [+ Add channel] [Reset] [Defaults]
+    Chewy (1P)  we invoice  52 ...
+    /!\ 6 routes missing   restore all 6
+
+- /!\ **SHIP THE CONTROL WHERE THE PROBLEM IS.** A correct diagnosis that
+  cannot act is not a fix - it is the thing that cost four rounds on one FBA
+  view, and it cost two here.
+- /!\ **IT IS NOT A `bit` ON `costingRenderNote`.** That note collapses
+  everything past the first into `+N more` behind a tooltip, which is where a
+  diagnosis goes to be unactionable - and this one has a control on it.
+- /!\ **AND IT IS v12.89'S FOOTER, NOT A SECOND PATTERN.** `dismiss all 7`
+  on the FBA detail block appears only when there is something to do, names
+  the count the operator can see, and confirms. Same shape here, down to the
+  singular reading `restore it` rather than `restore all 1`.
+- /!\ **ONE WRITE PER ACTION, NOT ONE PER ROUTE** (v12.89). The state change
+  is `costingChanRestore(key)` and nothing else; `costingChanAddPreset` saves
+  and repaints after one, the link after however many. Two copies of that
+  splice is how the per-route add and the restore-all start disagreeing
+  about seed position (hard rule #1).
+- The line tells the two cases apart on its tooltip, because they are two
+  different facts: **not in the channel set** (removed, company-wide) and
+  **not costed for this product** (hidden, v12.99).
+
+### Verification
+- `node --check` clean - the eleven costing suites green
+  (55 / 141 / **98** / 176 / 150 / 92 / 52 / 38 / 103 / 70 / 116), `test_v1275`
+  gaining B4d/B4e - the add and the restore-all must BOTH go through the one
+  state change rather than round it.
+- **Driven in the live page in his own state** - the shared set spliced down
+  to Chewy alone, no product loaded: the line reading
+  `/!\ 6 routes missing  restore all 6` with every one named on the tooltip,
+  one click restoring **all seven in seed order**, the table going to **7
+  rows**, and the line clearing itself. With a product loaded and one route
+  hidden it reads `1 route missing  restore it` and the tooltip says
+  **not costed for this product** instead.
+
+### Still open
+- /!\ **THE RESTORE IS STILL HIS CLICK, NOT AUTOMATIC.** Nothing records
+  which product a pre-v12.99 removal was made from, so they cannot be
+  migrated into `offBy` - but they are now visible and one click away.
+- /!\ **v12.97 - v12.100 HAVE NO SUITE OF THEIR OWN YET.**
+- Everything on the v12.99 list.
 ## v12.99 - removing a route is per PRODUCT, not for the whole company
 
 - **Jason, 2026-12-07:** *"i removed the channels for one product and now

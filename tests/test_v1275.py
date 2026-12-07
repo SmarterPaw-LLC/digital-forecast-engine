@@ -202,13 +202,19 @@ ok("targetPct: COSTING_TARGET_DEFAULT" in add_fn,
    "B4  a channel added by hand gets the same default")
 # /!\ AND A RESTORED PRESET COPIES THE SEED, which B3b has just pinned at that
 # same default - so it inherits the guarantee rather than re-spelling it.
-pre_fn = fn_flat("costingChanAddPreset")
+# v12.100 - the copy moved into costingChanRestore, which is the ONE state
+# change behind both the per-route add and the restore-all link. The
+# guarantee follows it, and B4d requires the caller to go through it.
+pre_fn = fn_flat("costingChanRestore")
 # v12.88 - the restore source is costingDefaults(), which with nothing saved
 # IS the seed B3b pins and after an edit is Jason's own set. Either way the
 # route comes back whole, from one place.
 ok("defs[mine]" in pre_fn and "costingDefaults()" in pre_fn,
    "B4b  and a restored preset is copied from the defaults, seeded by B3b")
 eq("B4c  not rebuilt field by field", pre_fn.count("targetPct:"), 0)
+eq("B4d  and the add goes through it, never round it",
+   fn_flat("costingChanAddPreset").count("costingChanRestore("), 1)
+eq("B4e  as does restore-all", fn_flat("costingChanRestoreAll").count("costingChanRestore("), 1)
 
 calc = fn_flat("costingRowCalc")
 ok("costingTargetFor(ch)" in calc, "B5  the row calc reads the ROW's target")

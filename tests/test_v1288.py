@@ -80,6 +80,8 @@ CORE = (chr(10)).join([
     fn_flat("costingChanMissing"),
     fn_flat("costingChanAdd"),
     fn_flat("costingChanAddRender"),
+    fn_flat("costingChanRestore"),
+    fn_flat("costingChanRestoreAll"),
     fn_flat("costingChanAddPreset"),
     fn_flat("costingChanAddCustom"),
     fn_flat("costingChanRemove"),
@@ -377,7 +379,10 @@ eq("E2  one writer of costing_channel_defaults",
 # /!\ AND THE THREE RESTORE PATHS READ costingDefaults(), NOT THE CONSTANT.
 # A fourth reader of the constant is how a restore starts disagreeing with the
 # defaults page that claims to govern it.
-for fn in ("costingChanMissing", "costingChanAddPreset", "costingChanReset"):
+# v12.100 - costingChanAddPreset is a one-line caller of costingChanRestore
+# now, which is where the copy lives, so the reader list follows the state
+# change rather than the button that triggers it.
+for fn in ("costingChanMissing", "costingChanRestore", "costingChanReset"):
     body = fn_flat(fn)
     ok("costingDefaults()" in body, "E3  %s reads the defaults" % fn)
     eq("E3b and %s never reads the constant" % fn, body.count("COSTING_CHANNEL_SEED"), 0)
