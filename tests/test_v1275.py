@@ -518,15 +518,20 @@ eq("F8  no title and no brand never opens the card", F["blank"]["opened"], None)
 eq("F8b nor reaches the writer", F["blank"]["saved"], 0)
 ok(F["blank"]["note"].startswith("⚠"), "F8c and says what is missing")
 
-eq("F9  an existing product goes to the writer too", F["existing"]["saved"], 1)
+# v12.97 - /!\ AN EXISTING PRODUCT IS NOT SAVED FROM HERE ANY MORE: THE
+# BUTTON OPENS THE CARD AND STOPS. Jason: "the 'update product' shouldn't be
+# necessary, and should just open the product card instead." MSRP and the FG
+# cost carry onchange="costingQuoteSave()" now, so there is nothing left for a
+# second Save to do - and F9 is that as an assertion rather than a claim.
+eq("F9  /!\ an existing product reaches NO writer", F["existing"]["saved"], 0)
 eq("F9b opened on its own id", F["existing"]["opened"], "SP-0001")
 eq("F9c the picker stays where it was", F["existing"]["sel"], "SP-0001")
 eq("F9d and is not refilled", F["existing"]["refill"], 0)
 # /!\ AN EXISTING PRODUCT'S TITLE IS NOT OVERWRITTEN from this tab's box - the
 # Title field is for a NEW product and is hidden once one is picked.
 eq("F9e its title is left alone", F["existing"]["title"], "")
-ok(F["existing"]["note"].startswith("✓ Saved to SP-0001"),
-   "F9f and the note names it", F["existing"]["note"])
+ok("card open for SP-0001" in F["existing"]["note"],
+   "F9f and the note says what it did", F["existing"]["note"])
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nG. One button, and it says which of the two things it does")
@@ -534,8 +539,16 @@ print("\nG. One button, and it says which of the two things it does")
 eq("G1  there is one save control on the tab", s.count('id="cst-save-btn"'), 1)
 onp = fn_flat("costingOnProduct")
 ok("cst-save-btn" in onp, "G1b whose label follows the picker")
-ok("Update product" in onp and "Create product" in onp,
+ok("Open product card" in onp and "Create product" in onp,
    "G1c naming both states")
+# v12.97 - /!\ AND THE CREATE TOOLTIP IS A DECLARED PAIR. costingOnProduct
+# swaps it for the open-the-card one, so it has to be able to put the markup's
+# own title back - and the two spellings may never drift (the v10.22 rule).
+tip = re.search(r'id="cst-save-btn"[^>]*title="([^"]*)"', s).group(1)
+decl = re.search(r"const COSTING_CREATE_TIP = ([\s\S]*?);" + chr(10), js).group(1)
+built = "".join(a or b for a, b in re.findall(r"'([^']*)'|" + chr(34)
+                                              + "([^" + chr(34) + "]*)" + chr(34), decl))
+eq("G1d the markup title and COSTING_CREATE_TIP are the same string", built, tip)
 pick_fn = fn_flat("costingFillProductPicker")
 # v12.78 - "+ New product" was an OPTION in a <select>; the searchable box
 # expresses the same state as an EMPTY box, which is why costingProductSel

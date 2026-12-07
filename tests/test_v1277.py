@@ -752,7 +752,14 @@ eq("I3b and never updates the column itself",
 eq("I4  one audit action for the column", js.count("logAudit('product.case_qty'"), 1)
 
 saver = fn_flat("costingSaveAsProduct")
-eq("G1  both save paths carry the quote", saver.count("costingSaveQuoteFields("), 2)
+# v12.97 - /!\ THE UPDATE PATH IS GONE, so there is ONE path that writes:
+# the create. An existing product opens the card and writes nothing, because
+# MSRP and the FG cost now save themselves on change.
+eq("G1  the create path carries the quote", saver.count("costingSaveQuoteFields("), 1)
+ok("await openProductModal(inp.mid);" in saver,
+   "G1e  and an existing product just opens the card")
+eq("G1f  which writes nothing itself",
+   saver[:saver.index("const title =")].count("costingSaveQuoteFields("), 0)
 # /!\ ORDER MATTERS ON THE CREATE PATH: costingOnProduct REFILLS these boxes
 # from the catalogue, so running it first would read back the nulls this write
 # is about to fix.

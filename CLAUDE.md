@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.96** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.97** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,94 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.97 - MSRP and the FG cost save themselves. The button opens the card.
+
+- **Jason, 2026-12-07:** *"when i set an msrp, why do i have to click 'update
+  product' which then opens the product card, and click save again? it should
+  just save. the 'update product' shouldn't be necessary, and should just open
+  the product card instead."* Then, on v12.96: *"if i update msrp - it does not
+  save"* - correct, and this is that.
+
+### /!\ FOUR BOXES ON THIS CARD ALREADY SAVED THEMSELVES. THESE TWO DID NOT.
+`cst-size`, `cst-upc`, `cst-cbm` and `cst-run` have carried
+`onchange="costingQuoteSave()"` since v12.80. MSRP and the FG cost - the two
+figures the whole tab is built on - carried `oninput` handlers that only
+re-rendered. **There is no way to read that off the screen**, which is the
+v12.80 defect exactly, two boxes further left.
+
+    <input id="cst-msrp" ... oninput="costingRenderOut()" onchange="costingQuoteSave()">
+    <input id="cst-fg"   ... oninput="costingFgTyped(this)" onchange="costingQuoteSave()">
+
+`change`, not `input`: one write per committed edit (the v12.78 rule).
+`products.msrp` and `product_cogs.landed_cost` join the payload, and
+**absent still means untouched** (v12.04) - a blank box is left out of the
+object rather than written as a null over a real figure.
+
+### /!\ AND WRITING landed_cost WITHOUT RE-DERIVING IS A STALE COST EVERYWHERE
+`amazon_cogs`, `dtc_cogs` and `chewy_cogs` are **derived from** `landed_cost`
+(`COGS_DERIVED_INPUTS`). Saving the FG cost and leaving them standing would put
+a stale COGS on every channel P&L, Break-Even and margin surface in the app.
+
+- /!\ **AND A TOTAL THE OPERATOR OVERRODE IS LEFT EXACTLY WHERE IT IS.**
+  `cogsIsOverride` is the test; the note names what it kept rather than moving
+  a figure silently (v10.19).
+- /!\ **WITH NO STORED ROW IN HAND, `landed_cost` GOES DOWN ALONE.** On a fresh
+  create the product card's own Save has already written all ten blocks, and
+  re-deriving off a row we have not got would put the FG cost on its own into
+  `amazon_cogs` - a figure with no fulfilment in it at all.
+
+### /!\ THE DERIVATION WAS SPELLED THREE TIMES AND THIS NEEDED A FOURTH
+`sumDerived` in the Products grid, `sumOrNull` in the product card's live
+recompute, and `sum` inside `pfCogsLoad` - differing in rounding and in whether
+an empty stack is `null` or `undefined`. **That divergence IS the bug**
+(hard rule #1), so all four go through one `cogsDerived(row, field)`, off a
+ROW rather than off the DOM, carrying v6.20's `landed_cost` gate and returning
+**null, never 0** (RULES.md #11). `COGS_OVERRIDE_TOL` is declared once.
+
+- /!\ **AND ONE READING OF EACH BOX WHILE IT WAS OPEN.** The writer read
+  `cst-msrp` and `cst-fg` again with `costingNum`, beside the
+  `costingInputs()` that already reads exactly those two. Same accessor and
+  the same box, so no figure could differ today - but two readings of one
+  number is **v12.77's E9 one card over**, and `test_v1277` H3b pins the FG
+  box at one reader. Both come off `costingInputs()`.
+
+### /!\ AND THE BUTTON JUST OPENS THE CARD
+    was:  💾 Update product   -> opens the card, fills it, saves it again
+    is:   📋 Open product card -> opens the card
+
+With MSRP and the FG cost saving themselves there is nothing left for a second
+Save to do, and pressing two of them for a figure already typed IS the
+complaint. `💾 Create product` is unchanged - creating still goes through
+`saveProduct`, the one products writer, exactly as in v12.75.
+
+### Verification
+- `node --check` clean - the eleven costing suites green.
+- **Driven in the live page**: `cogsDerived` returning **5.3235 / 3.45 / 2.35**
+  off a real block set, **null** with `landed_cost` cleared, null on an empty
+  stack and on an unknown field; `cogsIsOverride` **false** on an absent total,
+  **false** on a match and on a 0.0035 drift, **true** at 9.99, with
+  `COGS_OVERRIDE_TOL` at 0.005; and both boxes reporting
+  `onchange="costingQuoteSave()"`.
+
+### Still open
+- /!\ **FIVE MORE `sumOrNull` SPELLINGS SURVIVE, DELIBERATELY.** The CSV-import
+  and COGS-sync paths (five sites in the 46xxx range) have never gated on
+  `landed_cost`, so routing them through `cogsDerived` would **add** v6.20's
+  gate and change what five surfaces write. That is a measured behaviour change
+  on surfaces nobody reported, so it is written down rather than ridden in
+  behind this release (the v12.55 rule).
+- /!\ **`products.wholesale` IS NO LONGER WRITTEN FOR AN EXISTING PRODUCT.**
+  The old Update path took the first wholesale route's price down with it, and
+  that path is gone. **The create path still writes it**, off
+  `costingPrimaryPrice()`, exactly as in v12.75 - and it is on the product
+  card either way.
+- /!\ **THE CREATE TOOLTIP IS SPELLED TWICE** - in the markup and in
+  `COSTING_CREATE_TIP`, because `costingOnProduct` swaps it for the
+  open-the-card one and has to be able to put it back. A declared pair, pinned
+  by the suite so the two cannot drift (the v10.22 precedent).
+- /!\ **v12.97 HAS NO SUITE OF ITS OWN YET.**
+- Everything on the v12.96 list.
 
 ## v12.96 - ONE number called Fees & deductions, always off GM $
 
