@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.87** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.88** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,89 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.88 - the seven presets are yours, so a restore brings back YOUR numbers
+
+- **Jason, 2026-12-07**, on card 4: *"give me a settings where i can set
+  defaults for each of these"*
+
+### /!\ v12.86 MADE A REMOVED ROUTE RESTORABLE AND RESTORED IT FROM A CONSTANT
+`COSTING_CHANNEL_SEED` is what this **file** was written with - pet specialty
+at 60%, two-step at 50/30, Chewy at 53/23. So re-adding a route, or resetting
+the set, replaced whatever he had agreed with a retailer with whatever I had
+typed in a source file. The seed is a starting point; it is not his terms.
+
+    Settings -> 🧮 Costing channel defaults
+    Channel               Basis        Retailer %  Distrib %  Deduct from  ...
+    Pet specialty retail  we invoice   [66    ]    [     ]    the standard cost-out
+    Chewy (1P)            we invoice   [53    ]    [     ]    Chewy rebate invoices
+
+### /!\ AND EDITING A DEFAULT DOES NOT MOVE THE LIVE TABLE
+This is the whole design, and it is what stops Settings becoming a second way
+to edit card 4 - one concept on two surfaces, which is the divergence hard
+rule #1 exists to prevent. The defaults are where a restore draws **from**;
+the working set is what is on the card.
+
+| | |
+|---|---|
+| `+ Add channel` restores a route | **at its default**, not the constant |
+| `↺ Reset channels` on the card | the whole set back to **his** defaults |
+| `↺ Built-in seven` in Settings | the **defaults** back, table untouched |
+
+- /!\ **ABSENT IS THE BUILT-IN SEVEN, NOT AN EMPTY SET** (v11.16). Nothing has
+  saved `costing_channel_defaults` yet, so a read answering with `[]` would
+  empty the picker and the reset for everyone on their first load. The first
+  edit forks the seven into a saved set of his own; until then the constant
+  **is** the answer, so nothing moves today.
+- /!\ **A DEFAULT IS A WHOLE ROUTE, NOT A RATE** - its basis, both margins,
+  where its deduction comes from and at what rate, its target and the COGS
+  field it is judged on. A rate without the basis it is charged on is not a
+  figure at all, which is the rule v12.84's per-route overrides run on.
+- /!\ **BLANK IS STILL A GAP, NOT A ZERO** (RULES.md #11). Grocery & mass and
+  Discount retailers default with **no** retailer margin, exactly as they
+  seed, because the rate is not known here.
+- The basis still carries its deduction source with it, the same pairing
+  `costingChanEdit` holds - a marketplace's deduction is its own fee, a trade
+  route's comes from the standard cost-out (the v12.46 defect, one surface
+  over).
+- **Two resets, a click apart, are told apart by what they name.** The card's
+  is destructive and says so; the Settings one says the table is not touched.
+
+### /!\ AND THE LOADER ASKS FOR THE KEY IT READS
+`costing_channel_defaults` is in the `in('key', ...)` list. v12.79 shipped a
+migration that read a key the query never requested - green in the suite that
+drove the function, dead on the tab that used it - and `test_v1279` E2f exists
+because of it.
+
+### Verification
+- `node --check` clean.
+- **Driven in the live page**: the defaults reading as the built-in seven
+  before anything is saved; the editor forking them on the first edit with
+  `COSTING_CHANNEL_SEED` itself **still at 60**; pet specialty set to 66 and
+  Chewy's target to 48 with the live table **byte-identical across both**;
+  then pet specialty removed and re-added **at 66, in position 0**;
+  `↺ Reset channels` returning the whole set to his defaults (pet 66, Chewy
+  target 48); and `↺ Built-in seven` putting the defaults back to 60 while
+  the table stayed exactly as it was. The section renders in the Settings
+  `.ds` card pattern, and the signed-out pane reports the save refusal **by
+  name** rather than reading as saved (v10.19).
+
+### Also fixed: a sweep failure that was about the calendar
+`test_v1137` A7b asserted `seaForwardAvg({blended_daily: 0}, 30) > 1` - a
+forward window read from **today**, so it went red the week the holiday peak
+slid out of it. An assertion about the calendar wearing the name of one about
+the curve. Its own comment says what it meant - *"the weight is a property of
+the CURVE, not of the rate"* - so it now requires the multiplier on a row
+doing nothing to **equal** the one on a row doing 999/day, which is true on
+any date.
+
+### Still open
+- /!\ **THE DEFAULTS ARE COMPANY-WIDE, LIKE EVERYTHING ELSE ON THIS TAB.**
+  `app_settings`, shared with everyone signed in.
+- /!\ **A CUSTOM ROUTE HAS NO DEFAULT.** The Settings table holds the seven;
+  a channel added by name is not in it, so removing one is still final.
+- /!\ **THE ROLL-UP AND THE LADDER ARE STILL NOT IN THE EXPORT** (v12.87).
+- Everything on the v12.87 list.
 
 ## v12.87 - the export asks for a format and which sections, and Excel reads it
 

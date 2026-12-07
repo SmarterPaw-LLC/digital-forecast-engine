@@ -209,6 +209,13 @@ out.a6_finite  = [seaForwardAvg(R, 0), seaForwardAvg(R, 30), seaForwardWeight(R,
 // whose Need is 0.
 out.a7_zeroVel     = forwardSeaDemand({ blended_daily: 0 }, 30);
 out.a7_zeroVelAvg  = seaForwardAvg({ blended_daily: 0 }, 30);
+// /!\ AND THE RATE MAY NOT MOVE IT. "> 1" was the old test and it reads the
+// forward 30 days from TODAY, so it went red the week the holiday peak slid
+// out of that window - an assertion about the calendar wearing the name of
+// one about the curve. The property is that the multiplier is the SAME on a
+// row doing nothing and a row doing 999/day, which is what "a property of the
+// CURVE, not of the rate" means and is true on any date.
+out.a7_busyAvg     = seaForwardAvg({ blended_daily: 999 }, 30);
 console.log(JSON.stringify(out));
 """)
 
@@ -225,7 +232,10 @@ eq('A6b seaForwardAvg(r, 0) does not divide by zero', A['a6_zeroAvg'], 1)
 eq('A6c a negative horizon weighs 0', A['a6_negW'], 0)
 ok(A['a6_finite'], 'A6d no NaN or Infinity escapes')
 eq('A7 a zero-velocity row needs nothing', A['a7_zeroVel'], 0)
-ok(A['a7_zeroVelAvg'] > 1, 'A7b but still reports its multiplier', A['a7_zeroVelAvg'])
+eq('A7b but still reports its multiplier, and the RATE does not move it',
+   A['a7_zeroVelAvg'], A['a7_busyAvg'])
+ok(isinstance(A['a7_zeroVelAvg'], (int, float)) and A['a7_zeroVelAvg'] > 0,
+   'A7c and it is a real multiplier, never 0', A['a7_zeroVelAvg'])
 
 # ---------------------------------------------------------------------------
 # B. The trend label.
