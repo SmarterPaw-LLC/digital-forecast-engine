@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.90** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.91** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,75 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.91 - the margin BEFORE deductions is on the card, beside the one after
+
+- **Jason, 2026-12-07**, after four turns of me answering the wrong question:
+  *"i don't know what numbers were talking about and i don't think you do
+  either. 15% is amazon referral fee. we are talking about the GM% for amazon,
+  and you are putting fees before GM%."* Then: *"that's explicity what i asked
+  you about chewy earlier. the 60%. jesus christ"*
+
+### /!\ HIS FIRST QUESTION WAS THIS, AND I ANSWERED IT WITH CONVERSION MATH
+*"should the GM% be before or after fees? i've been using a 60% target GM% for
+chewy before deductions... is that incorrect?"* The answer was **no, he is
+right** - a gross margin is price less cost, and the card's `GM %` column
+subtracts deductions first. Instead of saying the column was mislabelled I
+spent four turns converting his 60% into the card's basis, which produced a
+12% "target" for Amazon and read as nonsense because it was.
+
+### /!\ AND `GM %` IS NOT RENAMED, BECAUSE THAT NAME IS NOT THIS CARD'S
+`CHEWY_MEASURE_VOCAB` declares `GM $/u` as *"Price/ea less allowances less
+COGS"*, and that after-allowance meaning renders on the Chewy Cost tab, the
+Chewy Ads tab, the Walmart P&L, BE ROAS, BE ACOS and LTV. Redefining it here
+would move six surfaces nobody asked about. **Rule #3 forbids qualifying an
+existing term**, so the new quantity gets its own name:
+
+    Unit cost   Margin before deduct   GM $/u   GM %   Target %   Max cost
+    $2.08              58.4%           $1.7661  35.4%    40%      $1.8481
+
+| | at $9.99 MSRP, $2.08 cost | |
+|---|---|---|
+| Chewy, 50% off MSRP, 23% allowances | **58.4%** before | 35.4% after |
+| Amazon (3P), 48% fee share | **79.2%** before | 31.2% after |
+
+- /!\ **ONE DERIVATION, TWO READINGS.** `gmGross` is computed inside
+  `costingRowCalc` beside `gm`, off the same `price` and the same `cost.v`, so
+  the two can never be taken from different inputs (the v12.38 rule). A row
+  with no deduction at all returns the **same number twice**, which is the
+  identity that proves it.
+- /!\ **AND IT IS DELIBERATELY NOT COLOURED AGAINST `Target %`.** The target is
+  the after-deduction test - it is what sets `Max cost` - so colouring this
+  cell against it would say a route passed on a number the target was never
+  set in. `GM %` keeps the colour; this column keeps the figure.
+- /!\ **A ROW THAT CANNOT BE PRICED RETURNS null, NOT 0** (RULES.md #11). The
+  gap path returns `gmGross: null, gmGrossPct: null` and the cell reads the
+  gap, so an unpriced route can never read as a 0% margin.
+- Both tooltips now say which side of the line they sit on, and `Target %`
+  says it is the after-deduction one.
+
+### Verification
+- `node --check` clean.
+- **Driven in the live page**: the header and body cells agreeing at **13**
+  with the column at index 7, between `Unit cost` and `GM $/u`; all seven
+  routes writing a `-grosspct` cell; $9.99 / $2.08 typed into the real boxes
+  returning **47.9% / 36.9%** on pet specialty, **55.7% / 32.7%** on Chewy at
+  its seeded 53%, and **79.2% / 64.2%** on Amazon at its seeded 15%; the new
+  cell carrying **no colour** while `GM %` carries `var(--sp-orange)`; a
+  zero-deduction row returning the two figures **equal**; an unpriced row
+  returning **null**; and the export's flat table at **16 columns against 16**
+  with `margin_before_deduct_pct` at index 10 reading 47.95. Console clean but
+  for the pane's expected 401s.
+
+### Still open
+- /!\ **`Target %` IS STILL STATED AFTER DEDUCTIONS**, so his 60% rule cannot
+  be typed into that column as 60. The card shows both margins now; whether
+  the target should be settable on the before-deduction one is his call and is
+  **not** in this release.
+- /!\ **THE SEVEN FBA 2023 ROWS ARE STILL NOT DISMISSED** (v12.89).
+- /!\ **A CUSTOM ROUTE STILL HAS NO DEFAULT** (v12.88).
+- /!\ **THE ROLL-UP AND THE LADDER ARE STILL NOT IN THE EXPORT** (v12.87).
+- Everything on the v12.90 list.
 
 ## v12.90 - the channel defaults open on card 4, from ONE renderer
 
