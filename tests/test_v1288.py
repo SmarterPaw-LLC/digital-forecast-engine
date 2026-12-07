@@ -59,13 +59,16 @@ def run_node(stem, body):
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
-CORE = NL.join([
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# /!\ ONE LIFT FOR TEN SUITES (RULES.md #24). A helper the shipped
+# costing calc starts calling is one line in _costingcore.py now, not
+# one edit per harness - which is what v12.96 and v12.98 each cost.
+from _costingcore import SPINE
+
+CORE = (chr(10)).join([
+    SPINE,
     fn_flat("esc2"),
-    re.search(r"const COSTING_TARGET_DEFAULT\s*=\s*[^\n]*;", js).group(0),
-    re.search(r"const COSTING_CHANNEL_SEED = \[[\s\S]*?\n\];", js).group(0),
-    re.search(r"const COSTING_BASES = \{[\s\S]*?\n\};", js).group(0),
-    re.search(r"const COSTING_COST_LABELS = \{[\s\S]*?\n\};", js).group(0),
-    "let _costingChannels = null; let _costingDefaults = null;",
     "let _costingDefTimer = null; let _costingChanAddOpen = false;",
     "let _costingLastRows = [];",
     "function costingSaveSoon() {} function costingRenderOut() {}",
@@ -73,11 +76,6 @@ CORE = NL.join([
     "function renderCostingDefaults() {}",
     "function getSB() { return Promise.reject(new Error('offline')); }",
     re.search(r"const COSTING_DEF_FIELDS = \[[\s\S]*?\];", js).group(0),
-    re.search(r"const COSTING_DED_SRC = \{[\s\S]*?\n\};", js).group(0),
-    fn_flat("costingDedSrcOk"), fn_flat("costingDedSrcOf"), fn_flat("costingChanLoad"), fn_flat("costingChanLines"),
-    fn_flat("costingChanClone"),
-    fn_flat("costingChanPrice"),
-    fn_flat("costingChannels"),
     fn_flat("costingDefaults"),
     fn_flat("costingChanMissing"),
     fn_flat("costingChanAdd"),
@@ -89,6 +87,7 @@ CORE = NL.join([
     fn_flat("costingDefEdit"),
     fn_flat("costingDefReset"),
 ])
+
 
 DOM = r"""
 const EL = {};

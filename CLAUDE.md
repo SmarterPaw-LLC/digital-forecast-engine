@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.98** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.99** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,83 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.99 - removing a route is per PRODUCT, not for the whole company
+
+- **Jason, 2026-12-07:** *"i removed the channels for one product and now
+  they are gone for every one. WHY!?!?!"*
+
+### /!\ BECAUSE THE SET WAS ONE SHARED ROW, AND I WROTE IT DOWN FIVE TIMES
+`costing_channels` is a single company-wide `app_settings` row, so the ✕
+spliced the route out of it - for every product, for everyone signed in.
+**v12.94 drew exactly this line for the typed PRICE** (*"a typed price
+belongs to the PRODUCT, not to the route"*) and then left
+*"THE ROUTE SET IS STILL COMPANY-WIDE"* on the **Still open** list of v12.94,
+v12.95, v12.96, v12.97 and v12.98. The confirm said it out loud; a warning on
+a control that should not have been doing that is not a design.
+
+### /!\ AND THE v12.94 SPLIT IS WHAT DECIDES WHICH HALF MOVES
+| | |
+|---|---|
+| a route's **terms** - margin, deduction, target, COGS field | what we agreed with that partner. **Shared, unchanged.** |
+| **which routes** a product goes to market through | **per product** |
+
+    ch.offBy = { 'SP-0055': 1 }       <- keyed the way priceBy is
+
+- /!\ **ONE READER FOR EVERY DISPLAY AND EVERY CALC.**
+  `costingChannelsFor(mid)` is what card 4, the roll-up, the price ladder,
+  the sensitivity strip, the per-oz line, the gap list and the export all
+  read, so a route hidden on a product cannot come back through the one
+  consumer that was missed. `costingChannels()` stays the raw set and is the
+  **editors'** reader - add, restore and the save have to see what is really
+  there (hard rule #1).
+- /!\ **A ROUTE THAT IS ONLY HIDDEN COMES BACK AS IT WAS**, rates and all.
+  It was never removed from the set, so restoring it from the default would
+  quietly discard the terms it is configured with - which is what
+  `+ Add channel` does to a genuinely removed one, correctly, since v12.86.
+- /!\ **AND A CUSTOM ROUTE HIDDEN ON A PRODUCT IS OFFERED BACK TOO.** It is
+  not in the defaults, so filtering those alone would make hiding a custom
+  route final - the v12.88 hole, reintroduced one scope down.
+- /!\ **WITH NO PRODUCT LOADED IT IS STILL THE COMPANY-WIDE REMOVAL**, because
+  there is nothing to key a hide on. The confirm and the tooltip each say
+  which of the two they are (RULES.md #10).
+
+### Verification
+- `node --check` clean - the eleven costing suites green at **unchanged
+  counts** (55 / 141 / 96 / 176 / 150 / 92 / 52 / 38 / 103 / 70 / 116).
+- **Driven in the live page**: grocery & mass and discount hidden on
+  `SP-AAA` leaving it **5 routes** while `SP-BBB` keeps **all seven** and the
+  shared set still holds **all seven**; `costingChanMissing` offering back
+  exactly those two on `SP-AAA` and **nothing** on `SP-BBB`; a restore
+  returning grocery & mass **in seed position with its typed 38% intact** and
+  `offBy` gone entirely; a custom `Club` route hidden on `SP-AAA` still
+  offered back, invisible there and visible on `SP-BBB`; and all eight routes
+  showing with no product loaded.
+
+### /!\ AND THE TEST HARNESSES ARE ON ONE LIFT NOW
+Jason, earlier today: *"what is it going to take to get faster development
+times here."* `tests/_costingcore.py` holds the spine the ten costing suites
+share, and **all ten now read it**. This release is the proof: adding
+`costingChanOff` and `costingChannelsFor` to the spine was **one edit in one
+file**, and five suites that had thrown `ReferenceError` went green on it.
+Before today that was ten edits, and v12.96 and v12.98 each cost exactly
+that. Every suite came through the conversion at its **own original
+assertion count** - the check that nothing was dropped or loosened.
+
+### Still open
+- /!\ **A ROUTE'S RATES ARE STILL COMPANY-WIDE**, deliberately. Setting
+  Chewy to 52% still applies to every product - they are terms with a
+  partner. If a route's margin really does differ by SKU, that is a second
+  change and it is his call.
+- /!\ **A HIDE IS NOT IN THE EXPORT.** The CSV writes the routes the
+  product is costed on, which is the right set; it does not say which were
+  hidden.
+- /!\ **AND THE REMOVALS HE ALREADY MADE ARE COMPANY-WIDE AND REAL.**
+  There is nothing recording which product they were made from, so they
+  cannot be migrated into `offBy`. `+ Add channel` offers every one of them
+  back at its default, which is the recovery and it keeps the surviving
+  routes' rates.
+- /!\ **v12.97, v12.98 AND v12.99 HAVE NO SUITE OF THEIR OWN YET.**
+- Everything on the v12.98 list.
 ## v12.98 - the Chewy row reads what Chewy actually pays us
 
 - **Jason, 2026-12-07:** *"pawty mix already has costing to chewy in the chewy

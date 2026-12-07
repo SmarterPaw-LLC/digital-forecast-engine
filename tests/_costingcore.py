@@ -5,15 +5,16 @@ r"""The Costing tab's calc spine, lifted ONCE for every suite that drives it.
 Jason, 2026-12-07: *"what is it going to take to get faster development times
 here. i've asked repeatedly for buiilds to not take so long"*
 
-/!\ THIS FILE IS THE ANSWER, AND THE MEASUREMENT IS v12.96. The code change
-took about fifteen minutes; re-pointing ELEVEN suites took the rest of the
-day - and the re-point was not about any of their assertions. Each suite
-builds its own harness by lifting shipped functions by NAME, so when
-`costingDedPct` gained a call to `costingDedSrcOf`, nine suites threw
-`ReferenceError` at runtime while `node --check` stayed clean (RULES.md #24),
-and five more needed `costingChanLoad`. Fourteen edits for two new helpers.
+/!\ THIS FILE IS THE ANSWER, AND THE MEASUREMENT IS v12.96 AND v12.98. The
+code change takes about fifteen minutes; re-pointing the suites takes the
+rest of the day - and the re-point is never about any of their assertions.
+Each suite builds its own harness by lifting shipped functions by NAME, so
+when `costingDedPct` gained a call to `costingDedSrcOf`, nine suites threw
+`ReferenceError` at runtime while `node --check` stayed clean (RULES.md #24);
+five more needed `costingChanLoad`; and two releases later eight needed
+`costingMeasuredPrice`. Twenty-two edits for three new helpers.
 
-/!\ AND THEY WERE FOURTEEN COPIES OF ONE LIST. Before this module, the ten
+/!\ AND THEY WERE TWENTY-TWO COPIES OF ONE LIST. Before this module, the ten
 costing suites between them carried **five different regexes** for
 `const COSTING_TARGET_DEFAULT` alone, and each re-spelled the same registry
 block lifts and the same `let` state. That is hard rule #1 in its exact
@@ -22,8 +23,14 @@ against it, which is the v10.60 lesson one directory over.
 
 A new helper in the spine is now ONE line in ONE file:
 
+    import os, sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _costingcore import SPINE
-    CORE = "\n".join([SPINE, fn_flat("whatever this suite also drives")])
+    CORE = (chr(10)).join([SPINE, fn_flat("whatever this suite also drives")])
+
+/!\ `python -I` DROPS THE SCRIPT'S OWN DIRECTORY FROM sys.path, which is why
+every caller inserts it explicitly - the same line `_brandcore`'s ten callers
+carry.
 
 /!\ WHAT IS **NOT** IN HERE, DELIBERATELY:
 - Every stub. `getCostingAllowanceDateRange`, `chewyAllowanceStack`, the DOM
@@ -33,14 +40,18 @@ A new helper in the spine is now ONE line in ONE file:
 - Every pre-version reproduction. `test_v1284` section A, `test_v1293`
   section D and `test_v1281` deliberately run the OLD arithmetic beside the
   shipped one; a shared module cannot hold a function that no longer exists.
-- The cost-line layer and the renderers. `LINES` and `PICKER` are separate
-  strings below so a suite takes what it drives and not the whole tab.
+- `_costingSrcNote`, `_costingLastRows` and `_costingQuoteKept`. Several
+  harnesses declare those inside their own node bodies, and a `let` declared
+  twice in one emitted script is a SyntaxError.
+- The cost-line layer and the renderers. A suite takes the spine and adds
+  what it drives, not the whole tab.
 """
 import io, os, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _src = io.open(os.path.join(ROOT, "index.html"), encoding="utf-8", newline="").read()
 JS = max(re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", _src), key=len)
+NL = chr(10)
 
 
 def fn(name):
@@ -48,13 +59,13 @@ def fn(name):
     i = JS.index("function " + name + "(")
     if JS[max(0, i - 6):i] == "async ":
         i -= 6
-    return JS[i:JS.index("\n}", i) + 2]
+    return JS[i:JS.index(NL + "}", i) + 2]
 
 
 def const_block(name, close):
     """A multi-line `const NAME = ...` up to its own closing line."""
     i = JS.index("const " + name + " = ")
-    return JS[i:JS.index("\n" + close, i) + len(close) + 1]
+    return JS[i:JS.index(NL + close, i) + len(close) + 1]
 
 
 def one_line(name):
@@ -65,11 +76,11 @@ def one_line(name):
 
 
 def fns(*names):
-    return "\n".join(fn(n) for n in names)
+    return NL.join(fn(n) for n in names)
 
 
 # ── the registries every costing harness needs ────────────────────────
-REGS = "\n".join([
+REGS = NL.join([
     one_line("COSTING_TARGET_DEFAULT"),
     const_block("COSTING_TERM_LINES", "];"),
     const_block("COSTING_BASES", "};"),
@@ -81,37 +92,45 @@ REGS = "\n".join([
     one_line("COSTING_CHEWY_FLOOR_PCT"),
 ])
 
-# /!\ ONE DECLARATION OF THE MODULE STATE, INCLUDING THE PIECES A GIVEN SUITE
-# DOES NOT READ. A `let` declared twice in one script is a SyntaxError, so the
-# alternative is each suite declaring its own subset - which is how five
-# spellings of this line appeared in the first place. An unread binding costs
-# nothing; a suite that needs a sixth adds it here.
-STATE = ("let _costingChannels = null; let _costingTerms = null;" + "\n"
-         + "let _costingDefaults = null; let _costingSrcNote = '';" + "\n"
-         + "let _costingLastRows = []; let _costingQuoteKept = '';")
+# /!\ ONE DECLARATION OF THE STATE THE SPINE ITSELF READS, AND ONLY THAT.
+# These three are what every costing CORE was already declaring, in five
+# different spellings of one line.
+STATE = "let _costingChannels = null; let _costingTerms = null; let _costingDefaults = null;"
 
 # ── the deduction spine: what v12.96 moved, and what went red ─────────
-DED = fns(
-    "costingDedSrcOk",
-    "costingChanLoad",
-    "costingChanLines",
-    "costingChanClone",
-    "costingChanPrice",
-    "costingChannels",
-    "costingTerms",
-    "costingNum",
-    "costingTermVal",
-    "costingTermBasis",
-    "costingTermsFlat",
-    "costingTermsPct",
-    "costingChanStack",
-    "costingChanDed",
-    "costingDedSrcOf",
-    "costingDedPct",
-)
+DED = NL.join([
+    fns("costingDedSrcOk",
+        "costingChanLoad",
+        "costingChanLines",
+        "costingChanClone",
+        "costingChanPrice"),
+    # v12.98 - the measured price outranks the derived one, so costingRowCalc
+    # calls this. `chewyCatalogFor` is NOT lifted: costingMeasuredPrice guards
+    # it with `typeof`, so a harness without it answers null and every figure
+    # a suite already measured is unchanged.
+    one_line("COSTING_PRICE_SRC"),
+    fns("costingMoney",
+        "costingMeasuredPrice",
+        # v12.99 - which routes a PRODUCT goes to market through. Every
+        # display and every calc reads costingChannelsFor; costingChannels
+        # stays the raw set the editors need.
+        "costingChanOff",
+        "costingChannelsFor",
+        "costingChannels",
+        "costingTerms",
+        "costingNum",
+        "costingTermVal",
+        "costingTermBasis",
+        "costingTermsFlat",
+        "costingTermsPct",
+        "costingChanStack",
+        "costingChanDed",
+        "costingDedSrcOf",
+        "costingDedPct"),
+])
 
 # ── the product box, because costingInputs reads it (v12.78) ──────────
-PICKER = "\n".join([
+PICKER = NL.join([
     "global.allProducts = global.allProducts || [];",
     fns("prodIsParent",
         "productPickerLabel",
@@ -125,4 +144,4 @@ PICKER = "\n".join([
 # ── the row: one calc behind all three costing surfaces ───────────────
 ROW = fns("costingCostFor", "costingTargetFor", "costingRowCalc")
 
-SPINE = "\n".join([REGS, STATE, DED, PICKER, ROW])
+SPINE = NL.join([REGS, STATE, DED, PICKER, ROW])

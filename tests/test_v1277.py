@@ -89,50 +89,28 @@ def run_node(stem, body):
 
 
 # ── the shipped code, lifted where it sits ────────────────────────────
-CORE = "\n".join([
-    re.search(r"const COSTING_TARGET_DEFAULT = \d+;", js).group(0),
-    const_block("COSTING_TERM_LINES", "];"),
-    const_block("COSTING_BASES", "};"),
-    const_block("COSTING_CHANNEL_SEED", "];"),
-    const_block("COSTING_COST_LABELS", "};"),
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# /!\ ONE LIFT FOR TEN SUITES (RULES.md #24). A helper the shipped
+# costing calc starts calling is one line in _costingcore.py now, not
+# one edit per harness - which is what v12.96 and v12.98 each cost.
+from _costingcore import SPINE
+
+CORE = (chr(10)).join([
+    SPINE,
     LINE_BASES,
     UOM,
     UOM_D,
     LINE_SEED,
     PRESETS,
-    "let _costingChannels = null; let _costingTerms = null; let _costingSrcNote = '';",
     "let _costingLines = null; let _costingLineVals = null;",
     "function costingSaveSoon() { global.SAVES = (global.SAVES || 0) + 1; }",
     "function costingRenderOut() { global.OUTS = (global.OUTS || 0) + 1; }",
-    const_block("COSTING_DED_SRC", "};"),
-    fn_flat("costingDedSrcOk"), fn_flat("costingChanLoad"), fn_flat("costingChanLines"),
-    fn_flat("costingChanClone"),
-    fn_flat("costingChanPrice"),
-    # v12.98 - the measured price outranks the derived one, so the row
-    # calc calls this (RULES.md #24). Without chewyCatalogFor in the
-    # harness it answers null and every figure below is unchanged.
-    re.search(r"^const COSTING_PRICE_SRC = .*$", js, re.M).group(0),
-    fn_flat("costingMoney"),
-    fn_flat("costingMeasuredPrice"),
-    fn_flat("costingChannels"),
-    fn_flat("costingTerms"),
-    fn_flat("costingNum"),
-    fn_flat("costingTermsPct"),
-    re.search(r"^const COSTING_CHEWY_FLOOR_PCT = .*$", js, re.M).group(0), fn_flat("costingDedSrcOf"),
-    fn_flat("costingDedPct"),
-    fn_flat("costingCostFor"),
     # v12.78 - costingInputs reads the product box through one resolver now,
     # so the lift needs it (RULES.md #24: node --check passes a
     # cross-function reference that throws at runtime).
-    fn_flat("prodIsParent"),
     fn_flat("productPickerLabel"),
-    fn_flat("productPickerIndex"),
-    fn_flat("productPickerResolve"),
-    fn_flat("costingProductList"),
     fn_flat("costingProductSel"),
-    fn_flat("costingInputs"),
-    fn_flat("costingTargetFor"),
-    fn_flat("costingRowCalc"),
     fn_flat("costingLines"),
     fn_flat("costingSelVal"),
     fn_flat("costingUomList"),

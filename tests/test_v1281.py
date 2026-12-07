@@ -71,7 +71,15 @@ def run_node(stem, body):
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
-CORE = NL.join([
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# /!\ ONE LIFT FOR TEN SUITES (RULES.md #24). A helper the shipped
+# costing calc starts calling is one line in _costingcore.py now, not
+# one edit per harness - which is what v12.96 and v12.98 each cost.
+from _costingcore import SPINE
+
+CORE = (chr(10)).join([
+    SPINE,
     fn_flat("esc2"),
     re.search(r"const COSTING_LINE_BASES = \{[\s\S]*?\n\};", js).group(0),
     re.search(r"const COSTING_UOM = \{[\s\S]*?\n\};", js).group(0),
@@ -79,47 +87,15 @@ CORE = NL.join([
     re.search(r"const COSTING_RUN_UOM_DEFAULT\s*=\s*[^\n]*;", js).group(0),
     re.search(r"const COSTING_LINE_SEED = \[[\s\S]*?\n\];", js).group(0),
     re.search(r"const COSTING_LINE_PRESETS = \{[\s\S]*?\n\};", js).group(0),
-    re.search(r"const COSTING_TERM_BASES = \{[\s\S]*?\n\};", js).group(0),
-    re.search(r"const COSTING_TERM_BASIS_DEFAULT\s*=\s*[^\n]*;", js).group(0),
-    re.search(r"const COSTING_TERM_LINES = \[[\s\S]*?\n\];", js).group(0),
-    re.search(r"const COSTING_TARGET_DEFAULT\s*=\s*[^\n]*;", js).group(0),
-    re.search(r"const COSTING_CHANNEL_SEED = \[[\s\S]*?\n\];", js).group(0),
-    re.search(r"const COSTING_BASES = \{[\s\S]*?\n\};", js).group(0),
     "let _costingLines = null; let _costingLineVals = null;",
-    "let _costingChannels = null; let _costingTerms = null;",
     "let _costingLastRows = []; let allProducts = []; let cogsByMaster = {};",
     "function costingSaveSoon() {} function costingRenderOut() {}",
     "function costingLadderRender() {}",
     "function costingRenderRows() {} function costingSaveBtnEnable() {}",
     "function costingProductSel() { return { mid: '', raw: '', unresolved: false }; }",
-    fn_flat("costingNum"),
-    re.search(r"const COSTING_DED_SRC = \{[\s\S]*?\n\};", js).group(0),
-    fn_flat("costingDedSrcOk"), fn_flat("costingChanLines"),
-    fn_flat("costingChanClone"),
-    fn_flat("costingChanPrice"),
-    # v12.98 - the measured price outranks the derived one, so the row
-    # calc calls this (RULES.md #24). Without chewyCatalogFor in the
-    # harness it answers null and every figure below is unchanged.
-    re.search(r"^const COSTING_PRICE_SRC = .*$", js, re.M).group(0),
-    fn_flat("costingMoney"),
-    fn_flat("costingMeasuredPrice"),
-    fn_flat("costingChannels"),
-    fn_flat("costingTerms"),
-    fn_flat("costingTermVal"),
-    fn_flat("costingTermBasis"),
     fn_flat("costingTermSetBasis"),
-    fn_flat("costingTermsFlat"),
-    fn_flat("costingTermsPct"),
     fn_flat("costingTermEdit"),
     fn_flat("costingTermsFill"),
-    fn_flat("costingChanStack"),
-    fn_flat("costingChanDed"),
-    re.search(r"^const COSTING_CHEWY_FLOOR_PCT = .*$", js, re.M).group(0), fn_flat("costingDedSrcOf"),
-    fn_flat("costingDedPct"),
-    fn_flat("costingCostFor"),
-    fn_flat("costingInputs"),
-    fn_flat("costingTargetFor"),
-    fn_flat("costingRowCalc"),
     fn_flat("costingLines"),
     fn_flat("costingUomList"),
     fn_flat("costingSelVal"),
