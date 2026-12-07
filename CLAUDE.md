@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.85** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.86** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,51 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.86 - a removed route can be added back
+
+- **Jason, 2026-12-07:** *"on 4, if i add a channel, i should be able to choose
+  the presets (eg pet speciality), or add my own. this way, if i remove a
+  channel i can add it back."*
+
+### /!\ THE ONLY WAY BACK WAS `Reset channels`, WHICH DISCARDS EVERY EDIT
+`+ Add channel` went straight to a `prompt()` for a name, so the only thing it
+could make was a blank wholesale row. A route removed by mistake had to be
+rebuilt by hand - its label, its margin, its deduction source, its target and
+its COGS field - or recovered by resetting the whole set, which takes every
+OTHER route's rates with it. Removing is one click; recovering was neither.
+
+    + Pet specialty retail    + Grocery & mass    [Club, Farm & Feed...] [+ Add]
+
+- /!\ **IT OFFERS WHAT THE SET IS MISSING, NOT THE SEVEN.** A preset already in
+  the set is not listed, because two rows under one key would make every
+  per-key write ambiguous - `costingChanEdit`, the override store and the typed
+  price all address a route by `key`.
+- /!\ **AND A RESTORED PRESET COMES BACK FROM THE SEED, NOT FROM WHAT IT HELD.**
+  Its rates, its typed price and its own selling cost lines went with the row.
+  Bringing them back would restore figures the operator believes they deleted -
+  silently, into a cell they would have to re-check to notice.
+- /!\ **IT GOES BACK WHERE IT BELONGS, NOT ON THE END.** The seed order is the
+  order of the table, so a restored route lands before the first route that
+  seeds after it. A custom channel has no seed position and stays where it was.
+- The name box is still there beside them, so adding one that is not a default
+  is the same one click it was.
+
+### Verification
+- `node --check` clean.
+- **Driven in the live page** on his own state - pet specialty and grocery &
+  mass removed, a custom `Club` added: the picker offers exactly those two,
+  re-adding grocery lands it **before** discount, re-adding pet specialty lands
+  it **first**, pet specialty comes back at its seeded **60%**, `Club` stays
+  last, a preset already in the set is refused, removing Chewy while the picker
+  is open puts Chewy back in the list, and the picker empties to the name box
+  when nothing is missing. Console clean but for the pane's expected 401s.
+
+### Still open
+- /!\ **THE ROLL-UP AND THE LADDER ARE STILL NOT IN THE CSV** (RULES.md #12).
+- /!\ **A REMOVED ROUTE'S OWN RATES ARE GONE, NOT PARKED.** Re-adding it is
+  cheap now; recovering what it was configured with is still not possible.
+- Everything on the v12.85 list.
 
 ## v12.85 - Our price can be typed on the row, and the strip covers 55-70%
 
