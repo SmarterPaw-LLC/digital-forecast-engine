@@ -73,6 +73,9 @@ CORE = NL.join([
     "function costingSaveSoon() {} function costingRenderOut() {}",
     "function costingRenderRows() {}",
     fn_flat("costingNum"),
+    re.search(r"const COSTING_DED_SRC = \{[\s\S]*?\n\};", js).group(0),
+    fn_flat("costingDedSrcOk"), fn_flat("costingChanLines"),
+    fn_flat("costingChanClone"),
     fn_flat("costingChannels"),
     fn_flat("costingTerms"),
     fn_flat("costingTermVal"),
@@ -81,6 +84,12 @@ CORE = NL.join([
     fn_flat("costingTermsPct"),
     fn_flat("costingChanStack"),
     fn_flat("costingChanDed"),
+    "let _costingDefaults = null;",
+    fn_flat("costingDefaults"),
+    "function costingDefSaveSoon() {}",
+    "function renderCostingDefaults() {}",
+    fn_flat("costingChanScopeSet"),
+    fn_flat("costingChanScopeAfter"),
     fn_flat("costingChanTermCell"),
     fn_flat("costingChanTermsClear"),
     fn_flat("costingChanTermsToggle"),
@@ -181,29 +190,29 @@ const other = costingChannels().find(c => c.key === 'discount');
 out.base = costingChanDed(ch);
 
 // five cents a unit for co-op on THIS route only
-costingChanTermCell('pet_specialty', 'coop', 'unit', '0.05');
+costingChanTermCell('live', 'pet_specialty', 'coop', 'unit', '0.05');
 out.own = costingChanDed(ch);
 out.neighbour = costingChanDed(other);
 out.stored = JSON.parse(JSON.stringify(ch.terms));
 
 // /!\ A BLANK INHERITS AND A 0 IS DELIBERATE, and the two must never collapse.
-costingChanTermCell('pet_specialty', 'damages', 'pct', '0');
+costingChanTermCell('live', 'pet_specialty', 'damages', 'pct', '0');
 out.zero = costingChanDed(ch);
 out.zeroRow = costingChanStack(ch).find(r => r.key === 'damages');
-costingChanTermCell('pet_specialty', 'damages', 'pct', '');
+costingChanTermCell('live', 'pet_specialty', 'damages', 'pct', '');
 out.blank = costingChanDed(ch);
 out.blankRow = costingChanStack(ch).find(r => r.key === 'damages');
 
 // clearing drops the set rather than leaving an empty object behind
-costingChanTermsClear('pet_specialty');
+costingChanTermsClear('live', 'pet_specialty');
 out.cleared = costingChanDed(ch);
 out.termsGone = (ch.terms === undefined);
 
 // a junk basis writes nothing at all
-costingChanTermCell('pet_specialty', 'coop', 'nonsense', '9');
+costingChanTermCell('live', 'pet_specialty', 'coop', 'nonsense', '9');
 out.afterJunk = (ch.terms === undefined);
 // and so does a channel that is not in the set
-costingChanTermCell('nope', 'coop', 'unit', '9');
+costingChanTermCell('live', 'nope', 'coop', 'unit', '9');
 out.ghost = costingChannels().some(c => c.key === 'nope');
 console.log(JSON.stringify(out));
 """)
@@ -252,7 +261,11 @@ print("\nD. Census")
 eq("D1  one merged stack", js.count("function costingChanStack("), 1)
 eq("D1b one deduction", js.count("function costingChanDed("), 1)
 ded = fn_flat("costingDedPct")
-eq("D2  costingDedPct goes through it", ded.count("costingChanDed("), 1)
+# /!\ TWO CALLS, ONE DERIVATION. v12.93 added a second stacked source - a
+# route's OWN cost-out lines - and it sums the stack the same way the standard
+# one does, through this helper. What D2b forbids is costingDedPct doing the
+# arithmetic itself, which is what would let the two sources disagree.
+eq("D2  both stacked sources go through it", ded.count("costingChanDed("), 2)
 # /!\ THE TERMS BRANCH MUST NOT ALSO SPELL THE TOTALS ITSELF, or a route with
 # no override and a route with one would answer from two different sums.
 eq("D2b and no longer sums the stack itself", ded.count("costingTermsPct("), 0)

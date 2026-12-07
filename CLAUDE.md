@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.92** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.93** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,123 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.93 - the deduct SOURCE is named, and a route carries its own lines
+
+- **Jason, 2026-12-07:** *"1. i should be able to set all of these as defaults,
+  and i should be able to set different by channel - eg amazon has fees instead
+  of deductions. 2. what is this deduct from? we just went over this - it would
+  be deducted after GM"*
+
+### /!\ (2) THE COLUMN NEVER ASKED WHAT THE RATE IS TAKEN OFF
+`Deduct from` is a rate-SOURCE picker - the standard cost-out, the route's own
+typed rate, or the Chewy rebate invoices - and the header read as *"deducted
+from what"*. He is also right about the order, and the app already does it:
+`costingRowCalc` derives `gm = price - cost` and then `contrib = gm - dedDol`.
+
+- The header is **`Deduct % from`**, with the derivation on the tooltip.
+- /!\ **AND THE `Deduct %` TOOLTIP WAS STILL SAYING `deducted before margin`** -
+  v12.92 renamed the columns and missed it. It names the two measures the
+  deduction sits between now. A5 pins the old wording at zero.
+
+### /!\ (1) AMAZON'S COST-OUT IS FEES, AND THE STACK ONLY HAD TRADE LINES
+A route could carry the five trade lines (cash discount, damages, co-op, OH,
+freight out) and override their RATES. It could not have different LINES. A
+marketplace pays none of those, so Amazon's 48% was one opaque number.
+
+    Deduct % from [its own cost-out lines]              + Add line
+    Line               $/unit   % of price
+    Referral fee                   15.00     x
+    FBA fulfilment     3.2200                x
+    ------------------------------------------
+    Selling cost       $4.7185        47.23%
+
+| at $9.99 / $2.08, Amazon | GM $/u | GM % | Contribution $/u | Contribution % |
+|---|---|---|---|---|
+| one typed 15% | $7.91 | 79.18% | $6.4115 | 64.18% |
+| its own two fee lines | **$7.91** | **79.18%** | $3.1915 | 31.95% |
+
+- /!\ **GM MOVES FOR NOBODY, AND B2 IS THAT AS AN EQUALITY.** A fee is a
+  selling expense, so changing where a route reads its deduction from may move
+  Contribution and may **not** touch the gross margin. That is v12.92 holding
+  through a release that changes the deduction's source.
+- /!\ **AND A ROUTE ON ITS OWN LINES WITH NONE YET IS A GAP, NOT A ZERO**
+  (RULES.md #11). A 0 would read as the best contribution in the table off a
+  stack nobody has entered. C1 drives three shapes of empty and requires all
+  **four** margin fields null and `deduction %` on the gap list. C3 pins the
+  other side: a named line with no rate charges 0 and the row still prices.
+- The source picker lives **in the panel the caret opens**, on every row, so
+  putting Amazon on its own lines does not mean editing a default and resetting
+  the table to pick it up.
+
+### /!\ AND THE DEFAULTS CARRY THE WHOLE ROUTE, WHICH IS THE OTHER HALF
+`COSTING_DEF_FIELDS` held every SCALAR of a route and not its cost-out, so a
+restored route came back without the rates it was configured with. The defaults
+panel gets the **same** disclosure and the **same** stack editor, scoped.
+
+- /!\ **ONE EDITOR OVER TWO STORES, NOT TWO EDITORS** (hard rule #1).
+  `costingChanScopeSet(scope)` picks the store; five writers resolve through
+  it and nothing else about the editor differs. F1 pins one renderer.
+- /!\ **AND THE DEF SCOPE FORKS BEFORE IT MUTATES.** `costingDefaults()` hands
+  back the SEED CONSTANT until something is saved, so an editor that wrote into
+  what it returned would rewrite the built-in seven in place, for everyone,
+  permanently.
+- /!\ **THE OPEN ROW IS KEYED BY SCOPE AND KEY**, because the two panels render
+  one above the other on card 4.
+
+### /!\ SECTION E IS THE TRAP THE DEFAULTS CREATED, AND IT IS A DEEP COPY
+`terms` is an object and `lines` an array, so `Object.assign({}, c)` hands a
+restored row **the default's own object** - and the first rate typed into it
+rewrites the default it was restored from, silently, for everyone. Six sites
+copied a route; all six go through `costingChanClone` now (rule #5), and E5c
+pins the one surviving shallow copy inside the cloner itself.
+
+Driven live: pet specialty's default co-op set to 7%, the route removed,
+restored at **7**, edited to **9**, and the default **still 7**.
+
+### Also fixed, both found by reading rather than by running
+- /!\ **THE PANEL STILL SPANNED 12 COLUMNS.** v12.92 took the channel table to
+  14 and left the colspan where it was. `COSTING_CHAN_COLS` is declared beside
+  the header and G2 requires the header to really have that many.
+- /!\ **AND A CHEWY ROW'S DEDUCT CELL WAS ADDRESSED AS THE `<td>`**, so the new
+  caret in it would have been erased the first time `costingRenderOut` wrote
+  that id - the v12.79 trap, one source over. The figure is a `<span>` inside
+  the cell on every source now.
+
+### Verification
+- `node --check` clean - new `tests/test_v1293.py` (102) - the ten costing
+  suites green (138 / 95 / 174 / 150 / 92 / 52 / 37 / 103 / 70 / 102).
+- /!\ **THE PRE-v12.93 `costingChanStack` IS REPRODUCED BESIDE THE SHIPPED ONE**
+  (section D) and driven over seven override shapes - no override, both bases,
+  a junk basis, a junk rate, a deliberate 0 and a **leftover `lines` array on a
+  route back on the standard**. Byte-identical on all seven.
+- **Driven in the live page** on $9.99 / $2.08: the header and body cells
+  agreeing at **14** with **no duplicate id**; Amazon switched to its own lines
+  reading the **gap** first, then two named fee lines returning
+  **$4.7185 / $3.1915 / 31.95%** with GM **unmoved at $7.91 / 79.18%**; the
+  panel at colspan 14 offering all four sources; the defaults panel at colspan
+  8 with its own stack; a caret on **all seven** rows; the restore isolation
+  above; and `Deduct from` at **zero** occurrences in rendered markup, visible
+  text and every title attribute. Console clean but for the pane's expected
+  401s.
+
+### Still open
+- /!\ **THE LINES BEHIND A ROUTE ARE STILL NOT IN THE EXPORT** (RULES.md #12).
+  The CSV carries each route's deduct % and its SOURCE, so an own-line route is
+  visible there as a number and a name - but not as the lines behind it. That
+  is v12.84's hole, unchanged, now reachable two ways.
+- /!\ **`Target %` IS STILL STATED AFTER DEDUCTIONS** (v12.92), so his 60% rule
+  cannot be typed into that column as 60 and mean a gross margin.
+- /!\ **AN OWN-LINE ROUTE HAS NO PRESET.** Switching to it gives an empty stack
+  and `+ Add line`; the fee names are his to type. Seeding Amazon's three would
+  be inventing rates on a card whose whole rule is not to (RULES.md #11) - but
+  offering the NAMES with no rates is a real option and was not built.
+- /!\ **THE CHEWY, WALMART AND BREAK-EVEN TABS STILL CALL THEIR
+  AFTER-ALLOWANCE FIGURE `GM $/u`** (v12.92).
+- /!\ **THE SEVEN FBA 2023 ROWS ARE STILL NOT DISMISSED** (v12.89).
+- /!\ **A CUSTOM ROUTE STILL HAS NO DEFAULT** (v12.88).
+- /!\ **THE ROLL-UP AND THE LADDER ARE STILL NOT IN THE EXPORT** (v12.87).
+- Everything on the v12.92 list.
 
 ## v12.92 - GM is revenue less COGS. The rest is Contribution.
 

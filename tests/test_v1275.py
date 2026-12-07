@@ -105,6 +105,9 @@ REGS = "\n".join([
 CORE = "\n".join([
     REGS,
     "let _costingChannels = null; let _costingTerms = null; let _costingSrcNote = '';",
+    const_block("COSTING_DED_SRC", "};"),
+    fn_flat("costingDedSrcOk"), fn_flat("costingChanLines"),
+    fn_flat("costingChanClone"),
     fn_flat("costingChannels"),
     fn_flat("costingTerms"),
     fn_flat("costingNum"),

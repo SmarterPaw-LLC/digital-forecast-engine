@@ -73,6 +73,9 @@ CORE = NL.join([
     "function renderCostingDefaults() {}",
     "function getSB() { return Promise.reject(new Error('offline')); }",
     re.search(r"const COSTING_DEF_FIELDS = \[[\s\S]*?\];", js).group(0),
+    re.search(r"const COSTING_DED_SRC = \{[\s\S]*?\n\};", js).group(0),
+    fn_flat("costingDedSrcOk"), fn_flat("costingChanLines"),
+    fn_flat("costingChanClone"),
     fn_flat("costingChannels"),
     fn_flat("costingDefaults"),
     fn_flat("costingChanMissing"),
@@ -376,15 +379,16 @@ for fn in ("costingChanMissing", "costingChanAddPreset", "costingChanReset"):
     ok("costingDefaults()" in body, "E3  %s reads the defaults" % fn)
     eq("E3b and %s never reads the constant" % fn, body.count("COSTING_CHANNEL_SEED"), 0)
 # the constant is still reachable, in exactly the places that RESTORE it
-# /!\ SEVEN READS, AND EVERY ONE PUTS THE SEVEN BACK: the declaration, the
+# /!\ EIGHT READS, AND EVERY ONE PUTS THE SEVEN BACK: the declaration, the
 # two "nothing saved yet" fallbacks (costingChannels / costingDefaults), the
-# fork on the first default edit, the Settings reset, and the loader's two -
-# an invalid saved set and a read that could not complete. An eighth is a new
-# place deciding what a route starts as, which is what this release moved.
+# fork on the first default edit, the Settings reset, the loader's two - an
+# invalid saved set and a read that could not complete - and v12.93's scoped
+# stack editor, which forks the same way costingDefEdit does because it writes
+# the same store. A NINTH is a new place deciding what a route starts as.
 eq("E4  the constant is read only where the seven are restored",
-   js.count("COSTING_CHANNEL_SEED"), 7)
+   js.count("COSTING_CHANNEL_SEED"), 8)
 for holder in ("costingChannels", "costingDefaults", "costingDefEdit",
-               "costingDefReset", "costingSettingsLoad"):
+               "costingDefReset", "costingSettingsLoad", "costingChanScopeSet"):
     ok("COSTING_CHANNEL_SEED" in fn_flat(holder),
        "E4b %s is one of them" % holder)
 
