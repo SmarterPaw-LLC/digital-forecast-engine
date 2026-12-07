@@ -92,6 +92,7 @@ CORE = "\n".join([
     REGS,
     "let _costingChannels = null; let _costingTerms = null; let _costingDefaults = null;",
     fn_flat("costingDedSrcOk"), fn_flat("costingChanLines"), fn_flat("costingChanClone"),
+    fn_flat("costingChanPrice"),
     fn_flat("costingChannels"), fn_flat("costingDefaults"), fn_flat("costingTerms"),
     fn_flat("costingNum"),
     const_block("COSTING_TERM_BASES", "};"),

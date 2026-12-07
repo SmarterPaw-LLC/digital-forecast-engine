@@ -95,6 +95,7 @@ CORE = "\n".join([
     const_block("COSTING_DED_SRC", "};"),
     fn_flat("costingDedSrcOk"), fn_flat("costingChanLines"),
     fn_flat("costingChanClone"),
+    fn_flat("costingChanPrice"),
     fn_flat("costingChannels"), fn_flat("costingTerms"), fn_flat("costingNum"),
     const_block("COSTING_TERM_BASES", "};"),
     re.search(r"const COSTING_TERM_BASIS_DEFAULT\s*=\s*[^\n]*;", js).group(0),

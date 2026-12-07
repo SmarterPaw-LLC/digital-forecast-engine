@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.93** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.94** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,64 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.94 - a typed price belongs to the PRODUCT, not to the route
+
+- **Jason, 2026-12-07:** *"i selected a new product and it carried over what
+  i'd put for other products - why? this is an awful UX"*
+
+### /!\ HE IS RIGHT AND IT IS MINE, FROM THREE RELEASES AGO
+v12.85 hung the typed price on the CHANNEL as `ch.ownPrice`, and
+`costing_channels` is company-wide `app_settings`. So $12.15 to Chewy for one
+SKU went on pricing **every other SKU costed on this tab**, for everyone signed
+in, with nothing on screen saying whose price it was. His screenshot is a
+product with **no MSRP at all** showing a typed $3.50 and $12.15.
+
+It was on both v12.85's and v12.84's **Still open** lists - *"a typed price is
+per route, not per product"* - written down and left standing.
+
+    ch.ownPrice = 12.15          ->   ch.priceBy = { 'SP-0055': 12.15 }
+
+### /!\ AND THE REST OF THE ROUTE STAYS SHARED, DELIBERATELY
+A retailer margin, a deduction, a target and the COGS field are the TERMS we
+agreed with that partner and they do not change by SKU. What we invoice for
+ONE product does. That is the line this release draws, and it is the only one
+it moves.
+
+- /!\ **WITH NO PRODUCT RESOLVED THE BOX IS DISABLED, WITH THE REASON**
+  (RULES.md #10). There is nothing to key a price on, and writing it anywhere
+  would be the defect again. `costingChanPriceSet` refuses as well, so the
+  guard is not only the attribute.
+- /!\ **A v12.85 `ownPrice` IS DROPPED, NOT CARRIED FORWARD.** It is one
+  product's invoice price with nothing recording which product, so keeping it
+  would go on pricing every other SKU. The drop lives in `costingChanClone`,
+  which **every** route copy in the file runs through, the loader's included.
+- /!\ **AND THE WRITER RE-RENDERS THE OUTPUT ONLY, NOT THE ROWS.**
+  `costingRenderRows` rewrites the table that holds the input - the v12.74
+  two-renders trap, one column over.
+- `costingChanPrice(ch, mid)` is the one reader, and the product is resolved
+  **once per render** rather than once per row.
+
+### Verification
+- `node --check` clean - the ten costing suites green.
+- **Driven in the live page**: with no product every one of the **seven** price
+  boxes disabled and carrying the reason, and `costingChanPriceSet` a no-op;
+  $12.15 typed against `SP-AAA` storing `{SP-AAA: 12.15}`; switching to
+  `SP-BBB` leaving the box **blank** and the route reading **null**; switching
+  back putting **12.15** in the box; clearing it removing the key entirely;
+  and the migration dropping a saved `ownPrice` while keeping `priceBy` and the
+  route's own `terms`. `dupIds: 0`, console clean but for the pane's 401s.
+
+### Still open
+- /!\ **THE ROUTE SET AND ITS RATES ARE STILL COMPANY-WIDE.** Removing Grocery
+  & mass, or setting Chewy to 52%, still applies to every product and everyone
+  signed in. That is deliberate - they are terms with a partner - but if a
+  route's margin really does differ by SKU, that is a second change and it is
+  his call.
+- /!\ **`priceBy` IS NOT IN THE EXPORT AS A MAP.** The CSV writes the price the
+  row used, which is the right figure; the other products' prices are not in
+  the file.
+- Everything on the v12.93 list.
 
 ## v12.93 - the deduct SOURCE is named, and a route carries its own lines
 
