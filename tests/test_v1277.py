@@ -274,7 +274,8 @@ out.srcLine = document.getElementById('cst-fg-src').textContent;
 set({ 'cst-msrp': 13.11 });
 const chewy = costingRowCalc(chan('chewy'), costingInputs());
 out.chewyCost = chewy.cost.v; out.chewyOrigin = chewy.cost.origin;
-out.chewyPrice = chewy.price; out.chewyGm = chewy.gm; out.chewyGmPct = chewy.gmPct;
+out.chewyPrice = chewy.price; out.chewyGm = chewy.contrib;
+out.chewyGmPct = chewy.contribPct; out.chewyTrueGm = chewy.gm;
 
 // 3,000 pcs is 60 cartons, and the ocean rate is charged on volume
 out.cartons = 3000 / r.upc;

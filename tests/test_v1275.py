@@ -235,9 +235,10 @@ ok("th('Target %'" in head, "B6  the column is on the table")
 ok("numIn('targetPct'" in head, "B6b as an input, not a read-only cell")
 # /!\ GIVE THE CONTROL, NOT THE EXPLANATION. A target he cannot set on the row
 # that needs it is the v12.54 defect - a correct view that cannot act.
-i_gm, i_tgt, i_max = (head.index("th('GM %'"), head.index("th('Target %'"),
+i_gm, i_tgt, i_max = (head.index("th('Contribution %'"), head.index("th('Target %'"),
                       head.index("th('Max cost'"))
-ok(i_gm < i_tgt < i_max, "B6c and it sits between GM % and the Max cost it drives")
+ok(i_gm < i_tgt < i_max,
+   "B6c and it sits between Contribution % and the Max cost it drives")
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nC. /!\\ ABSENT IS THE DEFAULT, CLEARED IS A GAP")
@@ -295,7 +296,8 @@ const out = {};
 setVals(Object.assign({}, TERMS, { 'cst-msrp': '3.99', 'cst-fg': '0.71' }));
 const inp = costingInputs();
 const pick = ch => { const r = costingRowCalc(ch, inp);
-  return { price: r.price, gm: r.gm, gmPct: r.gmPct, target: r.target, maxCost: r.maxCost }; };
+  return { price: r.price, gm: r.contrib, gmPct: r.contribPct, trueGm: r.gm,
+           trueGmPct: r.gmPct, target: r.target, maxCost: r.maxCost }; };
 
 // His example, stated as rates: Chewy has to clear more than a discount route.
 chan('chewy').targetPct = 48;
@@ -353,8 +355,14 @@ ok("gmCol = (v, tgt)" in out_fn, "E1  the colour helper takes a target")
 # /!\ BOTH GM CELLS, not just the percentage one. A dollar coloured against a
 # different threshold from the percentage beside it is one row answering two
 # questions.
-eq("E1b both GM cells pass the row's own target",
-   out_fn.count("gmCol(r.gmPct, r.target)"), 2)
+# v12.92 - /!\ THE TARGET COLOURS `Contribution %`, NOT `GM %`. It is the
+# after-deduction test - it is what sets Max cost - so colouring the true
+# gross margin against it would say a route passed on a number the target was
+# never stated in. E1c pins that the GM pair is NOT coloured against it.
+eq("E1b both Contribution cells pass the row's own target",
+   out_fn.count("gmCol(r.contribPct, r.target)"), 2)
+eq("E1c and the GM pair is not coloured against the target",
+   out_fn.count("gmCol(r.gmPct, r.target)"), 0)
 # /!\ ONE SHARED THRESHOLD WOULD PAINT A CHEWY ROW GREEN ON A NUMBER A
 # DISCOUNT ROUTE SETS.
 eq("E2  nothing colours against a card-level target",

@@ -350,7 +350,12 @@ near("E4  FG (row 22)", float(cell("FG (finished goods cost)") or 0), 0.71)
 near("E5  our price at a 55% retailer margin (row 15)",
      float(cell("Our price ($/unit) " + MDOT + " Pet specialty retail") or 0), 1.7955)
 near("E6  Selling cost (row 28)", float(cell("Selling cost", 2) or 0), 0.11)
-near("E7  GM $/u (row 29)", float(cell("GM $/u at $3.99 MSRP") or 0), 0.888)
+# v12.92 - row 29 is the after-deduction figure, so it is read off the
+# Contribution row now. E7b pins the TRUE GM the file gained beside it.
+near("E7  contribution per unit (row 29)",
+     float(cell("Contribution $/u") or 0), 0.888)
+near("E7b and GM $/u is our price less unit cost",
+     float(cell("GM $/u at $3.99 MSRP") or 0), 1.7955 - 0.71, 0.001)
 near("E8  consumer price per oz (row 33)",
      float(cell("Consumer price ($/oz at MSRP)") or 0), 1.7733)
 near("E9  FG per oz (row 34)", float(cell("FG cost ($/oz)") or 0), 0.3156)

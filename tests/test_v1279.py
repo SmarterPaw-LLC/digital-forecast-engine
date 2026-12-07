@@ -281,8 +281,8 @@ const out = { fg: r.fg, gaps: r.gaps, goods: r.goods,
 // the waterfall, through the SHIPPED channel calc
 set({ 'cst-fg': r.fg.toFixed(6) });
 const row = costingRowCalc(chan('pet_specialty'), costingInputs());
-out.price = row.price; out.ded = row.dedDol; out.gm = row.gm;
-out.gmPct = row.gmPct; out.maxCost = row.maxCost;
+out.price = row.price; out.ded = row.dedDol; out.gm = row.contrib;
+out.gmPct = row.contribPct; out.trueGm = row.gm; out.maxCost = row.maxCost;
 // rows 33-35, the per-ounce view
 costingPerSizeRender(r);
 out.perSize = document.getElementById('cst-persize').textContent;
@@ -316,7 +316,10 @@ near("B5  max FG at a 40% target (row 60)", B["maxCost"], MAXFG)
 ok("$%.4f/oz at MSRP" % (MSRP / SIZE) in B["perSize"],
    "B6  consumer price per oz (row 33)", B["perSize"])
 ok("$%.4f/oz FG" % (FG / SIZE) in B["perSize"], "B6b FG per oz (row 34)", B["perSize"])
-ok("$%.4f/oz GM" % (GM / SIZE) in B["perSize"], "B6c GM per oz (row 35)", B["perSize"])
+# v12.92 - the sheet's row 35 is the AFTER-deduction margin per ounce, which
+# this app now calls contribution. The figure is the sheet's, unmoved.
+ok("$%.4f/oz contribution" % (GM / SIZE) in B["perSize"],
+   "B6c contribution per oz (row 35)", B["perSize"])
 
 # rows 72-73: MOQ in lbs against a size in oz
 near("B7  Loving Pets MOQ in bags (row 72)", B["runUnits"], MOQ_LP * 16 / SIZE, 1e-6)

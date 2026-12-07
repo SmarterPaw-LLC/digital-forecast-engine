@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.91** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.92** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,143 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.92 - GM is revenue less COGS. The rest is Contribution.
+
+- **Jason, 2026-12-07:** *"why does it say 'margin before deduct'? this is what
+  GM is! it is literally revenue - COGS. the GM% you have is closer to a
+  contribution %. I DON'T UNDERSTAND WHY WE ARE GOING ROUND AND AROUND WITH
+  THIS"*
+
+### /!\ HE WAS RIGHT ON HIS FIRST QUESTION AND I TOOK SIX TURNS TO SHIP IT
+*"should the GM% be before or after fees? i've been using a 60% target GM% for
+chewy before deductions... is that incorrect?"* The answer was **no, you are
+right, and the column is wrong**. Instead I converted his 60% into the card's
+basis, produced a 12% "target" for Amazon, and when he said that was insane I
+explained the conversion again. Then v12.91 shipped a SECOND column called
+`Margin before deduct` - inventing a name for the real gross margin rather
+than taking the name back off the measure that had borrowed it.
+
+### /!\ AND THE RIGHT NAME WAS ALREADY IN THE APP, ON THE AMAZON P&L
+Jason named it: *"closer to a contribution %."* The P&L has declared exactly
+this chain since v4.x, and it is this card's arithmetic with our price as the
+top line:
+
+| the Amazon P&L declares | |
+|---|---|
+| `Net Proceeds` | sales after fees and deductions |
+| `Contribution Profit` | **Net Proceeds - Total COGS** |
+| `Contribution %` | **(net proceeds - COGS) / net sales** |
+
+So nothing is coined (rule #3). `Contribution` is lifted with its definition
+intact, and `GM` goes back to meaning what it means.
+
+    Unit cost   GM $/u   GM %    Contribution $/u   Contribution %   Target %
+    $2.08       $2.92    58.4%   $1.77              35.4%            40%
+
+### /!\ NOT ONE NUMBER MOVES, AND SECTION B IS THE PROOF
+This is a rename, not new arithmetic. Every figure on the card is the figure it
+was in v12.91; what changed is which name sits over it.
+
+- /!\ **ONE DERIVATION, SO A ROW WITH NO DEDUCTION RETURNS THE SAME NUMBER
+  TWICE.** B3 requires `gm - contrib` to be **0.0** to 1e-12 on a
+  zero-deduction route, and B4 requires the two to differ by **exactly
+  `dedDol`** on every route that deducts. Two implementations of one margin
+  would pass every figure assertion above and fail these.
+- /!\ **AND THE GAP IS ON BOTH HALVES** (RULES.md #11). C1 drives three
+  unpriceable rows and requires all **four** fields to be null - a 0% GM reads
+  as *"this route makes nothing"*, which is an answer.
+
+### /!\ THE TARGET COLOURS CONTRIBUTION, BECAUSE THAT IS WHAT IT IS STATED IN
+`Target %` sets `Max cost`, and `Max cost` is derived with the deduction in it.
+Colouring the TRUE gross margin against it would say a route passed on a number
+the target was never stated in. D4/D4b pin the colour on the Contribution pair
+and at **zero** on the GM pair, and the Target % tooltip names its own measure.
+
+### /!\ AND THE SWEEP IS THE WHOLE COSTING TAB, NOT THE COLUMN HE POINTED AT
+One label, one measure, across the page group (rule 3a). All three surfaces run
+through `costingRowCalc`, so the rename reached every one of them:
+
+| | |
+|---|---|
+| card 3, the roll-up panel | both pairs, GM above Contribution |
+| card 3, the price ladder | `Contribution $/u` / `Contribution %` - its figure is price less TOTAL cost |
+| card 4, the channel table | all four, 14 columns |
+| the per-oz line | `contribution on <route>` |
+| the alternate-supplier line | `$X contribution` |
+| the export, 3 sections + the flat table | both pairs; `margin_before_deduct_pct` is gone |
+
+- /!\ **AND THE PER-OZ RENDERER WAS THE ONE THAT NEARLY SHIPPED BROKEN.**
+  `costingPerSizeRender` reads `k.gmPer` / `k.gmOn`, which the rename moved to
+  `contribPer` / `contribOn`. `node --check` was clean and the live smoke check
+  missed it because the loaded product has no size - **RULES.md #24 exactly.**
+  Caught by auditing every `.gm` read in the costing range rather than by
+  running it.
+- /!\ **AND v12.91's OWN FIRST CUT EMITTED A DUPLICATE `gmpct` CELL**, because
+  the replacement spanned three of the four `out()` lines. D3b pins that no id
+  is emitted twice.
+
+### Six suites went red and every one was right to
+They read `.gm` expecting the after-deduction figure, because that is what the
+workbook and the whiteboard both call GM. **Not one expected value changed** -
+each harness reads `.contrib` instead, which is the v12.80 rule: the LAYOUT and
+the figures are the external document's, the VOCABULARY is the app's.
+
+- `test_v1274` B1d/B1e keep the sheet's **$0.888 / 49.46%**, and B1f-B1i are
+  new: the true GM, and that the two differ by exactly the deductions.
+- `test_v1281` B6/B7 keep the whiteboard's **$2.47 / 58.95%**; B6b/B6c add the
+  margin the board has no line for and require it to be the larger.
+- `test_v1275` E1c is new and pins the GM pair at **zero** target colourings.
+- `test_v1280` E7 reads the `Contribution $/u` row; **E7b** is new and pins the
+  true GM the file gained beside it.
+- `test_v1279` B6c follows the per-oz line's new wording.
+- `test_v1274` I3b/I3c require the lede to name **both** measures, because the
+  whole defect was one of them wearing the other's name.
+
+### Verification
+- `node --check` clean - new `tests/test_v1292.py` (70) - the nine costing
+  suites green (138 / 95 / 174 / 150 / 92 / 52 / 37 / 102 / 92).
+- **Driven in the live page** on $9.99 / $2.08: the header and body cells
+  agreeing at **14** with **no duplicate id**; Chewy reading **$2.62 / 55.7%**
+  GM against **$1.54 / 32.7%** contribution at its seeded 53%; Amazon
+  **$7.91 / 79.2%** against **$6.41 / 64.2%**; the GM pair **uncoloured** while
+  the Contribution pair carries `var(--sp-orange)` on Chewy and
+  `var(--sp-green)` on Amazon; the roll-up panel showing
+  **$7.91 / 79.18%** GM over **$6.8111 / 68.18%** contribution against a
+  $3.1789 total cost; the ladder at 7 headers over 7 cells; and the flat export
+  at **17 columns over 17** with `gm_per_unit` 1.92, `gm_pct` 47.95,
+  `contribution_per_unit` 1.48, `contribution_pct` 36.95 on pet specialty.
+  Console clean but for the pane's expected 401s.
+
+### Still open
+- /!\ **`Target %` IS STILL STATED AFTER DEDUCTIONS**, so his 60% rule cannot
+  be typed into that column as 60 and mean a gross margin. The card now shows
+  both margins and the target's tooltip says which it is; whether the target
+  should be settable on the GM instead is his call and is **not** in this
+  release.
+- /!\ **THE CHEWY, WALMART AND BREAK-EVEN TABS STILL CALL THEIR
+  AFTER-ALLOWANCE FIGURE `GM $/u`**, and this release did not touch them.
+  That is defensible rather than sloppy - **trade allowances are
+  contra-revenue**, so deducting them to reach net sales and then subtracting
+  COGS is textbook gross margin, which is why `CHEWY_MEASURE_VOCAB` still
+  reads *"less allowances less COGS"*. What was wrong on the Costing tab is
+  that its deduction can be a **marketplace fee**, which is a selling expense
+  and not contra-revenue. F1b pins that distinction. Converging the two page
+  groups is a sweep across four tabs and was not asked for.
+- /!\ **AND `Contribution %` NOW HAS TWO MEANINGS IN THE APP, WHICH IT ALSO
+  HAD BEFORE THIS RELEASE.** The Amazon P&L means
+  `(net proceeds - COGS) / net sales`, which is what this card adopts;
+  `CHEWY_MEASURE_VOCAB` means `Net Proceeds / Merch Sales` with Chewy's own
+  `Net Proceeds` declared as **already net of COGS**. The two were in conflict
+  before today and this release aligned with the P&L rather than inventing a
+  third reading. F2/F2b pin the Chewy half so it cannot creep. **Resolving it
+  is a rule 3a sweep of the Chewy page group and is not done.**
+- /!\ **THE SEVEN FBA 2023 ROWS ARE STILL NOT DISMISSED** (v12.89).
+- /!\ **A CUSTOM ROUTE STILL HAS NO DEFAULT** (v12.88).
+- /!\ **THE ROLL-UP AND THE LADDER ARE STILL NOT IN THE EXPORT** (v12.87).
+- /!\ **v12.91 SHIPPED WITH NO SUITE OF ITS OWN.** `tests/test_v1292.py`
+  covers the measure; there was never a `test_v1291.py`.
+- Everything on the v12.91 list.
 
 ## v12.91 - the margin BEFORE deductions is on the card, beside the one after
 

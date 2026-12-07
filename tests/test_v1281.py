@@ -187,7 +187,7 @@ out.flat = costingTermsFlat();
 const t = costingTotalCost(4.19);
 out.sell = t.sell; out.total = t.total;
 const r = costingLadderCalc(4.19);
-out.gm = r.gm; out.gmPct = r.gmPct;
+out.gm = r.contrib; out.gmPct = r.contribPct; out.trueGm = r.gm;
 
 // /!\ AND A PRICE WITH NO UNIT COST IS A GAP, NOT A FULL-MARGIN SALE.
 document.getElementById('cst-fg').value = '';
@@ -205,6 +205,12 @@ near("B6  GM $ (the board's $2.47)", B["gm"], 2.47)
 # /!\ 2.47 / 4.19 IS 58.95%. The board reads 58.5%, which is a slip on the
 # board - the file computes the division rather than reproducing the figure.
 near("B7  GM % = 2.47 / 4.19", B["gmPct"], 58.9499, tol=1e-3)
+
+# v12.92 - /!\ THE WHITEBOARD'S $2.47 IS price - TOTAL cost, so it is the
+# after-deduction figure and B6/B7 still pin it. The board has no line for
+# price less COGS alone; this is it, and it must be the larger of the two.
+near("B6b and the TRUE GM is our price less unit cost only", B["trueGm"], 4.19 - 1.57, 1e-9)
+ok(B["trueGm"] > B["gm"], "B6c which is above the board's $2.47")
 eq("B8  no unit cost is a gap, not a free unit", B["noCost"], None)
 ok("unit cost" in B["noCostGaps"], "B8b and the gap names it", B["noCostGaps"])
 
@@ -223,7 +229,8 @@ const ch = costingChannels().find(c => c.key === 'pet_specialty');
 ch.retailPct = 55;
 const r = costingRowCalc(ch, costingInputs());
 out.pct = costingTermsPct(); out.flat = costingTermsFlat();
-out.price = r.price; out.gm = r.gm; out.gmPct = r.gmPct; out.maxCost = r.maxCost;
+out.price = r.price; out.gm = r.contrib; out.gmPct = r.contribPct;
+out.trueGm = r.gm; out.maxCost = r.maxCost;
 
 // /!\ THE PRE-v12.81 ARITHMETIC, REPRODUCED AS IT WAS WRITTEN.
 const oldDed = r.price * out.pct / 100;
@@ -294,8 +301,8 @@ const ch = costingChannels().find(c => c.key === 'pet_specialty');
 ch.retailPct = 55;
 const route = costingRowCalc(ch, costingInputs());
 const rung = costingLadderCalc(route.price);
-out.routeGm = route.gm; out.rungGm = rung.gm;
-out.routePct = route.gmPct; out.rungPct = rung.gmPct;
+out.routeGm = route.contrib; out.rungGm = rung.contrib;
+out.routePct = route.contribPct; out.rungPct = rung.contribPct;
 
 costingLadderRemove('4.19');
 out.afterRemove = _costingLadderExtra.length;

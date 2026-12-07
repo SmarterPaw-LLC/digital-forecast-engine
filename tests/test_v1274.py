@@ -195,8 +195,9 @@ out.terms = costingTermsPct();
 const inp = costingInputs();
 for (const key of ['pet_specialty', 'two_step', 'chewy', 'amazon', 'grocery_mass']) {
   const r = costingRowCalc(chan(key), inp);
-  out[key] = { price: r.price, ded: r.dedDol, cost: r.cost.v, gm: r.gm,
-               gmPct: r.gmPct, maxCost: r.maxCost, gaps: r.gaps,
+  out[key] = { price: r.price, ded: r.dedDol, cost: r.cost.v, gm: r.contrib,
+               gmPct: r.contribPct, trueGm: r.gm, trueGmPct: r.gmPct,
+               maxCost: r.maxCost, gaps: r.gaps,
                costFrom: r.cost.origin };
 }
 // no MSRP at all
@@ -238,6 +239,29 @@ eq("B6  no MSRP gaps", B["noMsrp"]["gaps"], ["MSRP"])
 eq("B6b and no GM is claimed", B["noMsrp"]["gm"], None)
 eq("B7  no unit cost gaps", B["noCost"]["gaps"], ["unit cost"])
 eq("B7b and no GM is claimed", B["noCost"]["gm"], None)
+
+# v12.92 - /!\ THE SHEET'S "GM" IS THIS APP'S `Contribution`, and the rows above
+# still pin it to the cent. These pin the measure that took the GM name back:
+# our price less unit cost, with NOTHING deducted. On the sheet's own 2.25 oz
+# column that is $1.7955 - $0.71 = $1.0855, which is the figure the sheet never
+# states because it only ever reports the after-deduction one.
+near("B1f and the TRUE GM is our price less unit cost",
+     B["pet_specialty"]["trueGm"], 1.7955 - 0.71, 0.001)
+near("B1g over our price", B["pet_specialty"]["trueGmPct"],
+     (1.7955 - 0.71) / 1.7955 * 100, 0.01)
+ok(B["pet_specialty"]["trueGm"] > B["pet_specialty"]["gm"],
+   "B1h and a deduction can only make the margin smaller")
+near("B1i the two differ by exactly the deductions",
+     B["pet_specialty"]["trueGm"] - B["pet_specialty"]["gm"],
+     B["pet_specialty"]["ded"], 1e-9)
+# /!\ noMsrp / noCost ARE THE RAW ROW OBJECTS, so their keys are the shipped
+# field names - B6b and B7b above already pin that `gm`, which IS the true
+# gross margin after v12.92, is null on a gap row. These pin the complement,
+# so neither half of the pair can quietly come back as a 0 (RULES.md #11).
+eq("B6c and no contribution is claimed with no MSRP", B["noMsrp"]["contrib"], None)
+eq("B6d nor a contribution percent", B["noMsrp"]["contribPct"], None)
+eq("B7c nor with no unit cost", B["noCost"]["contrib"], None)
+eq("B7d nor a contribution percent", B["noCost"]["contribPct"], None)
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nC. The cost is the CHANNEL'S OWN COGS where there is one")
@@ -492,8 +516,12 @@ top = s[s.index('<div id="pricing-costing-panel"'):]
 top = top[:top.index("</div>") + 6]
 vis = re.sub(r"<[^>]*>", "", top).strip()
 ok(len(vis) <= 110, "I3  the panel's visible intro is inside the text budget", len(vis))
-ok('title="' in top and "GM $/u is our price less deductions" in top,
+# v12.92 - the tooltip has to name BOTH measures, because the card shows both
+# and the whole defect was one of them wearing the other's name.
+ok('title="' in top and "GM $/u is our price less unit cost" in top,
    "I3b with the derivation on the tooltip (RULES.md #3)")
+ok("Contribution $/u takes the deductions out as well" in top,
+   "I3c and the after-deduction one is named too")
 
 # /!\ A DEAD CONTROL IS DISABLED WITH THE REASON, NEVER LEFT LIVE (RULES.md #10)
 ok("disabled title=" in rows_fn, "I4  a marketplace row's margin inputs are disabled")
