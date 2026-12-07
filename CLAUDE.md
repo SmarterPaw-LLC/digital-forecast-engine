@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.89** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.90** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -43,6 +43,67 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 **5. When you change a shared look, convert every consumer in the same commit** and add the assertion that keeps them converged. A consolidation with no test is a consolidation that drifts back.
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
+
+## v12.90 - the channel defaults open on card 4, from ONE renderer
+
+- **Jason, 2026-12-07**, on v12.88: *"this should be accessible from panel 4."*
+
+### /!\ THE THREE CONTROLS THAT DRAW ON THE DEFAULTS WERE ON CARD 4. THE
+### DEFAULTS WERE A TAB AWAY.
+`+ Add channel` restores a route from them. `↺ Reset channels` puts the whole
+set back to them. Both sit on card 4; the table they read was under Settings,
+and the only thing pointing at it was a sentence inside a tooltip. Setting
+pet specialty to 66 meant leaving the product you were costing.
+
+    4 · Gross margin by channel   [+ Add channel] [↺ Reset channels] [⚙ Defaults] [↓ Export]
+    What a restored or reset route comes back as
+    Channel               Basis        Retailer %  Distrib %  ...
+    Pet specialty retail  we invoice   [66    ]    [     ]
+
+### /!\ AND IT IS ONE RENDERER OVER EVERY OPEN HOST, NOT A SECOND TABLE
+`renderCostingDefaults()` wrote into one id. It builds the markup once now and
+writes it into **every `[data-cstdef]`**, which is `fbaDetailGapHtml` serving
+every open upload card, one tab over (hard rule #1). A copy on card 4 would
+be two editors of one set - the divergence v12.88's own note says this design
+exists to prevent, committed by the release that was asked to make it
+reachable.
+
+- /!\ **AND ONE WRITER OF THE SAVE NOTE**, for the same reason. A refusal has
+  to report itself on the surface the operator is **looking at** (v10.19), and
+  there are two of them now. Driven signed out: `⚠ not saved: permission
+  denied` on **both**.
+- /!\ **`↺ Built-in seven` MOVED INTO THE SHARED MARKUP**, so the panel is
+  self-sufficient and Settings did not keep a second copy of it. Two resets
+  one surface apart is how one of them stops working unnoticed (rule #5).
+- The `.ds` card keeps its title and sub, which is the Settings card pattern;
+  what moved is the note and the button, not the framing.
+
+### /!\ THE LINE ABOVE THE PANEL IS LOAD-BEARING, NOT DECORATION
+On card 4 the defaults render **directly above the live channel table** -
+seven rows over eight columns, twice. The panel says
+`What a restored or reset route comes back as`, the same words Settings uses
+(rule 3a), with the rest on the tooltip (RULES.md #1). Without it this is a
+second table that looks like the one below it.
+
+### Verification
+- `node --check` clean.
+- **Driven in the live page**, the round trip he described, entirely on
+  card 4: `⚙ Defaults` opening a **7 x 8** panel; pet specialty typed to
+  **66** with `COSTING_CHANNEL_SEED` **still at 60** and the live channel
+  table **byte-identical**; Settings' copy of the panel showing 66 from the
+  same render; pet specialty removed, the picker offering it back, and
+  `+ Pet specialty retail` landing it **first, at 66**; `↺ Built-in seven`
+  from card 4 putting the defaults back to 60 with the channel table
+  **again unmoved**; the panel closing to nothing; and the signed-out refusal
+  reaching **both** notes. Console clean but for the pane's expected 401s.
+
+### Still open
+- /!\ **THE SEVEN FBA 2023 ROWS ARE STILL NOT DISMISSED** (v12.89).
+- /!\ **A CUSTOM ROUTE STILL HAS NO DEFAULT** (v12.88), so removing one is
+  still final - and the panel on card 4 makes that more visible, not less.
+- /!\ **THE DEFAULTS ARE COMPANY-WIDE** (v12.88).
+- /!\ **THE ROLL-UP AND THE LADDER ARE STILL NOT IN THE EXPORT** (v12.87).
+- Everything on the v12.89 list.
 
 ## v12.89 - the missing-detail list holds work that can still be done
 
