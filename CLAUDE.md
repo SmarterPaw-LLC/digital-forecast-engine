@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.107** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.108** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,85 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.108 - the quote DID save, and a rate is a number
+
+- **Jason, 2026-12-08**, on his own screen:
+  *"SP-0685: the quote fields did not save: product_cogs.cost_lines came back
+  as {"fob":5.24,"label":0.07,"out_box":0.04,"material":0.96,"jar_bottle":
+  0.04}"*
+
+### /!\ IT HAD SAVED. EVERY ONE OF THOSE FIVE LINES WAS IN THE DATABASE.
+Read off the live row the same day, before a line was written:
+
+    SP-0685  Silvervine Stick Pouch - 24 Ct   created 2026-12-08 18:00 UTC
+    cost_lines = {"fob":"5.24","label":0.07,"out_box":0.04,
+                  "material":0.96,"jar_bottle":0.04}
+
+The write landed and the verifier called it a loss. **A refusal is reported
+to the operator as lost work, so it has to be true** - and this one made him
+re-type a quotation that was already stored.
+
+### /!\ 1. A jsonb OBJECT COMES BACK IN POSTGRES'S KEY ORDER, NOT OURS
+    sent:  fob, label, material, jar_bottle, out_box      <- the line list
+    back:  fob, label, out_box, material, jar_bottle      <- shortest key first
+
+v12.60 compared both sides with `Number()`, which turns a jsonb column into
+`NaN`; v12.79 replaced that with `JSON.stringify`, which is **order- and
+type-sensitive**. Neither answers *"did what I sent come back"* for a column
+that may be numeric, text **or** jsonb.
+
+`costingSameWrite` is one comparator, declared once: a numeric compared
+numerically (PostgREST sends one as a string), anything else by value, an
+object **by key** and an array **positionally** - because an array's order is
+part of its value and an object's is not.
+
+### /!\ 2. AND ONE OF THOSE FIVE RATES WAS QUOTED AND FOUR WERE NOT
+Two paths put a **string** into a column every margin on this tab is computed
+from:
+
+| | |
+|---|---|
+| `costingRenderLines` | snapshots the BOXES into `_costingLineVals` so a rebuild can put them back - and a box's `.value` is text |
+| `costingOnProduct` | seeds the `fob` line off `product_cogs.fob_cost`, which PostgREST also sends quoted |
+
+`costingLineValsOut` normalises the map **at the write**, not in the snapshot:
+that buffer writes text back into a box the operator is editing, and coercing
+it there would rewrite what they typed - the v12.74 two-renders rule, one
+buffer over. A rate that is not a number is left out rather than written as a
+string nothing downstream can charge (RULES.md #11); a **0 is kept**, because
+it is a deliberate *no such charge* (the v12.77 rule).
+
+### /!\ AND A FALSE REFUSAL IS NOT A HARMLESS ONE
+The throw lands **before** the local caches are updated, so `allProducts` and
+`cogsByMaster` stayed on the old figures while the database held the new ones,
+and the card went on showing the stale pair until a reload. That ordering is
+correct for a REAL failure, so D3 pins it rather than moving it.
+
+### Verification
+- `node --check` clean - new `tests/test_v12108.py` (**43**).
+- /!\ **SECTION A DRIVES HIS OWN PAIR THROUGH BOTH COMPARATORS AND REQUIRES
+  THEM TO DISAGREE.** The pre-v12.108 one is reproduced beside the shipped
+  one; A1 is that his write verifies, A1b that the shipped comparator refused
+  it, and A2/A3 split the disagreement into its two halves - key order and a
+  quoted numeric - each pinned on both sides. A looser comparator would pass
+  A1 and fail every assertion in section B.
+- Section B drives a changed value, a missing key, an extra key, a nulled
+  value, a scalar where an object was sent, both array cases and a nested
+  object - **every real difference still refuses**.
+- Section C drives the exact shape that produced SP-0685 and requires all five
+  rates to come out `typeof 'number'`, a 0 to survive, and a blank, a null and
+  junk to be dropped.
+
+### Still open
+- /!\ **SP-0685's STORED `fob` IS STILL THE STRING "5.24".** The normaliser
+  runs on the next save from that tab and will correct it; **nothing in this
+  release goes back for rows already written**, and no write was run against
+  production to fix it. Any other product costed before today may carry the
+  same shape.
+- /!\ **`landed_cost` ON SP-0685 READS 1.11 AGAINST A STACK THAT MAKES
+  $6.35.** The verifier passed that key, so 1.11 is what was last sent - an
+  earlier save, not a lost one. Flagged rather than changed: it is his figure.
+- Everything on the v12.107 list.
 ## v12.107 - creating a product leaves this tab, and an empty box keeps your work
 
 - **Jason, 2026-12-08:** *"i added a 24 ct silvervine stick to the product
