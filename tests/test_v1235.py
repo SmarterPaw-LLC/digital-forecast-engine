@@ -482,23 +482,26 @@ ok("renderSalesTbl();" in SETTER and "refreshSalesChart();" in SETTER,
 # ===========================================================================
 print("\nK. the export cannot mislabel what it carries")
 # ===========================================================================
-# /!\ `} else if (tab === 'sales') {` appears TWICE - the first is a row
-# count in another function. Anchored on the export's own local.
-_i = js.index("const salesHideBundlesExp")
-EXP = js[_i:js.index("smarterpaw-", _i) + 400]
-ok("const salesExpMeasure = salesChartMeasure();" in EXP,
+# v12.113 - the rows `doExportCSV` built inline are section one of
+# `salesExportModel` now, and the file gained a second section. Every
+# guarantee below is unchanged; what moved is where it is kept.
+EXP = fn_flat("salesExportModel")
+ok("const measure = salesChartMeasure();" in EXP,
    "K1  the export reads the same control")
-ok("sumUnits(rows, from, to, null, salesExpMeasure)" in EXP,
+ok("sumUnits(rows, from, to, null, measure)" in EXP,
    "K2  ...and the Everything branch totals in it")
-ok("'Our_Revenue_USD' : 'Units'" in EXP and "${salesExpCol}_${periodLabel}" in EXP,
+ok("'Our_Revenue_USD' : 'Units'" in EXP and "col + '_' + periodLabel" in EXP,
    "K3  /!\\ the HEADER names the measure - `filtered` writes the visible "
    "rows straight out, so dollars under `Units_30d` was one keystroke away")
 ok("'our-revenue' : 'units-sold'" in EXP, "K4  ...and so does the filename")
-ok("Master_ID,Brand,Category,Subcategory,Title" in EXP,
+ok("'Master_ID', 'Brand', 'Category', 'Subcategory', 'Title'" in EXP,
    "K5  the two band columns ship too - a chart cut by category should "
    "export that way")
 ok("salesCatRow(p)" in EXP,
    "K6  /!\\ through the same resolver the bands use, not a second lookup")
+ok("'Total_' + col" in EXP,
+   "K7  /!\\ and the CHART TABLE v12.113 added is headed in the same measure, "
+   "so one file cannot carry two readings of one column")
 
 print("\n" + "-" * 70)
 print("  %d passed, %d failed" % (passed, failed))

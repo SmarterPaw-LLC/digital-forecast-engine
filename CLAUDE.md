@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.112** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.113** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,113 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.113 - the page export carries the chart, not just the product table
+
+- **Jason, 2026-12-08:** *"when i do an export of this page it doesn't export
+  the weekly table or the cart image"*
+
+### /!\ THE TOP-BAR BUTTON WROTE ONE OF THE THREE THINGS ON THE PAGE
+The product table went to disk. The chart's own numbers - the table v12.38
+added, the one his screenshot is open on - and the chart itself did not.
+
+    was:  Master_ID, Brand, ... Units_Last_90d, Units_All_Time   <- and nothing else
+    is:   [x] Product table
+          [x] Channel x 138 weeks
+          [x] Chart image            <- Excel only, and it says so
+
+**The weekly table had an export of its own two cards down**, which is why
+this was never nothing: it was unreachable from the button he pressed.
+
+### /!\ ONE MODEL, TWO WRITERS, AND THE OLD BUILDER IS GONE
+`doExportCSV` built the sales rows inline, so *which sections* was not a
+question it could be asked. `salesExportModel` is the costing exporter's
+shape (v12.87) - the figures as keyed sections, `salesWriteCsv` and
+`salesWriteXlsx` rendering them - so the workbook cannot carry a figure the
+CSV has not got. **Neither writer derives anything**: the product rows are
+the ones that branch built and the chart table is `_salesGrid`, which is
+itself built from the datasets the chart was handed rather than from a second
+pass over the rows (v12.38). The hand-built row set is **deleted**, not left
+beside the new one.
+
+- /!\ **ONE SECTION WRITES THE FILE IT ALWAYS WROTE** - no banner, no blank
+  line - apart from the **BOM**, the same three characters v12.87 put on the
+  costing export for the same reason: Excel reads a `.csv` as the system
+  codepage unless one leads it, so a product title carrying anything but
+  ASCII has been arriving mangled.
+- /!\ **AND THE MEASURE STILL TRAVELS WITH THE ROWS** (v12.35). Both
+  sections are headed in whatever the MEASURE control says, so a dollar
+  figure cannot ship under a units header in the file somebody opens in Excel
+  (rule 3a). C5/C5b drive both headers through the flip.
+- The grid's own `↓ CSV` is untouched. It writes one table; this writes
+  the page.
+
+### /!\ A PICTURE CANNOT GO IN A .csv, SO THE TICK SAYS SO
+RULES.md #10. The image tick is **disabled carrying its reason** while CSV is
+picked rather than disappearing - a control that comes and goes as the format
+radio moves makes the list jump under the pointer - and it **remembers what
+it was last set to**, so flipping format twice does not quietly change the
+pick. `EXPORT_IMG_NEEDS_XLSX` is declared once, because the reason on the
+control and the reason in the suite have to be the same sentence.
+
+- /!\ **AND THE DIALOG CANNOT OFFER A SECTION THE FILE HAS NOT GOT** (the
+  v12.87 rule). With the chart closed there is no `_salesGrid` and no canvas,
+  so neither the table nor the picture is a tick that writes nothing. A
+  Sections box with one tick in it is not drawn at all.
+- The **Format** chooser is Inventory's own (v9.89), not a second control
+  doing the same job - with its own line naming what THIS workbook holds.
+
+### /!\ THE PICTURE IS THE CANVAS REDRAWN ON ITS OWN SURFACE
+A Chart.js canvas is **transparent**. A PNG lifted straight off it arrives in
+a workbook as this theme's ink over whatever happens to be behind it, which
+on a white sheet is a dark chart's text on white. The fill is `--surface`,
+read off the page, so the picture matches the screen it was taken from in
+either theme rather than a colour typed in here. The backing store keeps its
+retina size and the image goes into the sheet at the size it was **drawn**.
+
+### /!\ AND THERE WERE THREE COPIES OF THE ExcelJS LOADER
+`costingWriteXlsx`, `pnlGrowthExportXlsx` and `downloadInventoryXlsx` each
+carried its own CDN string and its own failure sentence, and this workbook
+would have been a **fourth**. That is hard rule #1 in its exact shape, so
+`getExcelJS` is one loader and the url is spelled **once**.
+
+- /!\ **THE WAITING MESSAGE STAYS THE CALLER'S.** Each of the three reports
+  progress on the surface its operator is looking at - a button's own label,
+  the Inventory count line, nothing at all on the Costing dialog - so the
+  note is a callback rather than a fourth place deciding where to write.
+
+### Verification
+- `node --check` clean - new `tests/test_v12113.py` (**101**), and
+  `test_v1235` re-pointed onto `salesExportModel` at **102** - every
+  guarantee it held unchanged, plus K7, which requires the chart table to
+  be headed in the same measure as the product table.
+- **Driven in the live page**: the grid rendered and the picks going
+  `products` -> `products + chart` -> all three as the grid and the canvas
+  come into existence; the CSV writing **both sections under their own
+  names**, the product table **alone with no banner**, and the chart table
+  alone, every one **BOM-led** (`EF BB BF`); the image tick **dead and
+  cleared with its reason** under CSV, live and ticked under Excel, and an
+  unticked choice **surviving a format round trip**.
+- /!\ **AND THE WORKBOOK WAS READ BACK OUT OF ITS OWN BUFFER** - three
+  sheets (`Products` / `Chart data` / `Chart`), **one** media entry, the
+  picture at **400x150**, `9824` landing as a **number** under `#,##0` with
+  the title beside it still text, the zebra band on the even row and none on
+  the odd, frozen at `B3` and filtered `A2:J2`.
+- /!\ **AND THE PICTURE WAS PROBED PIXEL BY PIXEL**: a corner the chart left
+  transparent came back **opaque `#141a0e`**, the page's own `--surface`,
+  with the drawn mark still `#f07830` on top of it.
+- Console clean but for the pane's 401s.
+
+### Still open
+- /!\ **THE CHART GOES IN AS A PICTURE, NOT AS AN EXCEL CHART.** It cannot
+  be re-scaled, re-coloured or re-pointed at other rows in the workbook - the
+  `Chart data` sheet beside it is what a reader builds their own chart from.
+- /!\ **THE PICKS ARE NOT REMEMBERED** (v12.87, the same hole one tab over).
+  The dialog opens with everything ticked each time.
+- /!\ **THE OTHER TABS' EXPORTS STILL WRITE ONE TABLE.** Forecast, Products
+  and Bundles have charts on them and no section chooser; only Units Sold and
+  Costing ask.
+- /!\ **`costingTotalCost` STILL HAS NO PRODUCTION READER** (v12.111).
+- Everything on the v12.112 list.
 ## v12.112 - cost lines reorder, and a named line is kept to pick again
 
 - **Jason, 2026-12-08:** *"also i should be able to rearrange these"*
