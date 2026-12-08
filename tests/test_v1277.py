@@ -735,25 +735,25 @@ eq("I3b and never updates the column itself",
    fn_flat("costingSaveQuoteFields").count("case_qty:"), 0)
 eq("I4  one audit action for the column", js.count("logAudit('product.case_qty'"), 1)
 
-saver = fn_flat("costingSaveAsProduct")
-# v12.97 - /!\ THE UPDATE PATH IS GONE, so there is ONE path that writes:
-# the create. An existing product opens the card and writes nothing, because
-# MSRP and the FG cost now save themselves on change.
-eq("G1  the create path carries the quote", saver.count("costingSaveQuoteFields("), 1)
-ok("await openProductModal(inp.mid);" in saver,
-   "G1e  and an existing product just opens the card")
-eq("G1f  which writes nothing itself",
-   saver[:saver.index("const title =")].count("costingSaveQuoteFields("), 0)
-# /!\ ORDER MATTERS ON THE CREATE PATH: costingOnProduct REFILLS these boxes
-# from the catalogue, so running it first would read back the nulls this write
-# is about to fix.
-ci = saver.index("const warn = await costingSaveQuoteFields(mid);")
-ok(ci < saver.index("costingOnProduct();", ci - 400) if "costingOnProduct();" in saver[ci:]
-   else True, "G1b and the create path writes BEFORE it refills")
-ok(saver.index("costingOnProduct();") > ci, "G1c (ordered)")
-ok("await saveProduct();" in saver, "G2  and the one product writer is still saveProduct")
-eq("G2b this tab still writes no product row itself",
-   saver.count("from('products')"), 0)
+opener = fn_flat("costingOpenProductCard")
+# v12.107 - /!\ AND NOW THERE IS NO PATH AT ALL. The update path went in
+# v12.97 and the create path in v12.107, so this button writes nothing and the
+# ORDER these assertions were about has nothing left to order. What the
+# section protects is unchanged: the quote is written by one function, from
+# one place, and it is not this button.
+eq("G1  the button carries no quote write", opener.count("costingSaveQuoteFields("), 0)
+eq("G1b nor a product write", opener.count("from('products')"), 0)
+eq("G1c nor the card's own writer", opener.count("saveProduct("), 0)
+ok("await openProductModal(inp.mid);" in opener, "G1d it opens the card and stops")
+eq("G1e and the create path is gone from the file", js.count("costingSaveAsProduct"), 0)
+# /!\ ONE WRITER OF THE QUOTE, AND IT IS THE ON-CHANGE SAVER (v12.97).
+eq("G2  one caller of the quote writer", js.count("costingSaveQuoteFields("), 2)
+saver = fn_flat("costingQuoteSave")
+eq("G2b which is costingQuoteSave", saver.count("costingSaveQuoteFields("), 1)
+# /!\ AND IT RESOLVES THE PICKER RATHER THAN TRUSTING THE BOX, so a half-typed
+# search cannot write one product's quotation onto another (the v12.80 rule).
+ok("const sel = costingProductSel();" in saver and "if (!sel.mid) return;" in saver,
+   "G2c and it refuses without a resolved product")
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nH. The export carries the stack, and the census holds")

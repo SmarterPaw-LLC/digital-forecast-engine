@@ -375,35 +375,45 @@ ok("r.target + '%.'" in out_fn,
    "E3  and the Max cost tooltip names the row's own rate (RULES.md #3)")
 
 # ══════════════════════════════════════════════════════════════════════
-print("\nF. A new product is CREATED here, through the one writer")
+print("\nF. Nothing is created here, and the opener only opens")
 # ══════════════════════════════════════════════════════════════════════
-save_fn = fn_flat("costingSaveAsProduct")
-# /!\ STILL EXACTLY ONE PRODUCTS WRITER (hard rule #1). This release ends the
-# trip on this tab; it does not add a second way to write a product.
-eq("F1  the tab still never writes products itself", save_fn.count("from('products')"), 0)
-eq("F1b nor product_cogs", save_fn.count("from('product_cogs')"), 0)
-eq("F1c nor generates a master id", save_fn.count("SP-"), 0)
-ok("await saveProduct()" in save_fn, "F2  it CALLS the one writer")
-ok("openProductModal(" in save_fn, "F2b after filling that writer's own card")
-# /!\ ABSENT MEANS UNTOUCHED, NOT NULL (the v12.04 rule), unchanged from v12.74.
-ok("if (pm && inp.msrp != null)" in save_fn, "F3  a blank MSRP leaves pf-msrp alone")
-ok("if (pl && inp.fg != null)" in save_fn, "F3b a blank FG leaves pf-cb-landed alone")
+open_fn = fn_flat("costingOpenProductCard")
+# v12.107 - /!\ THE TAB DOES NOT CREATE A PRODUCT ANY MORE. Jason, 2026-12-08:
+# "there is now no longer a create product flow from the costing page ... i'm
+# fine if this only exists on product page." What this section held - exactly
+# one products writer, and it is not here - is unchanged and now unconditional.
+eq("F1  the tab still never writes products itself", open_fn.count("from('products')"), 0)
+eq("F1b nor product_cogs", open_fn.count("from('product_cogs')"), 0)
+eq("F1c nor generates a master id", open_fn.count("SP-"), 0)
+eq("F1d nor calls the one writer at all", open_fn.count("saveProduct("), 0)
+eq("F1e and the create path is gone from the file", js.count("costingSaveAsProduct"), 0)
+ok("await openProductModal(inp.mid);" in open_fn, "F2  it opens that writer's own card")
+eq("F2b reading the box through the one resolver", open_fn.count("costingInputs()"), 1)
 
-# /!\ saveProduct REPORTS INTO ITS OWN NOTE AND RETURNS NOTHING, including when
-# it refuses. Reading that note is the only way to tell a save from a refusal,
-# and v12.60's rule says a write that did not land may never read as one that
-# did.
-ok("productSaveNote" in save_fn, "F4  it reads the writer's own verdict")
-ok("return;" in save_fn.split("productSaveNote")[1].split("if (inp.mid)")[0],
-   "F4b and stops on a refusal")
+# /!\ ABSENT MEANS UNTOUCHED, NOT NULL (the v12.04 rule), unchanged from v12.74
+# - and still held, one function over. costingSaveQuoteFields is what writes
+# this tab's two product figures now.
+quote_fn = fn_flat("costingSaveQuoteFields")
+ok("if (msrp != null) prod.msrp = msrp;" in quote_fn,
+   "F3  a blank MSRP leaves products.msrp alone")
+ok("if (fg != null) {" in quote_fn, "F3b a blank FG leaves landed_cost alone")
+# /!\ AND IT HAS ONE CALLER, WHICH IS THE ON-CHANGE SAVER (v12.97). The button
+# is not a second write path - that is what F1d says, read from the other end.
+eq("F4  one declaration and one caller of the quote writer",
+   js.count("costingSaveQuoteFields("), 2)
+ok("costingSaveQuoteFields(sel.mid)" in fn_flat("costingQuoteSave"),
+   "F4b and the caller is costingQuoteSave, on change")
+# v12.107 - /!\ AND THE LAST WRITER OF products.wholesale WENT WITH THE CREATE
+# PATH. v12.97 left "the create path still writes it" on its Still-open list.
+eq("F4c this tab's writer does not touch products.wholesale",
+   quote_fn.count("wholesale"), 0)
+eq("F4d nor fills the product card's own boxes",
+   open_fn.count("getElementById('pf-"), 0)
 
-F = run_node(os.path.join(SP, "_v1275_f.js"), CORE + """
-// Both cards are on the page when this runs - the Costing tab's own fields and
-// the product card's - so every id resolves, exactly as it does in the browser.
-// /!\ AND .value STRINGIFIES, the way HTMLInputElement does - the shipped code
-// assigns the parsed NUMBER to pf-msrp and the browser coerces it. A stand-in
-// that stored the number would hide whether what reaches the card is what the
-// one writer then parses back.
+NOPROD = js[js.index("const COSTING_NO_PRODUCT = "):
+            js.index("Products page.';") + len("Products page.';")]
+
+F = run_node(os.path.join(SP, "_v1275_f.js"), CORE + NL + NOPROD + """
 const VALS = {}, EL = {};
 function el(id) {
   if (!(id in EL)) {
@@ -415,139 +425,110 @@ function el(id) {
   return EL[id];
 }
 global.document = { getElementById: id => el(id) };
-const TERMS = { 'cst-term-cash_discount': '2', 'cst-term-damages': '1',
-                'cst-term-coop': '3', 'cst-term-oh_handling': '1',
-                'cst-term-freight_out': '4' };
-function getCostingAllowanceDateRange() { return { from: '2026-01-01', to: '2026-12-04' }; }
-function chewyAllowanceStack() { return null; }
-
 let allProducts = [{ master_id: 'SP-0001', title: 'Old', brand: 'Meowijuana' }];
-let VERDICT = 'ok', OPENED = null, SAVED = 0, PICKER = 0;
-async function openProductModal(mid) { OPENED = mid; el('productSaveNote').textContent = ''; }
-async function saveProduct() {
-  SAVED++;
-  if (VERDICT === 'refuse') { el('productSaveNote').textContent = '\\u26a0 Title and Brand are required'; return; }
-  el('productSaveNote').textContent = '\\u2713 Saved';
-  allProducts = allProducts.concat([{ master_id: 'SP-0002', title: el('pf-title').value, brand: el('pf-brand').value }]);
+let cogsByMaster = {};
+let OPENED = null, THROW = false;
+async function openProductModal(mid) {
+  if (THROW) throw new Error('the card would not load');
+  OPENED = mid;
 }
-function costingFillProductPicker() { PICKER++; }
-function costingOnProduct() {}
-function costingRenderOut() {}
-function costingPrimaryPrice() { return { price: 1.7955, label: 'Pet specialty retail' }; }
-let cogsByMaster = {}, records = [];
-function logAudit() {}
-function renderInventoryTbl() {}
-function ipPageVisible() { return false; }
-// v12.77 - costingSaveAsProduct now carries the supplier quote down behind
-// saveProduct, so the real helpers are lifted rather than stubbed: node
-// --check passes a cross-function reference that throws at runtime
-// (RULES.md #24), which is exactly how this suite went red.
-// /!\ THE QUOTE BOXES ARE EMPTY IN THIS HARNESS, so it returns '' without
-// sending anything - which is itself the guarantee that a save with no quote
-// entered is unchanged from v12.75.
-""" + LINE_CORE + NL
-    + fn_flat("costingLandedCalc") + fn_flat("setProductCaseQty")     + fn_flat("costingSaveQuoteFields") + save_fn + """
+""" + open_fn + """
 (async () => {
   const out = {};
-  const reset = (vals, verdict) => {
+  const reset = (raw) => {
     for (const k of Object.keys(VALS)) delete VALS[k];
     for (const k of Object.keys(EL)) delete EL[k];
-    Object.assign(VALS, TERMS, vals);
-    allProducts = [{ master_id: 'SP-0001', title: 'Old', brand: 'Meowijuana' }];
-    VERDICT = verdict || 'ok'; OPENED = null; SAVED = 0; PICKER = 0;
+    VALS['cst-product'] = raw; OPENED = null; THROW = false;
   };
   const note = () => el('cst-prod-note').textContent;
 
-  // 1. A new product, created without leaving the tab.
-  reset({ 'cst-product': '', 'cst-msrp': '3.99', 'cst-fg': '0.71',
-          'cst-title': 'Crunchie Munchies Salmon 3 oz', 'cst-brand': 'Meowijuana', 'cst-cat': 'treats' });
-  await costingSaveAsProduct();
-  out.made = { note: note(), saved: SAVED, opened: OPENED, picked: VALS['cst-product'],
-               // v12.78 - the box holds a label; what matters is what it
-               // RESOLVES to, which is what "lands on it" always meant.
-               sel: costingProductSel().mid, raw: el('cst-product').value,
-               title: el('pf-title').value,
-               brand: el('pf-brand').value, msrp: el('pf-msrp').value,
-               fg: el('pf-cb-landed').value, wholesale: el('pf-wholesale').value,
-               refill: PICKER };
+  // 1. A half-typed search opens nothing and says what it could not match.
+  reset('paw');
+  await costingOpenProductCard();
+  out.unresolved = { note: note(), opened: OPENED };
 
-  // 2. The one writer REFUSES. The card stays open and this tab says so.
-  reset({ 'cst-product': '', 'cst-msrp': '3.99', 'cst-fg': '0.71',
-          'cst-title': 'X', 'cst-brand': 'Meowijuana' }, 'refuse');
-  await costingSaveAsProduct();
-  out.refused = { note: note(), count: allProducts.length };
+  // 2. /!\ AN EMPTY BOX IS NOT A NEW PRODUCT. It is nothing to open, and the
+  //    button says so in the one declared sentence.
+  reset('');
+  await costingOpenProductCard();
+  out.empty = { note: note(), opened: OPENED, declared: COSTING_NO_PRODUCT };
 
-  // 3. Missing title/brand never reaches the writer at all.
-  reset({ 'cst-product': '', 'cst-msrp': '3.99', 'cst-fg': '0.71' });
-  await costingSaveAsProduct();
-  out.blank = { note: note(), saved: SAVED, opened: OPENED };
+  // 3. A resolved product opens its own card and writes nothing.
+  reset(costingSelectProduct('SP-0001'));
+  await costingOpenProductCard();
+  out.good = { note: note(), opened: OPENED, sel: costingProductSel().mid,
+               title: el('pf-title').value };
 
-  // 4. An EXISTING product is updated, and the picker is not disturbed.
-  reset({ 'cst-product': 'SP-0001', 'cst-msrp': '4.49', 'cst-fg': '0.80' });
-  await costingSaveAsProduct();
-  out.existing = { note: note(), saved: SAVED, opened: OPENED,
-                   sel: costingProductSel().mid, refill: PICKER,
-                   title: el('pf-title').value };
+  // 4. /!\ A CARD THAT DID NOT OPEN MAY NEVER READ AS ONE THAT DID (v10.19).
+  reset(costingSelectProduct('SP-0001'));
+  THROW = true;
+  await costingOpenProductCard();
+  out.failed = { note: note(), opened: OPENED };
   console.log(JSON.stringify(out));
 })();
 """)
-eq("F5  the writer ran exactly once", F["made"]["saved"], 1)
-eq("F5b on a NEW product", F["made"]["opened"], None)
-ok(F["made"]["note"].startswith("✓ Created SP-0002"),
-   "F5c and the tab reports the id it just made", F["made"]["note"])
-# /!\ THE TAB THEN COSTS WHAT IT JUST MADE. Leaving the picker on "New
-# product" would make the next keystroke start a second one.
-eq("F5d and the picker lands on it", F["made"]["sel"], "SP-0002")
-eq("F5e after being refilled with the new row", F["made"]["refill"], 1)
-eq("F6  title reached the card", F["made"]["title"], "Crunchie Munchies Salmon 3 oz")
-eq("F6b brand reached the card", F["made"]["brand"], "Meowijuana")
-eq("F6c MSRP reached the card", F["made"]["msrp"], "3.99")
-eq("F6d FG reached the landed_cost block", F["made"]["fg"], "0.71")
-# /!\ products.wholesale MEANS OUR INVOICE PRICE, so it comes off the first
-# WHOLESALE route, never a marketplace (v12.74's G5, unchanged).
-eq("F6e wholesale came from the first wholesale route", F["made"]["wholesale"], "1.80")
 
-ok(F["refused"]["note"].startswith("⚠"),
-   "F7  a refusal reads as a refusal here", F["refused"]["note"])
-ok("product card" in F["refused"]["note"],
-   "F7b and says where to fix it", F["refused"]["note"])
-eq("F7c and nothing was created", F["refused"]["count"], 1)
+eq("F5  a half-typed search opens nothing", F["unresolved"]["opened"], None)
+ok("paw" in F["unresolved"]["note"], "F5b and the note quotes what it could not match",
+   F["unresolved"]["note"])
+ok("clear the box" in F["unresolved"]["note"], "F5c and says how to get out of it")
 
-eq("F8  no title and no brand never opens the card", F["blank"]["opened"], None)
-eq("F8b nor reaches the writer", F["blank"]["saved"], 0)
-ok(F["blank"]["note"].startswith("⚠"), "F8c and says what is missing")
+eq("F6  an empty box opens nothing either", F["empty"]["opened"], None)
+# /!\ ONE SENTENCE FOR "THERE IS NO PRODUCT HERE" (rule 3a). The note under
+# the button and the button's own disabled reason are the same declared
+# string, so the two can never drift.
+eq("F6b and the note IS the declared reason",
+   F["empty"]["note"], F["empty"]["declared"])
+ok("Products page" in F["empty"]["declared"],
+   "F6c which says where a new product is created", F["empty"]["declared"])
+eq("F6d and that reason is spelled once",
+   js.count("No product is selected, so there is nothing to open."), 1)
 
-# v12.97 - /!\ AN EXISTING PRODUCT IS NOT SAVED FROM HERE ANY MORE: THE
-# BUTTON OPENS THE CARD AND STOPS. Jason: "the 'update product' shouldn't be
-# necessary, and should just open the product card instead." MSRP and the FG
-# cost carry onchange="costingQuoteSave()" now, so there is nothing left for a
-# second Save to do - and F9 is that as an assertion rather than a claim.
-eq("F9  /!\ an existing product reaches NO writer", F["existing"]["saved"], 0)
-eq("F9b opened on its own id", F["existing"]["opened"], "SP-0001")
-eq("F9c the picker stays where it was", F["existing"]["sel"], "SP-0001")
-eq("F9d and is not refilled", F["existing"]["refill"], 0)
-# /!\ AN EXISTING PRODUCT'S TITLE IS NOT OVERWRITTEN from this tab's box - the
-# Title field is for a NEW product and is hidden once one is picked.
-eq("F9e its title is left alone", F["existing"]["title"], "")
-ok("card open for SP-0001" in F["existing"]["note"],
-   "F9f and the note says what it did", F["existing"]["note"])
+eq("F7  a resolved product opens on its own id", F["good"]["opened"], "SP-0001")
+eq("F7b the picker stays where it was", F["good"]["sel"], "SP-0001")
+# /!\ AN EXISTING PRODUCT'S TITLE IS NOT TOUCHED FROM THIS TAB - there is no
+# longer a box here that could carry one.
+eq("F7c its title is left alone", F["good"]["title"], "")
+ok("card open for SP-0001" in F["good"]["note"],
+   "F7d and the note says what it did", F["good"]["note"])
+
+eq("F8  a card that would not open did not open", F["failed"]["opened"], None)
+ok("Could not open" in F["failed"]["note"],
+   "F8b and the tab says so rather than reading as a success", F["failed"]["note"])
+ok("would not load" in F["failed"]["note"],
+   "F8c naming the failure it was given", F["failed"]["note"])
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nG. One button, and it says which of the two things it does")
 # ══════════════════════════════════════════════════════════════════════
 eq("G1  there is one save control on the tab", s.count('id="cst-save-btn"'), 1)
 onp = fn_flat("costingOnProduct")
-ok("cst-save-btn" in onp, "G1b whose label follows the picker")
-ok("Open product card" in onp and "Create product" in onp,
-   "G1c naming both states")
+# v12.107 - the handler names the button through the one helper that owns
+# its disabled state and its tooltip, rather than reaching for the id itself.
+ok("costingSaveBtnEnable(" in onp, "G1b whose state follows the picker")
+eq("G1b2 through the one helper that owns it",
+   js.count("function costingSaveBtnEnable("), 1)
+# v12.107 - /!\ THERE IS ONE STATE LEFT, SO THE LABEL IS IN THE MARKUP AND
+# costingOnProduct DOES NOT REWRITE IT. It swapped the text between Create and
+# Open while both existed; a swapper with one thing to say is a second
+# spelling waiting to drift.
+eq("G1c the label is not rewritten at runtime", onp.count("btn.textContent"), 0)
+eq("G1c1 nor named in the handler at all", onp.count("Open product card"), 0)
+ok('Open product card</button>' in s, "G1c2 it is in the markup, once")
 # v12.97 - /!\ AND THE CREATE TOOLTIP IS A DECLARED PAIR. costingOnProduct
 # swaps it for the open-the-card one, so it has to be able to put the markup's
 # own title back - and the two spellings may never drift (the v10.22 rule).
 tip = re.search(r'id="cst-save-btn"[^>]*title="([^"]*)"', s).group(1)
-decl = re.search(r"const COSTING_CREATE_TIP = ([\s\S]*?);" + chr(10), js).group(1)
-built = "".join(a or b for a, b in re.findall(r"'([^']*)'|" + chr(34)
-                                              + "([^" + chr(34) + "]*)" + chr(34), decl))
-eq("G1d the markup title and COSTING_CREATE_TIP are the same string", built, tip)
+ok("Opens this product" in tip,
+   "G1d the markup carries the open-the-card tooltip", tip)
+# /!\ AND IT IS SPELLED ONCE NOW. The pair existed because costingOnProduct
+# swapped the title and had to put the markup's own back; nothing swaps it, and
+# costingSaveBtnEnable stashes the real one in dataset.tip0. v12.97's own
+# "THE CREATE TOOLTIP IS SPELLED TWICE" closes here.
+eq("G1d2 with no declared constant left to drift from",
+   js.count("COSTING_OPEN_TIP") + js.count("COSTING_CREATE_TIP"), 0)
+ok("btn.dataset.tip0" in fn_flat("costingSaveBtnEnable"),
+   "G1d3 and the real tooltip is stashed rather than lost (v12.62)")
 pick_fn = fn_flat("costingFillProductPicker")
 # v12.78 - "+ New product" was an OPTION in a <select>; the searchable box
 # expresses the same state as an EMPTY box, which is why costingProductSel
@@ -555,8 +536,8 @@ pick_fn = fn_flat("costingFillProductPicker")
 # The affordance did not disappear, it moved - and the field's own hint says
 # so, which is what G2 now reads.
 hint = re.search(r'<div class="field-hint" id="cst-prod-hint">([^<]*)</div>', s).group(1)
-ok("empty" in hint and "new product" in hint,
-   "G2  the new-product state is still offered, as an empty box", hint)
+ok("Products page" in hint,
+   "G2  and the hint says where a new product is created now", hint)
 sel_fn = fn_flat("costingProductSel")
 ok("unresolved: false" in sel_fn,
    "G2b and an empty box is NOT read as a gap, unlike a half-typed one")

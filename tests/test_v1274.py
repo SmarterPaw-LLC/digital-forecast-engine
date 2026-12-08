@@ -450,22 +450,55 @@ eq("F4c a successful read says nothing", F["note1"], "")
 # ══════════════════════════════════════════════════════════════════════
 print("\nG. One product writer, and it is not this tab")
 # ══════════════════════════════════════════════════════════════════════
-save_fn = fn_flat("costingSaveAsProduct")
-eq("G1  the tab never writes products itself", save_fn.count("from('products')"), 0)
-eq("G1b it never writes product_cogs either", save_fn.count("from('product_cogs')"), 0)
-ok("openProductModal(" in save_fn, "G1c it opens the card the one writer belongs to")
-# /!\ ABSENT MEANS UNTOUCHED, NOT NULL (the v12.04 rule). A blank box here must
-# never wipe a figure already on the product.
-ok("if (pm && inp.msrp != null)" in save_fn, "G2  a blank MSRP leaves pf-msrp alone")
-ok("if (pl && inp.fg != null)" in save_fn, "G2b a blank FG leaves pf-cb-landed alone")
-ok("!title || !brand" in save_fn, "G3  a new product refuses without title and brand")
-ok("pf-cb-landed" in save_fn, "G4  FG lands on the landed_cost building block")
-ok("'pf-cb-landed'" in js and "'landed_cost'," in js,
-   "G4b which is the field PF_COGS_BLOCKS maps to landed_cost")
+# v12.107 - /!\ AND IT NO LONGER WRITES ONE AT ALL. Creation left this tab
+# for the Products page, so this button's whole job is to OPEN the card. The
+# guarantee the section has always held - exactly one products writer, and it
+# is not this tab - is true by construction now rather than by inspection.
+open_fn = fn_flat("costingOpenProductCard")
+eq("G1  the tab never writes products itself", open_fn.count("from('products')"), 0)
+eq("G1b it never writes product_cogs either", open_fn.count("from('product_cogs')"), 0)
+eq("G1c nor reaches the card's own writer", open_fn.count("saveProduct("), 0)
+ok("openProductModal(" in open_fn, "G1d it opens the card the one writer belongs to")
+eq("G1e and the create path is gone from the file", js.count("costingSaveAsProduct"), 0)
 
+# /!\ ABSENT MEANS UNTOUCHED, NOT NULL (the v12.04 rule). A blank box here must
+# never wipe a figure already on the product - and v12.107 did not take that
+# rule away with the create path. costingSaveQuoteFields is what writes this
+# tab's two product figures now, so it is where the rule has to hold.
+quote_fn = fn_flat("costingSaveQuoteFields")
+ok("if (msrp != null) prod.msrp = msrp;" in quote_fn,
+   "G2  a blank MSRP leaves products.msrp alone")
+ok("if (fg != null) {" in quote_fn, "G2b a blank FG leaves landed_cost alone")
+
+# /!\ A NEW PRODUCT CANNOT BE REFUSED HERE BECAUSE IT CANNOT BE STARTED HERE.
+# G3 pinned the title/brand refusal; the three fields it refused on are gone.
+for dead in ["cst-title", "cst-brand", "cst-cat", "cst-cat-host", "cst-new-fields"]:
+    eq("G3  the new-product field is gone: %s" % dead, s.count('id="%s"' % dead), 0)
+hint_g = re.search(r'<div class="field-hint" id="cst-prod-hint">([^<]*)</div>', s).group(1)
+ok("Products page" in hint_g,
+   "G3b and the hint says where a product is created now", hint_g)
+
+ok("cogs.landed_cost = fg" in quote_fn, "G4  FG lands on the landed_cost field")
+ok("'pf-cb-landed'" in js and "'landed_cost'," in js,
+   "G4b which is the block PF_COGS_BLOCKS maps to landed_cost")
+
+# v12.107 - /!\ AND NOTHING ON THIS TAB WRITES products.wholesale ANY MORE.
+# v12.97 took the update path's write and v12.107 took the create path, so
+# costingPrimaryPrice is a DISPLAY reader now - the per-oz line and the
+# export. The rule it encodes does not change with the caller: our invoice
+# price comes off a wholesale route, never a marketplace.
 prim = fn_flat("costingPrimaryPrice")
 ok("basis === 'marketplace') continue" in prim,
-   "G5  products.wholesale is taken from a wholesale route, never a marketplace")
+   "G5  our invoice price is taken from a wholesale route, never a marketplace")
+# /!\ THE TWO SURVIVING pf-wholesale REFERENCES ARE THE PRODUCT CARD'S OWN -
+# its loader reads the box, its saver writes the column - which is where that
+# column belongs. What this pins is that the COSTING tab does not reach it.
+eq("G5b the card still owns its own wholesale box", js.count("pf-wholesale"), 2)
+eq("G5c and this tab's writer does not touch it",
+   fn_flat("costingSaveQuoteFields").count("wholesale"), 0)
+eq("G5d nor does the opener", fn_flat("costingOpenProductCard").count("wholesale"), 0)
+eq("G5e costingPrimaryPrice is declared once and read by two display callers",
+   js.count("costingPrimaryPrice()"), 3)
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nH. The CSV, and the top-bar button that used to write another page")
@@ -538,14 +571,17 @@ ok("disabled title=" in rows_fn, "I4  a marketplace row's margin inputs are disa
 ok("Not used on a marketplace" in rows_fn, "I4b with the reason on them")
 ok("Kept in case the basis goes back" in rows_fn,
    "I4c and the reason says the number is kept rather than discarded")
-cat_fn = fn_flat("costingFillCategoryPicker")
-ok("__new__" in cat_fn and "remove()" in cat_fn,
-   "I5  and the category picker's unwirable + Add new option is removed")
-
-# The three brands are declared once, on the product card's own select.
-brand_fn = fn_flat("costingFillBrandPicker")
-ok("getElementById('pf-brand')" in brand_fn,
-   "I6  the brand list is read off the card, not copied a fourth time")
+# v12.107 - /!\ AND THE TWO PICKERS WENT WITH THE FIELDS THEY FED. I5 pinned
+# a category picker whose unwirable "+ Add new" option had to be removed by
+# hand; I6 pinned a brand list read off the product card rather than copied a
+# fourth time. Neither control exists on this tab now, so neither can drift -
+# which is the stronger form of both.
+eq("I5  the category picker is gone",
+   js.count("function costingFillCategoryPicker("), 0)
+eq("I5b and nothing is left calling it", js.count("costingFillCategoryPicker("), 0)
+eq("I6  the brand picker is gone",
+   js.count("function costingFillBrandPicker("), 0)
+eq("I6b and nothing is left calling it", js.count("costingFillBrandPicker("), 0)
 
 # Parent ASINs stay off this picker too (v12.73).
 # v12.78 - the filter moved into costingProductList, the ONE population that

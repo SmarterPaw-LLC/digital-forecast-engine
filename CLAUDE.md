@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.106** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.107** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,106 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.107 - creating a product leaves this tab, and an empty box keeps your work
+
+- **Jason, 2026-12-08:** *"i added a 24 ct silvervine stick to the product
+  table through the costing page yesterday and today it isn't appearing. why?"*
+  Then, on the answer: *"there is now no longer a create product flow from the
+  costing page. what is happening? i'm fine if this only exists on product
+  page. i'm just ANGRY that i lost work"*
+
+### /!\ IT WAS NEVER WRITTEN, AND THE CARD ATE THE QUOTE ON THE WAY
+Measured first, on the live database: there is no 24 ct silvervine stick in
+`products`. 669 rows, 550 active. The products created since 2026-11-28 are
+SP-0674 ... SP-0684, and Friday 2026-12-04 produced two - SP-0681 (Paper Cat
+Tunnel) and SP-0682 (Catnip & Silvervine Spray 3 oz). Neither is it.
+`audit_log` does not record product creation at all, so its silence proves
+nothing on its own; the absent row does.
+
+**Three guards, each correct, whose intersection was a trap:**
+
+| | |
+|---|---|
+| 1 | typing the new product's name made the Product box **unresolved**, which disabled Create (v12.78, and right - a half-typed search must not create a duplicate) |
+| 2 | the only way to re-enable Create was to **empty** the box, which is what the hint told you to do |
+| 3 | emptying it ran **`costingLandedClear()`** - the size, the carton, the minimum run and **every per-product cost line**, gone |
+
+And none of it had reached the database either: `costingSaveQuoteFields`
+refuses without a resolved product, so the figures existed only in the boxes
+that had just been emptied. **That is the work he lost**, and no single one of
+those three behaviours is wrong on its own.
+
+### One door, on the Products page, has no intersection
+The whole create flow comes off this tab. The button opens the card and
+nothing else; `costingOpenProductCard` replaces a ~100-line writer.
+
+    was:  [ Title ][ Brand ][ Category ]   {X} Create product
+    is:   (nothing)                        {X} Open product card
+
+- /!\ **AND THE `else` BRANCH IS GONE, NOT GUARDED.** Emptying the Product
+  box leaves every typed figure where it is - the same rule the unresolved
+  branch above it has stated since v12.78 (*figures nobody asked to discard
+  are not discarded*), now true of both states. `{X} Clear` on card 2 is the
+  control for emptying them **on purpose**.
+- /!\ **A DEAD BUTTON SAYS WHY** (RULES.md #10). With nothing resolved there
+  is nothing to open, so it is disabled carrying `COSTING_NO_PRODUCT` -
+  declared **once**, because the button's reason, the note under it and the
+  suite all have to say the same thing (rule 3a).
+- /!\ **AND THE TOOLTIP IS SPELLED ONCE NOW.** It was a declared PAIR because
+  `costingOnProduct` swapped it for the open-the-card one and had to put the
+  markup's own title back. One job, one string, and `costingSaveBtnEnable`
+  stashes the real one in `dataset.tip0` - which closes v12.97's own
+  *"THE CREATE TOOLTIP IS SPELLED TWICE"*.
+- `costingFillBrandPicker` and `costingFillCategoryPicker` went with the
+  fields they fed, as did the export header's `unsaved new product`.
+
+### Verification
+- `node --check` clean - the four re-pointed suites green
+  (**158** / **101** / **177** / **137**), every one at a higher assertion
+  count than it carried before (call sites 121->126, 100->101, 162->163,
+  110->117).
+- /!\ **SECTION E OF `test_v1278` IS THE DEFECT, INVERTED.** It asserted
+  *"E5d and the landed card IS cleared"* on an emptied box - the trap, written
+  down as a guarantee. The drive now types FG, FOB, size and units per carton
+  against a loaded product, empties the Product box, and requires all four
+  **byte-identical** after, with E5c4 pinning that none of them was blank to
+  begin with so the four cannot pass by both sides being empty.
+- /!\ **AND "ABSENT MEANS UNTOUCHED" DID NOT LEAVE WITH THE CREATE PATH.**
+  `test_v1274` G2/G2b and `test_v1275` F3/F3b held the v12.04 rule against
+  `costingSaveAsProduct`; they hold it against `costingSaveQuoteFields`, which
+  is what writes this tab's two product figures now.
+- /!\ **AND G5 WAS STALE AND STILL PASSING.** It read *"products.wholesale is
+  taken from a wholesale route"* off `costingPrimaryPrice` - true, and no
+  longer about a write at all. v12.97 removed the update path's write and this
+  release removed the create path's, so **nothing on this tab writes that
+  column**; `costingPrimaryPrice` is a display reader (the per-oz line and the
+  export). That closes v12.97's own Still-open line.
+- `costingSaveQuoteFields` has exactly **one** caller, `costingQuoteSave`, on
+  `change` - so the button is not a second write path.
+
+### Still open
+- /!\ **THE QUOTE FIELDS ARE REFUSING TO SAVE ON SP-0685, TODAY.** Jason's
+  screen, 2026-12-08: *"the quote fields did not save: product_cogs.cost_lines
+  came back as {"fob":5.24,"label":0.07,"out_box":0.04,"material":0.96,
+  "jar_bottle":0.04}"*. The v12.60 write verifier is comparing a jsonb column
+  it sent against what PostgREST returned; the values look right, so the
+  comparison is the suspect, not the write. **Not diagnosed yet - it is the
+  next thing.**
+- /!\ **CARD 3 IS A STANDALONE STANDARD COST-OUT ABOVE CARD 4.** Jason, same
+  day: *"why is 3 still appearing above 4? it should be a subset of the
+  channels chosen on 4 and within those sub sections. the discounts and
+  allowances shown do NOT APPLY TO CHEWY"* - and he is right: the roll-up
+  charges the five trade lines at the MSRP, which is nobody's sale on a
+  product whose only route is Chewy. **This is v12.105's defect one card up**,
+  and it is the next release.
+- /!\ **`Target %` IS STILL STATED AFTER DEDUCTIONS** (v12.92) - and Jason
+  has now made the call that v12.92 left to him: *"why is the target % based
+  on contribution? it should be a GM% target"*.
+- /!\ **PRODUCT SIZE HAS NO COUNT UNIT.** `COSTING_UOM` is oz / lb / g / kg /
+  ea; a 24 ct pouch cannot be entered as one.
+- /!\ **COST LINES CANNOT BE REORDERED**, and a line that has been named is
+  not kept anywhere to pick from again.
+- Everything on the v12.106 list.
 ## v12.106 - the purge reads the registry, so it cannot freeze again
 
 - **Jason, 2026-12-08**, with the Delete + Purge dialog open: *"check that

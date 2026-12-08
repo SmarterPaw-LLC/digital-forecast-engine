@@ -98,10 +98,13 @@ CORE = "\n".join([
     fn_flat("costingSaveBtnEnable"),
     fn_flat("costingFillProductPicker"),
     fn_flat("costingInputs"),
-    # v12.97 - costingOnProduct names the button for the state it is in and
-    # reads the declared create tooltip to put it back (RULES.md #24).
-    re.search(r"^const COSTING_CREATE_TIP = [\s\S]*?;$", js, re.M).group(0),
-    fn_flat("costingOnProduct"),
+    # v12.107 - costingOnProduct no longer names the button at all: there is
+    # one thing it does, so the label and the tooltip live in the markup. What
+    # it still reads is the one declared reason for "there is no product here".
+    js[js.index("const COSTING_NO_PRODUCT = "):
+       js.index("Products page.';") + len("Products page.';")],
+    fn_flat("costingSaveBtnEnable"),
+    fn_flat("costingOnProduct"),    fn_flat("costingOnProduct"),
     fn_flat("chewyPricingProductList"),
     fn_flat("chewyPricingFillPicker"),
     fn_flat("chewyPricingMid"),
@@ -118,11 +121,11 @@ function mk() {
            get value() { return this._v; },
            set value(x) { this._v = (x === null || x === undefined) ? '' : String(x); } };
 }
-('cst-product cst-products-dl cst-prod-hint cst-save-btn cst-new-fields cst-msrp cst-fg '
+('cst-product cst-products-dl cst-prod-hint cst-save-btn cst-msrp cst-fg '
  + 'cst-cl-fob cst-cl-alt-fob cst-upc cst-cbm cst-size cst-run cst-size-uom cst-run-uom '
  + 'cst-prod-note chpr-product chpr-products-dl chpr-prod-hint')
   .split(' ').forEach(id => { EL[id] = mk(); });
-EL['cst-prod-hint'].textContent = 'Type any part of a name or SKU. Leave it empty to create a new product.';
+EL['cst-prod-hint'].textContent = 'Type any part of a name or SKU. New products are created on the Products page.';
 EL['chpr-prod-hint'].textContent = 'Chewy SKUs first. Type any part of a name or SKU to fill COGS and retail.';
 EL['cst-save-btn'].title = 'THE REAL TOOLTIP';
 global.document = { getElementById: id => EL[id] || null };
@@ -372,7 +375,7 @@ out.good = { fg: EL['cst-fg'].value, fob: String(_costingLineVals.fob),
              btn: EL['cst-save-btn'].textContent, disabled: EL['cst-save-btn'].disabled,
              tip: EL['cst-save-btn'].title, hint: EL['cst-prod-hint'].textContent,
              border: EL['cst-product'].style.borderColor || '',
-             nf: EL['cst-new-fields'].style.display, cleared: global.CLEARED };
+             cleared: global.CLEARED };
 
 // now half-type a search over the top of it
 EL['cst-cl-fob'].value = '2.03';
@@ -382,7 +385,7 @@ out.bad = { fg: EL['cst-fg'].value, fob: EL['cst-cl-fob'].value,
             btn: EL['cst-save-btn'].textContent, disabled: EL['cst-save-btn'].disabled,
             tip: EL['cst-save-btn'].title, hint: EL['cst-prod-hint'].textContent,
             border: EL['cst-product'].style.borderColor || '',
-            nf: EL['cst-new-fields'].style.display, cleared: global.CLEARED,
+            cleared: global.CLEARED,
             rows: global.ROWS, applied: global.APPLIED };
 
 // and back to a real one: everything put back, not cleared to ''
@@ -392,28 +395,44 @@ out.back = { tip: EL['cst-save-btn'].title, hint: EL['cst-prod-hint'].textConten
              border: EL['cst-product'].style.borderColor || '',
              disabled: EL['cst-save-btn'].disabled };
 
-// and the empty state is still the create state
+// v12.107 - /!\ AND THE EMPTY STATE IS NOT THE CREATE STATE ANY MORE. It is
+// nothing to open, and the figures typed into the card stay put. This is
+// Jason's own sequence: a quote typed against a loaded product, then the
+// Product box emptied - which is what the hint used to tell him to do in
+// order to create one, and what ran costingLandedClear() over his figures.
+EL['cst-fg'].value = '0.71';
+EL['cst-cl-fob'].value = '2.03';
+EL['cst-size'].value = '2.25';
+EL['cst-upc'].value = '50';
+out.pre = { fg: EL['cst-fg'].value, fob: EL['cst-cl-fob'].value,
+            size: EL['cst-size'].value, upc: EL['cst-upc'].value };
 EL['cst-product'].value = '';
 costingOnProduct();
 out.empty = { btn: EL['cst-save-btn'].textContent, disabled: EL['cst-save-btn'].disabled,
-              tip: EL['cst-save-btn'].title,
-              nf: EL['cst-new-fields'].style.display, cleared: global.CLEARED };
-out.hint0 = hint0; out.tip0 = tip0; out.createTip = COSTING_CREATE_TIP;
+              tip: EL['cst-save-btn'].title, fg: EL['cst-fg'].value,
+              fob: EL['cst-cl-fob'].value, size: EL['cst-size'].value,
+              upc: EL['cst-upc'].value, cleared: global.CLEARED };
+out.hint0 = hint0; out.tip0 = tip0; out.noProduct = COSTING_NO_PRODUCT;
 console.log(JSON.stringify(out));
 """)
 
 eq("E1  a picked product fills FG", E["good"]["fg"], "2.4261")
 eq("E1b and the FOB from the quote", E["good"]["fob"], "2.03")
-# v12.97 - an existing product has nothing left to save, so the button OPENS
-# the card. MSRP and the FG cost keep themselves.
-ok("Open product card" in E["good"]["btn"], "E1c and the button opens the card")
-ok(not E["good"]["disabled"], "E1d and it is enabled")
+# v12.107 - /!\ THE BUTTON'S LABEL IS IN THE MARKUP AND costingOnProduct DOES
+# NOT REWRITE IT. It swapped the text while there were two states; with one
+# state there is one label, so the assertion moves to where the label lives.
+ok("Open product card</button>" in s, "E1c the button opens the card")
+eq("E1c2 and its label is written once, in the markup",
+   fn_flat("costingOnProduct").count("btn.textContent"), 0)
+ok(not E["good"]["disabled"], "E1d and it is enabled on a resolved product")
 
 # /!\ THE WHOLE POINT OF SECTION E: a half-typed search discards nothing.
 eq("E2  a half-typed search keeps FG", E["bad"]["fg"], "2.4261")
 eq("E2b and keeps the typed FOB", E["bad"]["fob"], "2.03")
 eq("E2c and does not clear the landed card", E["bad"]["cleared"], E["good"]["cleared"])
-eq("E2d and does not flip the new-product fields in", E["bad"]["nf"], E["good"]["nf"])
+# v12.107 - the new-product fields it used to flip in are gone from the tab
+# entirely, so what E2d asks now is that nothing about the card moved at all.
+eq("E2d and the FOB is byte-identical to what was typed", E["bad"]["fob"], "2.03")
 ok(E["bad"]["rows"] == 1 and E["bad"]["applied"] == 1,
    "E2e and does not repaint the channel rows", (E["bad"]["rows"], E["bad"]["applied"]))
 
@@ -431,18 +450,52 @@ ok("var(--sp-orange)" in E["bad"]["border"], "E3e and the box is marked")
 # tooltip and a stale one are both failures here.
 eq("E4  the tooltip comes back", E["back"]["tip"], E["good"]["tip"])
 ok(E["back"]["tip"], "E4a and is never blank (v12.62)")
-eq("E4e and the create state puts back the DECLARED one",
-   E["empty"]["tip"], E["createTip"])
-ok(E["empty"]["tip"] != E["good"]["tip"],
-   "E4f which is not the open-the-card one")
+# v12.107 - /!\ THERE IS NO SECOND TOOLTIP TO PUT BACK. The pair existed
+# because the button had two jobs; it has one, so costingSaveBtnEnable stashes
+# the markup's own title and restores that. E4e/E4f asked that the create
+# state restore the declared create tooltip - what they ask now is that the
+# real one is never lost to a disabled state (v12.62, the rule under both).
+eq("E4e the disabled state does not eat the real tooltip",
+   E["back"]["tip"], E["tip0"])
+ok(E["empty"]["tip"] != E["tip0"],
+   "E4f and a disabled button reports its reason instead")
 eq("E4b and the hint's own words come back", E["back"]["hint"], E["hint0"])
 eq("E4c and the border is released", E["back"]["border"], "")
 ok(not E["back"]["disabled"], "E4d and the writer is enabled again")
 
-ok("Create" in E["empty"]["btn"], "E5  an empty box is still Create")
-ok(not E["empty"]["disabled"], "E5b and it is enabled")
-eq("E5c and the new-product fields are shown", E["empty"]["nf"], "")
-ok(E["empty"]["cleared"] > E["bad"]["cleared"], "E5d and the landed card IS cleared")
+# ══════════════════════════════════════════════════════════════════════
+# /!\ E5 IS THE DEFECT, INVERTED. It read:
+#
+#     E5   an empty box is still Create
+#     E5c  and the new-product fields are shown
+#     E5d  and the landed card IS cleared
+#
+# which is the trap Jason walked into, written down as a guarantee. Typing a
+# new product's name made the box UNRESOLVED, which disabled Create; the only
+# way to re-enable it was to EMPTY the box; and emptying it ran
+# costingLandedClear(), which wiped the size, the carton, the minimum run and
+# every per-product cost line he had just typed off a quotation. None of it had
+# reached the database either - costingSaveQuoteFields refuses without a
+# resolved product. Jason, 2026-12-08: "i'm just ANGRY that i lost work."
+#
+# v12.107 took creation off this tab, so the empty box has no second job and
+# discards nothing. These assertions say that, and they are the same rule
+# section E already held for the half-typed box one state over.
+# ══════════════════════════════════════════════════════════════════════
+eq("E5  /!\ an empty box clears NOTHING", E["empty"]["cleared"], E["bad"]["cleared"])
+eq("E5b and the FG cost is where it was", E["empty"]["fg"], E["pre"]["fg"])
+eq("E5c and so is the typed FOB", E["empty"]["fob"], E["pre"]["fob"])
+eq("E5c2 and the product size", E["empty"]["size"], E["pre"]["size"])
+eq("E5c3 and the units per carton", E["empty"]["upc"], E["pre"]["upc"])
+# /!\ AND NOT ONE OF THEM IS BLANK, so the four above cannot pass by both
+# sides having been emptied.
+ok(all(E["pre"][k] for k in ("fg", "fob", "size", "upc")),
+   "E5c4 none of which was blank to begin with", E["pre"])
+# RULES.md #10 - a dead control is disabled WITH the reason, never left live.
+ok(E["empty"]["disabled"], "E5d the button is disabled, because there is nothing to open")
+eq("E5e with the one declared reason on it", E["empty"]["tip"], E["noProduct"])
+ok("Products page" in E["empty"]["tip"],
+   "E5f which says where a new product is created", E["empty"]["tip"])
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nF. The population is unchanged, only the way it is searched")
@@ -496,10 +549,14 @@ ok("sel.value = mid" not in js, "G2c and nothing else assigns that box")
 eq("G3  one chewy resolver", js.count("function chewyPricingMid("), 1)
 eq("G3b read in exactly one place", js.count("chewyPricingMid()"), 2)
 
-save = fn_flat("costingSaveAsProduct")
-ok("inp.unresolved" in save, "G4  the product writer refuses an unresolved box")
+# v12.107 - the writer became an opener and the guarantee is unchanged: a
+# box that matches nothing is refused BEFORE anything is opened.
+save = fn_flat("costingOpenProductCard")
+ok("inp.unresolved" in save, "G4  the opener refuses an unresolved box")
 ok(save.index("inp.unresolved") < save.index("openProductModal"),
    "G4b BEFORE it opens the card, not after")
+eq("G4c and it is the only thing left reading that box here",
+   save.count("costingInputs()"), 1)
 # v12.87 - the rows are built in costingExportModel now.
 csv = fn_flat("costingExportModel") + fn_flat("costingWriteCsv")
 ok("unresolved" in csv, "G5  and the CSV does not call it an unsaved new product")
