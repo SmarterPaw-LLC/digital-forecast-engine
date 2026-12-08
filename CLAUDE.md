@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.108** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.109** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,49 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.109 - a product size can be a COUNT
+
+- **Jason, 2026-12-08:** *"on product size i need a count (ct) eg the
+  silvervine pouch is a 24 ct"* - SP-0685, the product he is costing today.
+
+### /!\ `ct` AND `ea` ARE TWO MEASURES, NOT ONE SPELLED TWICE (rule 3a)
+
+| | |
+|---|---|
+| `ea` | the unit itself, which has no countable fill. A size of 1. |
+| `ct` | how many countable pieces are **in** the unit. A 24 ct pouch is 24. |
+
+They share an arithmetic - neither converts to a weight - and not a meaning,
+so they do not share a label. **One line in `COSTING_UOM`** and the rest
+falls out of machinery that was already general:
+
+- a **`$/size` line is a rate per PIECE** on a `ct` product, exactly as it is
+  a rate per ounce on an `oz` one. Tolling at 8c a stick costs **$1.92** on a
+  24 ct pouch.
+- **24,000 ct against a 24 ct pouch is 1,000 pouches** - `costingRunUnits`
+  divides directly when the run and the size share a unit.
+- /!\ **AND A WEIGHT AGAINST A COUNT IS A GAP** (RULES.md #11). There is no
+  conversion from pounds to sticks, so it says so rather than guessing - the
+  same rule `ea` has had since v12.79.
+- the per-size view reads `$/ct` off the same registry, so nothing was
+  renamed to make it say so.
+
+### Verification
+- `node --check` clean - new `tests/test_v12109.py` (**28**).
+- /!\ **THE WORKBOOK'S OWN FIGURES ARE RE-DRIVEN AS THE CHECK THAT A UNIT WAS
+  ADDED RATHER THAN MOVED.** B3/B3b hold Loving Pets' 4,000 lb run at
+  **28,444** bags and KC Treats' 10,000 lb at **71,111**, and C2/C2b hold the
+  2.25 oz tolling line at **$0.18** for a **$1.18** FG.
+- A2 requires all six labels to be distinct, so `ct` can never render as
+  `ea`.
+
+### Still open
+- /!\ **A RUN QUOTED IN `ea` AGAINST A WEIGHT SIZE IS A GAP**, and arguably
+  should not be: a 4,000 ea run makes 4,000 units whatever they weigh.
+  Pre-existing since v12.79, noticed while adding `ct`, and **not changed
+  here** - it would move the Minimum run line on products nobody reported
+  (the v12.55 rule).
+- Everything on the v12.108 list.
 ## v12.108 - the quote DID save, and a rate is a number
 
 - **Jason, 2026-12-08**, on his own screen:
