@@ -448,14 +448,42 @@ ok("colspan=\"' + (sc === 'def' ? COSTING_DEF_COLS : COSTING_CHAN_COLS) + '\"" i
 # costingChanEdit; a second writer for this one number is how two readings of
 # it drift apart (hard rule #1).
 rr = fn_flat("costingRenderRows")
-eq("G4  /!\\ the cell is the shared rate box, not a fifth spelling of one",
-   rr.count("const dedCell = numIn('dedPct', ch.dedPct, false, '', caret);"), 1)
+ro = fn_flat("costingRenderOut")
+# v12.101 - /!\ AND ON AN ITEMISED ROUTE THE LINES **ARE** THE RATE, so the
+# box is dead and says why (RULES.md #10). A live box sitting over an
+# itemisation is what let a typed number shadow the lines the panel was
+# showing - v12.96's own Still open list, left standing four releases.
+# /!\ AND A LOCKED BOX CARRIES NO VALUE. `ch.dedPct` stays on the route -
+# every marketplace seeds it - so rendering it would show a figure the row is
+# NOT charging beside a placeholder that is.
+eq("G4  /!\\ the cell is the shared rate box, and a locked one shows no figure",
+   rr.count("const dedCell = numIn('dedPct', myLines ? null : ch.dedPct, !!myLines,"), 1)
+eq("G4e the disable is the lines predicate, read once",
+   rr.count("const myLines = costingChanLines(ch);"), 1)
+# /!\ ONE SPELLING OVER BOTH HOSTS. The row pass puts the reason on the input
+# it builds; costingRenderOut writes over that title on every paint, so a
+# second spelling would be one sentence drifting between two renders.
+eq("G4f the reason is declared once and every host reads it",
+   js.count("COSTING_DED_LOCKED"), 4)
+ok("COSTING_DED_LOCKED : ''" in rr,
+   "G4f2 the row pass carries it rather than spelling its own")
+# /!\ AND IT SURVIVES THE PAINT THAT OWNS THIS TITLE. Without this the box
+# reported why it was dead for exactly one render - the v12.79 two-renders
+# trap, one control over.
+ok("del.disabled ? ' ' + COSTING_DED_LOCKED" in ro,
+   "G4g and the reason survives costingRenderOut (RULES.md #10)")
+# /!\ AND THE DEFAULTS PANEL LOCKS THE SAME BOX THE SAME WAY (hard rule #1).
+# `lock` is a REASON, not a flag, so it cannot be disabled without one.
+dfh = fn_flat("costingDefaultsHtml")
+ok("costingChanLines(ch) ? COSTING_DED_LOCKED : null" in dfh,
+   "G4h the defaults box locks on the same predicate")
+ok("(lock ? ' disabled title=" in dfh and "((lock || ch[f] == null) ? '' : ch[f])" in dfh,
+   "G4h2 and a locked default shows its reason and no figure")
 eq("G4b and no output cell renders it", rr.count("dedpct"), 0)
 eq("G4c and nothing else in the row writes the field", rr.count("'dedPct'"), 1)
 # /!\ AND costingRenderOut WRITES THE BOX'S PLACEHOLDER, NOT ITS VALUE, so a
 # route on the standard cost-out SHOWS 11.00 while staying blank - which is
 # what lets clearing it mean "go back" rather than "deduct nothing" (v12.84).
-ro = fn_flat("costingRenderOut")
 ok("del.placeholder = " in ro and "del.value" not in ro,
    "G4d the derived figure is the placeholder and never the value")
 eq("G5  the caret is built once", rr.count("const caret = "), 1)

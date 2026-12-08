@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.100** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.101** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,91 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.101 - itemised fees ARE the rate, and a total with no price is a GAP
+
+- **Jason, 2026-12-07:** *"i do NOT understand why this isn't working like i
+  expect. i set defaults for amazon fees, but they DO NOT roll up to fees and
+  deductions. this whole page is NOT WORKING"*
+
+### /!\ READ FIRST: HIS DEFAULTS STILL DO NOT MOVE THE LIVE TABLE, BY DESIGN
+v12.88 drew that line deliberately - *"editing a default does not move the
+live table"* - and it is why card 4's Amazon row still charges **15** while
+the Defaults panel above it is itemised at **50**. This release makes the
+panel stop lying about its own total and stops a typed rate beating an
+itemisation; it does **not** change that separation. **Whether editing a
+default should flow to the live table is his call and it is not in here.**
+The recovery that exists today is `Reset channels`, which pulls the whole set
+from the defaults.
+
+### /!\ 1. THE PANEL'S TOTAL ROW HAD THE TWO COLUMNS EXACTLY INVERTED
+    '$' + m4(d.flat + (price == null ? 0 : price * d.pct / 100))
+
+With no price - which is **every** defaults panel, by design - the percentage
+half was silently taken as **0**, so Referral 15% + FBA 35% totalled
+`$0.0000`: a figure that says *these fees cost nothing* (RULES.md #11). And
+the `% of price` total gapped on the same missing price, when `d.pct` is 50%
+and needs no price at all. Only the FLAT half does.
+
+| his screen read | the truth is |
+|---|---|
+| `$0.0000` / `-` | **`-`** / **`50.00%`** |
+
+- /!\ **EACH TOTAL IS A GAP WHEN ITS OWN HALF CANNOT BE REACHED.** Driven
+  live on three shapes: two percentage lines read `- / 50.00%`, two flat lines
+  read `$3.7700 / -`, and one of each reads `- / -`. With a price both are
+  figures (`$4.9950 / 50.00%` at $9.99), so nothing on a priced row moves.
+
+### /!\ 2. A ROUTE COULD CARRY A TYPED RATE **AND** LINES, AND THE TYPED ONE WON
+v12.96's own **Still open** list, left standing through four releases:
+*"A ROUTE CAN CARRY BOTH A TYPED RATE AND LINES... and the panel then shows a
+Selling cost total the column is not using."* His sentence, in my words,
+written down instead of fixed. Amazon **seeds** `dedPct: 15`, so itemising it
+produced a panel showing 50% beside a column still charging 15.
+
+The lines are the itemisation; a typed rate is the shorthand for *not yet
+itemised*. So `costingDedSrcOf` reads the lines **first**, and the box is
+**disabled with the reason** (RULES.md #10) rather than silently losing to it.
+
+- /!\ **AND A LOCKED BOX SHOWS NO FIGURE.** `ch.dedPct` stays on the route, so
+  the first cut rendered **15** in a greyed box beside a placeholder reading
+  **50.00** - two numbers on one line, one of them wrong, which is the
+  complaint. The derived rate is the placeholder and the box is blank
+  (v12.96's own idiom, broken by the release that was fixing it).
+- /!\ **AND `costingRenderOut` OWNS THIS BOX'S TITLE AND OVERWROTE THE
+  REASON.** It rewrites `del.title` on every paint, so the disabled box
+  reported why it was dead for exactly **one render** and then went back to
+  naming its derivation - a disabled control with no reason. **That is the
+  v12.79 two-renders trap, one control over**, and it was found by driving the
+  card rather than by reading it (RULES.md #18). `COSTING_DED_LOCKED` is
+  declared **once** and both hosts carry it, so the two cannot drift.
+- /!\ **AND THE DEFAULTS PANEL'S OWN BOX WAS NOT LOCKED AT ALL** - which is
+  the panel his screenshot is open on. One concept, one treatment, both
+  scopes (hard rule #1), and `num`'s `lock` is a **reason** rather than a
+  flag, so that box cannot be disabled without one.
+
+### Verification
+- `node --check` clean - the eleven costing suites green
+  (55 / 141 / 98 / 176 / 150 / 92 / 52 / 38 / 103 / 70 / **122**).
+- **Driven in the live page** on his own figures, Referral 15% + FBA 35%: the
+  defaults panel reading `- / 50.00%` with the gap named on its tooltip, the
+  flat-only and mixed shapes above, and `$4.9950 / 50.00%` once a price is in
+  hand; `costingDedSrcOf` answering **`lines`** on a route that carries both;
+  the live box **disabled, blank, placeholder 50.00**, its title carrying the
+  derivation **and** the reason after `costingRenderOut` has run, while the
+  wholesale route beside it stays live; and the defaults box locked, dimmed
+  and carrying the same one sentence. Console clean.
+- /!\ **AND THE RE-POINT OF `test_v1293` G4 ADDED RATHER THAN LOOSENED.** The
+  guarantee it protects - one shared `numIn` writer, one writer of `dedPct` in
+  the row - is unchanged; G4e-G4h2 are new and pin the lock, the single
+  spelling of the reason, its survival of the paint, and the defaults panel
+  doing the same thing the same way.
+
+### Still open
+- /!\ **EDITING A DEFAULT STILL DOES NOT MOVE THE LIVE TABLE** (above). His
+  expectation and v12.88's design disagree, and resolving that is his call.
+- /!\ **AMAZON'S MEASURED PRICE IS STILL NOT WIRED** (v12.98).
+- /!\ **v12.97 - v12.101 HAVE NO SUITE OF THEIR OWN YET.**
+- Everything on the v12.100 list.
 ## v12.100 - the table says what is missing, and one click puts it back
 
 - **Jason, 2026-12-07, on v12.99:** *"the other channels are still missing"*
