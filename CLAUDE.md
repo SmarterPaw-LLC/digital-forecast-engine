@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.110** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.111** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,121 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.111 - card 3 is the standard cost-out. Card 4 expands to the waterfall.
+
+- **Jason, 2026-12-08:** *"why is 3 still appearing above 4? it should be a
+  subset of the channels chosen on 4 and within those sub sections. the
+  discounts and allowances shown do NOT APPLY TO CHEWY"*
+
+### /!\ HE IS RIGHT, AND IT IS v12.105'S DEFECT ONE CARD UP
+The roll-up charged the five trade lines **at the MSRP**, which is nobody's
+sale. On SP-0685, costed today:
+
+| at $25.99 MSRP, a 10%-of-price stack + $0.03/unit | |
+|---|---|
+| card 3's one answer, charged to every route | **$2.6290** |
+| what Chewy actually pays, 23% of its own $12.2153 | **$2.8095** |
+| what pet specialty pays, 11% of its own $11.6955 | **$1.1995** |
+
+Three figures, and the card showed the one that is true of nobody. **The
+ladder two rows below already had it right** since v12.105; the card above it
+did not.
+
+### Card 3 holds five RATES, and carries no price at all
+    was:  3 . Total cost and gross margin  - every cost line, summed
+    is:   3 . Standard cost-out            - what a wholesale route inherits
+
+- /!\ **BOTH TOTALS ARE KNOWN WITHOUT A PRICE**, which is the proof the card
+  is rate-only: a flat stack is a sum of cents and a percentage stack a sum of
+  percentages. **There is no gap anywhere on card 3**, because there is no
+  figure on it that needs an invoice to be charged against.
+- /!\ **AND THE DERIVED BOX IS BLANK NOW RATHER THAN CARRYING A FIGURE.** It
+  held the rate converted **at the MSRP** - the same wrong basis, one cell
+  over. Its tooltip says typing there moves the line onto that basis, which is
+  what that box has always actually done (v12.83).
+- **`Gross margin by price` moved onto card 4 with its `+ Price` box.** A
+  ladder of route prices under a card called *Standard cost-out* is the same
+  mismatch one heading down, and the control belongs beside what it adds to.
+
+### Card 4: every route expands to its own waterfall, at its own price
+The panel the caret opens carries the full stack and the margin panel **card 3
+used to hold** - moved to where its price is true rather than deleted:
+
+    Line                     $/unit    % of price      Our price  $12.2153
+    Unit cost  (chewy_cogs) $5.8400        47.81%      Unit cost -$5.8400
+    Fees & deductions       $2.8095        23.00%      GM $/u     $6.3753
+    ------------------------------------------        GM %        52.19%
+    Total cost              $8.6495        70.81%      Selling cost -$2.8095
+                                                       Contribution $3.5658
+                                                       Contribution % 29.19%
+
+- /!\ **THE TOTALS COME OFF THE ROUTE'S OWN ROW, NOT OFF A SECOND SUM.**
+  `costingRowCalc` has already answered this route's unit cost, its deduction
+  and both margins; `costingWfLines` **itemises** those figures and never
+  re-derives them. Two sources for one line is what made the two cards
+  disagree (the v12.38 rule, v12.105's construction).
+- /!\ **AND A HALF IS ITEMISED ONLY WHERE IT IS MADE OF LINES.** A route
+  costed on `chewy_cogs` is one stored figure, and Chewy's standing allowance
+  is one measured rate - so listing card 2's stack or the five trade lines
+  under either would itemise **somebody else's cost**, which is the defect
+  this release exists to fix (RULES.md #11). `costingFgManual` and
+  `costingDedSrcOf` are the shipped predicates that decide it; neither is a
+  new test.
+- /!\ **AND IT IS WRITTEN BY `costingRenderOut`, BY ID.** The panel's markup
+  is built by the row pass, which runs **before** the figures are computed -
+  so a waterfall rendered there would quote the previous paint. That is
+  v12.95's own trap, and `cst-wf-<key>` is the same answer its `sum` line had.
+- **The `sum` line went with it**, because the panel IS the subtraction now
+  and keeping *"GM $x less $y deducted = $z"* above it would be one measure
+  spelled twice (rule 3a).
+- The panel names **where the price came from** - typed, measured or MSRP and
+  the margins - which is the one thing a waterfall cannot show (v12.98).
+
+### /!\ AND A WRITER WITH NO HOST HAD BEEN RUNNING SINCE v12.83
+`cst-term-total` is written on every paint of `costingRenderOut` and **there
+is no element with that id anywhere in the file** - the host went with the
+card v12.83 deleted, twenty-eight releases ago. Found by moving the card, not
+by running it. Card 3's own total row is the one spelling of that figure now.
+
+### The export follows the cards (RULES.md #12)
+| | |
+|---|---|
+| `rollup` | **gone** - it was the product-level roll-up at the MSRP |
+| `standard` | **new** - the five rates, each in its own basis, plus both totals |
+| `ladder` | gains **`GM $/u` and `GM %`** on every rung, so the file carries all seven figures the panel shows |
+
+### Verification
+- `node --check` clean - the costing suites green, `test_v1280` at **118**.
+- **Driven in the live page** on SP-0685's own figures: the cards reading
+  `1 Product & cost / 2 Unit cost / 3 Standard cost-out / 4 Gross margin by
+  channel`, the ladder and its `+ Price` box both **inside card 4** and
+  `cst-rollup` gone; card 3's five lines each showing **one** live box and one
+  blank, totalling `$0.0300 / 10.00%` with **no price and no gap** on the
+  card; Chewy at **$12.2153 / $5.84 / $2.8095 / $8.6495**, GM
+  **$6.3753 / 52.19%**, contribution **$3.5658 / 29.19%**, its sell half
+  **one named line**; pet specialty at **$11.6955** itemising all five trade
+  lines to **$1.1995**; and the caret panel filled by `costingRenderOut` with
+  the markup pass carrying **no figures at all**. Console clean.
+- /!\ **THE ITEMISATION IS REQUIRED TO SUM TO THE ROW'S OWN FIGURE** - driven
+  on both routes, `sum(sell lines) == r.dedDol` exactly - and
+  **`price - total - contrib == 0`** to the last place, so the waterfall
+  subtracts across itself by construction.
+- `test_v1280` E14e drives that same subtraction **out of the CSV**, rung by
+  rung, and E14f-E14h pin the new section.
+
+### Still open
+- /!\ **`costingTotalCost` HAS NO PRODUCTION READER.** It was the roll-up's
+  sum and the roll-up is gone; `test_v1281` still drives the whiteboard
+  through it. Re-pointing that drive onto `costingWfLines` and deleting the
+  function is the right close and it is **not** ridden in behind a fix he was
+  waiting on (the v12.55 rule).
+- /!\ **COST LINES CANNOT BE REORDERED**, and a line that has been named is
+  not kept anywhere to pick from again. Jason, same day: *"i should be able to
+  rearrange these"* and *"when i add a line, it should be saved to a library
+  that i can quick select from"*. **Both still open.**
+- /!\ **THE CHEWY, WALMART AND BREAK-EVEN TABS STILL CALL THEIR
+  AFTER-ALLOWANCE FIGURE `GM $/u`** (v12.92).
+- Everything on the v12.110 list, less card 3, which this release closes.
 ## v12.110 - Target % is a GROSS MARGIN target
 
 - **Jason, 2026-12-08:** *"also why is the target % based on contribution? it
@@ -174,16 +289,27 @@ falls out of machinery that was already general:
   as {"fob":5.24,"label":0.07,"out_box":0.04,"material":0.96,"jar_bottle":
   0.04}"*
 
-### /!\ IT HAD SAVED. EVERY ONE OF THOSE FIVE LINES WAS IN THE DATABASE.
-Read off the live row the same day, before a line was written:
+### /!\ CORRECTION, 2026-12-08 - **HE RE-CREATED IT. THE QUOTE WAS LOST.**
+Jason, on this entry: *"incorrect, i recreated it."* The row below is his
+RE-CREATION, read the same afternoon - **not** a save that had landed and been
+wrongly refused. The headline this entry shipped with said his work was never
+lost, and that is wrong: he typed it twice.
+
+**The defect is unchanged and still real.** Section A of `test_v12108.py`
+drives his own `sent` / `back` pair through the pre-v12.108 comparator and
+requires it to REFUSE a write that matches - so the comparator would have
+turned a landed write into a reported loss. What is corrected here is the
+claim about what happened to SP-0685 on the day, not the bug or the fix.
+
+The row, as re-created:
 
     SP-0685  Silvervine Stick Pouch - 24 Ct   created 2026-12-08 18:00 UTC
     cost_lines = {"fob":"5.24","label":0.07,"out_box":0.04,
                   "material":0.96,"jar_bottle":0.04}
 
-The write landed and the verifier called it a loss. **A refusal is reported
-to the operator as lost work, so it has to be true** - and this one made him
-re-type a quotation that was already stored.
+**A refusal is reported to the operator as lost work, so it has to be true**,
+and a comparator that cannot answer *"did what I sent come back"* for a jsonb
+column will say it is false on a write that landed.
 
 ### /!\ 1. A jsonb OBJECT COMES BACK IN POSTGRES'S KEY ORDER, NOT OURS
     sent:  fob, label, material, jar_bottle, out_box      <- the line list
@@ -237,6 +363,10 @@ correct for a REAL failure, so D3 pins it rather than moving it.
   junk to be dropped.
 
 ### Still open
+- /!\ **AND I REPORTED A DATABASE READ AS A HISTORY.** `products.created_at`
+  says when a row was made, not whether an earlier one was lost, and I read
+  the first as the second. **A row that exists does not prove the write you
+  are looking for is the write that made it.**
 - /!\ **SP-0685's STORED `fob` IS STILL THE STRING "5.24".** The normaliser
   runs on the next save from that tab and will correct it; **nothing in this
   release goes back for rows already written**, and no write was run against

@@ -381,19 +381,28 @@ ok("ch: ch || null" in fn_flat("costingLadderPrices"),
 
 PANEL = s[s.index('id="pricing-costing-panel"'):s.index("CHEWY 1P WHOLESALE")]
 for n, title in [(1, "Product &amp; cost"), (2, "Unit cost"),
-                 (3, "Total cost and gross margin"), (4, "Gross margin by channel")]:
+                 (3, "Standard cost-out"), (4, "Gross margin by channel")]:
     eq("E3  card %d is %s" % (n, title), PANEL.count(">%d %s %s" % (n, MDOT, title)), 1)
 
 # RULES.md #1 - the card's own sub-line
-sub = re.search(r"3 " + MDOT + r" Total cost and gross margin <span[^>]*>&mdash; ([^<]*)</span>", PANEL)
+sub = re.search(r"3 " + MDOT + r" Standard cost-out <span[^>]*>&mdash; ([^<]*)</span>", PANEL)
 ok(sub is not None, "E4  the card has a sub-line")
 ok(sub and len(sub.group(1)) < 70,
    "E4b inside the budget (%d chars)" % (len(sub.group(1)) if sub else 0),
    sub.group(1) if sub else None)
 # /!\ MARKUP CARRIES REAL CHARACTERS, JS LITERALS CARRY ESCAPES (RULES.md #21)
-card = PANEL[PANEL.index("3 " + MDOT + " Total cost and gross margin") - 400:]
-card = card[:card.index("cst-ladder-rows") + 20]
+card = PANEL[PANEL.index("3 " + MDOT + " Standard cost-out") - 400:]
+card = card[:card.index('id="cst-std"') + 20]
 ok(chr(92) + "u" not in card, "E5  no JS escape in the card markup")
+# v12.111 - /!\ AND THE LADDER MOVED ONTO CARD 4 WITH ITS OWN CONTROL. Jason,
+# 2026-12-08: "it should be a subset of the channels chosen on 4 and within
+# those sub sections." A `Gross margin by price` table under a card called
+# `Standard cost-out` is the same mismatch one heading down.
+c4 = PANEL.index("4 " + MDOT + " Gross margin by channel")
+ok(PANEL.index("cst-ladder-rows") > c4, "E5b the ladder is inside card 4")
+ok(PANEL.index("cst-ladder-add") > c4, "E5c and so is the box that adds a rung")
+ok(PANEL.index('id="cst-std"') < c4, "E5d while the rate editor stays on card 3")
+eq("E5e and the roll-up host is gone", PANEL.count('id="cst-rollup"'), 0)
 
 chip = re.search(r"v(\d+\.\d+) " + MDOT + r" (\d{4}-\d{2}-\d{2})", s)
 doc = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8", newline="").read()

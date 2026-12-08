@@ -241,7 +241,7 @@ eq("A3b and so is its store", js.count("_costingFreight"), 0)
 # /!\ THE CARD IS STILL CARD 2 IN THE SEQUENCE.
 PANEL = s[s.index('id="pricing-costing-panel"'):s.index("CHEWY 1P WHOLESALE")]
 for n, title in [(1, "Product &amp; cost"), (2, "Unit cost"),
-                 (3, "Total cost and gross margin"), (4, "Gross margin by channel")]:
+                 (3, "Standard cost-out"), (4, "Gross margin by channel")]:
     eq("A4  card %d is %s" % (n, title), PANEL.count(">%d %s %s" % (n, MDOT, title)), 1)
 
 # migration file

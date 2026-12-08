@@ -194,8 +194,10 @@ CORE = (chr(10)).join([
     fn_flat("costingTotalCost"),
     fn_flat("costingLadderCalc"),
     fn_flat("costingLadderPrices"),
-    fn_flat("costingRollupCalc"),
-    fn_flat("costingRollupPrice"),
+    fn_flat("costingWfLines"),
+    fn_flat("costingFgManual"),
+    fn_flat("costingDedSrcOf"),
+    fn_flat("costingChanStack"),
     fn_flat("costingAltLabel"),
     fn_flat("costingPerSizeCalc"),
     fn_flat("costingAltCalc"),
@@ -333,8 +335,12 @@ ok(hdr and hdr[0].endswith("2.25 oz"), "E1b and the value column is headed by th
 # expanded out from 4, and should be exportable if the channel is showing
 # for the product." It was the hole v12.87 opened and every release since
 # carried on its Still-open list (RULES.md #12).
+# v12.111 - /!\ THE PRODUCT-LEVEL ROLL-UP LEFT THE FILE WITH THE CARD. It
+# charged the standard cost-out at the MSRP, which is nobody's sale on a
+# product whose only route is Chewy. What card 3 holds is five RATES, and that
+# is what `Standard cost-out` carries; the per-route waterfall is the ladder.
 SECTIONS = ["Inputs", "Cost waterfall ($/unit)",
-            "Total cost and gross margin at $", "Gross margin by price",
+            "Standard cost-out", "Gross margin by price",
             "Per-oz view",
             "GM by channel", "Cost ceiling at target GM %",
             "Max cost ($/unit) by retailer margin", "Minimum run"]
@@ -395,7 +401,8 @@ ok("Cat_Treat_Costing.xlsx" in CSV, "E13 and the file says what it is laid out l
 # should be expanded out from 4, and should be exportable if the channel is
 # showing for the product." It was the hole v12.87 opened and every release
 # since carried on its Still-open list (RULES.md #12).
-ROWLAB = ("Selling cost", "Total cost", "Contribution $/u", "Contribution %")
+ROWLAB = ("Selling cost", "Total cost", "GM $/u", "GM %",
+          "Contribution $/u", "Contribution %")
 ladder, last, inlad = {}, None, False
 for ln in lines:
     parts = next(csvrow(ln))
@@ -414,10 +421,30 @@ for ln in lines:
     else:
         inlad = False
 ok(len(ladder) >= 3, "E14  the ladder is in the file, rung by rung", sorted(ladder))
-ok(cell("Unit cost") is not None,
-   "E14b and so is the roll-up, with its Unit cost on it")
-near("E14c which is the FG the waterfall ends on", float(cell("Unit cost") or 0), 0.71)
-ok(cell("Selling cost") is not None, "E14d and the Selling cost above Contribution")
+# v12.111 - /!\ AND EVERY RUNG CARRIES THE GM PAIR NOW, because the panel
+# card 4 expands to shows seven figures and the file carried five. A gross
+# margin is price less the UNIT cost (v12.92) and nothing in the three rows
+# above it makes that subtraction without the price.
+ok(all("GM $/u" in v for v in ladder.values()),
+   "E14b every rung carries GM $/u", sorted(ladder))
+ok(all("GM %" in v for v in ladder.values()), "E14c and GM %")
+ok(all("Selling cost" in v for v in ladder.values()),
+   "E14d and the Selling cost above Contribution")
+# /!\ THE RUNG SUBTRACTS ACROSS ITSELF, OUT OF THE FILE. Unit cost + Selling
+# cost IS Total cost, and price less Total cost IS Contribution - which is the
+# guarantee the two cards broke before v12.105 and this release carries up.
+for lab, v in ladder.items():
+    try:
+        u, s2, tt = float(v["unit cost"]), float(v["Selling cost"]), float(v["Total cost"])
+    except (KeyError, ValueError):
+        continue
+    near("E14e %s: unit + selling IS total" % lab, u + s2, tt)
+# the five rates are their own section now, and they need no price
+std = [ln for ln in lines if ln.startswith(",") and "Standard cost-out" in ln]
+ok(len(std) == 1, "E14f the standard cost-out is one section in the file", len(std))
+ok(cell("Selling cost (% of price)") is not None,
+   "E14g carrying its percentage total")
+ok(cell("Selling cost ($/unit)") is not None, "E14h and its flat total")
 
 # /!\ ONE PRICE, ONE SET OF FIGURES, ACROSS THE TWO CARDS. A rung
 # labelled after a route is COSTED as that route - its COGS field, its
