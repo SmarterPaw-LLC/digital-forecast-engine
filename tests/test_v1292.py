@@ -236,20 +236,23 @@ eq("D3  the four output cells are spelled once each",
 eq("D3b and no id is emitted twice", len(cells), len(set(cells)))
 
 out_fn = fn_flat("costingRenderOut")
-# /!\ THE TARGET IS THE AFTER-DEDUCTION TEST - it is what sets Max cost - so it
-# colours Contribution %. Colouring the TRUE gross margin against it would say
-# a route passed on a number the target was never stated in.
-eq("D4  /!\\ the target colours the Contribution pair",
-   out_fn.count("gmCol(r.contribPct, r.target)"), 2)
-eq("D4b and never the GM pair", out_fn.count("gmCol(r.gmPct, r.target)"), 0)
+# v12.110 - /!\ THE TARGET IS A GROSS MARGIN TARGET, so it colours GM %.
+# Colouring the after-deduction figure against it would say a route missed on
+# a number the target was never stated in - which is this comment's own
+# sentence with the two measures swapped, and v12.92's half of it is why the
+# pair had to move together with the name.
+eq("D4  /!\\ the target colours the GM pair",
+   out_fn.count("gmCol(r.gmPct, r.target)"), 2)
+eq("D4b and never the Contribution pair",
+   out_fn.count("gmCol(r.contribPct, r.target)"), 0)
 ok("maxCost" in calc and "tgt / 100" in calc,
    "D4c and Max cost is still derived off that same target")
 # The target's own header has to say which measure it is stated in.
 tgt_tip = re.search(r"th\('Target %', '([^']*)'", head)
-ok(tgt_tip and "Contribution %" in tgt_tip.group(1),
+ok(tgt_tip and "GM %" in tgt_tip.group(1),
    "D5  the Target % tooltip names the measure it is stated in",
    tgt_tip.group(1) if tgt_tip else None)
-ok(tgt_tip and "GM %" not in tgt_tip.group(1),
+ok(tgt_tip and "Contribution %" not in tgt_tip.group(1),
    "D5b and does not claim to be the gross margin")
 
 # ===========================================================================

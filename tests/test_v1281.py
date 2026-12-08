@@ -222,7 +222,11 @@ out.trueGm = r.gm; out.maxCost = r.maxCost;
 // /!\ THE PRE-v12.81 ARITHMETIC, REPRODUCED AS IT WAS WRITTEN.
 const oldDed = r.price * out.pct / 100;
 out.oldGm = r.price - oldDed - 0.71;
-out.oldMax = r.price * (1 - out.pct / 100 - costingTargetFor(ch) / 100);
+out.tgt = costingTargetFor(ch);
+// v12.110 - the ceiling has no deduction in it at all now, which is what
+// makes "v12.81 moves nothing" true by construction rather than by
+// arithmetic that happened to cancel.
+out.oldMax = r.price * (1 - out.tgt / 100);
 
 // a saved set from before v12.81 holds PLAIN NUMBERS, and every one was a %
 _costingTerms = { cash_discount: 2, damages: 1, coop: 3, oh_handling: 1, freight_out: 4 };
@@ -238,6 +242,8 @@ console.log(JSON.stringify(out));
 near("C1  the workbook's price", C["price"], 1.7955)
 near("C2  GM is UNCHANGED by this release", C["gm"], C["oldGm"], tol=1e-9)
 near("C2b and so is the cost ceiling", C["maxCost"], C["oldMax"], tol=1e-9)
+near("C2c which is our price less the target, with no deduction in it",
+     C["maxCost"], C["price"] * (1 - C["tgt"] / 100), tol=1e-9)
 near("C2c which is still the workbook's $0.888", C["gm"], 0.888, tol=5e-4)
 eq("C3  with every line on %, the flat total is 0", C["flat"], 0)
 # /!\ A SET SAVED BEFORE THIS RELEASE MIGRATES TO `% of price`. Reading a plain

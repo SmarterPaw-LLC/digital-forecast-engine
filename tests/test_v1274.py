@@ -185,8 +185,20 @@ near("B1b pet specialty: our price is the sheet's $1.7955", B["pet_specialty"]["
 near("B1c deductions are the sheet's $0.1975", B["pet_specialty"]["ded"], 0.197505)
 near("B1d GM $/u is the sheet's $0.888", B["pet_specialty"]["gm"], 0.888, 0.001)
 near("B1e GM % is the sheet's 49.5%", B["pet_specialty"]["gmPct"], 49.46, 0.01)
-near("B1f max cost at a 40% target is the sheet's $0.8798",
-     B["pet_specialty"]["maxCost"], 0.879795)
+# v12.110 - /!\ AND THIS FIGURE OF THE SHEET'S IS DELIBERATELY NO LONGER
+# REPRODUCED. Row 60 states its 40% target AFTER the 11% selling-cost stack:
+# 1.7955 x (1 - .11 - .40) = $0.8798. Jason, 2026-12-08: "why is the target %
+# based on contribution? it should be a GM% target" - so the column means the
+# gross margin now and the ceiling is 1.7955 x (1 - .40) = $1.0773. The
+# sheet's own arithmetic is pinned beside it, so the divergence is measured
+# rather than lost, and the app's ceiling must be the LOOSER of the two by
+# exactly the deductions.
+near("B1f max cost at a 40% GM target", B["pet_specialty"]["maxCost"],
+     1.7955 * 0.60)
+near("B1f2 while the sheet's own after-deduction ceiling is $0.8798",
+     B["pet_specialty"]["price"] * (1 - .11 - .40), 0.879795)
+ok(B["pet_specialty"]["maxCost"] > 0.879795,
+   "B1f3 /!\\ so a GM target is the looser ceiling of the two")
 
 near("B2  two-step: 50% then 30% is the sheet's $1.3965", B["two_step"]["price"], 1.3965)
 near("B2b and GM $/u is the sheet's $0.533", B["two_step"]["gm"], 0.532885)

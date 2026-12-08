@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.109** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.110** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,72 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.110 - Target % is a GROSS MARGIN target
+
+- **Jason, 2026-12-08:** *"also why is the target % based on contribution? it
+  should be a GM% target"*
+
+### /!\ THIS IS THE CALL v12.92 LEFT TO HIM, AND FIVE RELEASES CARRIED IT
+*"`Target %` IS STILL STATED AFTER DEDUCTIONS, so his 60% rule cannot be typed
+into that column as 60 and mean a gross margin ... whether the target should
+be settable on the GM instead is his call and is **not** in this release."*
+It is in this one.
+
+    was:  cost <= price x (1 - fees - target)   <- a contribution test
+    is:   cost <= price x (1 - target)          <- a gross margin test
+
+GM is our price less the unit cost (v12.92), so the ceiling the target sets is
+the cost at which `GM %` lands exactly on it. **A gross margin is before fees
+and deductions by definition**, which is why they come out of the line.
+
+| at $25.99 MSRP, 40% target | was | is |
+|---|---|---|
+| Chewy (1P), 23% standing allowance, our price $12.22 | $4.52 | **$7.33** |
+| the workbook's pet specialty at $1.7955, 11% stack | $0.8798 | **$1.0773** |
+
+- /!\ **AND THE COLOUR MOVED WITH IT.** v12.92 put it on `Contribution %`
+  because the target was the after-deduction test; colouring that pair against
+  a GM target would say a route missed on a number the target was never stated
+  in - **the same sentence v12.92 wrote, with the two measures swapped**. The
+  GM pair carries it now and the Contribution pair carries none.
+- /!\ **AND THE CEILING NO LONGER NEEDS A DEDUCTION RATE AT ALL**, so a route
+  whose fees are still a gap gets a `Max cost` rather than a second gap. Its
+  four margin fields stay null - that is the gap - but a figure we do know is
+  reported rather than withheld (RULES.md #11, read the other way round).
+  `test_v1293` C1d is that inversion.
+- **The sensitivity strip is the same ceiling, walked.** `costingSensCalc`
+  derives it the way `costingRowCalc` does rather than re-deriving it (the
+  v12.38 rule), which is why `costingTermsPct()` left that function entirely.
+
+### /!\ IT DIVERGES FROM `Cat_Treat_Costing.xlsx`, DELIBERATELY AND BY NAME
+Row 60 of the sheet states **its** 40% target after the 11% selling-cost
+stack. That is a real ceiling and it is not this one, so the two are named
+apart rather than one quietly replacing the other:
+
+    MAXFG = PRICE x (1 - DED/100 - TARGET/100)   # row 60, $0.8798
+    MAXGM = PRICE x (1 - TARGET/100)             # the app,  $1.0773
+
+`test_v1279` B5b/B5c pin both and require them to differ by **exactly the
+deductions**; `test_v1274` B1f3, `test_v1275` D4d2 and `test_v1280` E11d2 each
+keep the sheet's own arithmetic beside the app's on their own fixture.
+
+### Verification
+- `node --check` clean - the seven affected suites green at **higher** counts
+  (160 / 103 / 156 / 112 / 64 / 70 / 134).
+- /!\ **AND ONE OF THEM WAS v12.108's DEBT, NOT v12.110's.** `test_v1279` G5
+  lifted the verifier's `JSON.stringify` comparison off its own lines and
+  threw `ValueError` the moment v12.108 replaced it - green under
+  `node --check`, dead in the suite (RULES.md #24). It lifts
+  `costingSameWrite` now and gained G7c/G7d, the two shapes that refused a
+  write which had landed.
+
+### Still open
+- /!\ **CARD 3 IS STILL A STANDALONE STANDARD COST-OUT ABOVE CARD 4**
+  (v12.107). Unchanged by this release and still the next one.
+- /!\ **THE CHEWY, WALMART AND BREAK-EVEN TABS STILL CALL THEIR
+  AFTER-ALLOWANCE FIGURE `GM $/u`** (v12.92), and their own targets are
+  stated in it. This release moved the Costing tab's target only.
+- Everything on the v12.109 list.
 ## v12.109 - a product size can be a COUNT
 
 - **Jason, 2026-12-08:** *"on product size i need a count (ct) eg the

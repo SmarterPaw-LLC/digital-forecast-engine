@@ -264,7 +264,13 @@ for k, lbl in (("none", "an empty list"), ("absent", "no `lines` key at all"),
     ok(C[k]["gm"] is None and C[k]["gmPct"] is None
        and C[k]["contrib"] is None and C[k]["contribPct"] is None,
        "C1c %s leaves all FOUR margin fields null" % lbl)
-    ok(C[k]["maxCost"] is None, "C1d and no Max cost is quoted off it")
+    # v12.110 - /!\ AND THE CEILING SURVIVES THE GAP, DELIBERATELY. Target %
+    # is a GROSS MARGIN target now, so Max cost is our price less the target
+    # and the fee rate is not in it - a figure we do know, reported rather
+    # than withheld (RULES.md #11, read the other way round). The four margin
+    # fields above are still null, which is the gap itself.
+    ok(C[k]["maxCost"] is not None,
+       "C1d and the GM ceiling is still quoted, because no fee is in it")
 eq("C2  and the gap names itself",
    C["none"]["origin"], "no fee rate on this route yet")
 # /!\\ AND THE GAP IS THE MARKETPLACE'S, NOT EVERY ROUTE'S. Amazon pays no cash

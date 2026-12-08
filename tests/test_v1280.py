@@ -370,13 +370,18 @@ eq("E11b at the declared margins", [m[0] for m in marg],
    ["0.5500", "0.6000", "0.6500", "0.7000"])
 # /!\ AND 55% IS THE WORKBOOK'S OWN ROW 60 - $0.8798 max FG at a 40% target
 # over the 11% selling-cost stack, which is the figure v12.79 section B pins.
+# v12.110 - /!\ THE TARGET IS A GROSS MARGIN TARGET NOW, so that stack is out
+# of the ceiling and the cell reads 1.7955 x (1 - .40) = $1.0773. The sheet's
+# own figure is pinned beside it rather than dropped.
 # /!\ FOUND BY INDEX IS FOUND BY LUCK. 55% was the third cell until v12.85
 # moved the strip to 55 / 60 / 65 / 70, and reading marg[2] then quietly
 # compared the workbook figure against the 65% cell.
 c55 = [m for m in marg if m[0] == "0.5500"]
 eq("E11c the 55% cell is in the file", len(c55), 1)
-near("E11d and it is the workbook's max FG (rows 60 / 66)",
-     float(c55[0][1]) if c55 else None, 0.8798)
+near("E11d and it is the GM ceiling at the workbook's own price (rows 60 / 66)",
+     float(c55[0][1]) if c55 else None, 3.99 * 0.45 * 0.60)
+near("E11d2 while the sheet's own after-deduction ceiling is $0.8798",
+     3.99 * 0.45 * (1 - .11 - .40), 0.8798, 0.0005)
 
 # /!\ THE FLAT TABLE IS KEPT. The workbook has no row for a per-route target,
 # a deduction source, a unit-cost source or a gap list - four facts the card

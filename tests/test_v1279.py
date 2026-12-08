@@ -205,6 +205,12 @@ PRICE   = MSRP * (1 - RETAIL)                        # row 15  = 1.7955
 GM      = PRICE - FG - PRICE * DED / 100             # row 29  = 0.888
 FG_KC   = KC * SIZE + NIP + BAG + DELIV              # row 38
 MAXFG   = PRICE * (1 - DED / 100 - TARGET / 100)     # row 60  = 0.8798
+# v12.110 - /!\ AND THE APP'S CEILING IS A SECOND CONSTANT, because Target %
+# is a GROSS MARGIN target now and row 60's is stated after the 11% stack.
+# Jason, 2026-12-08: "why is the target % based on contribution? it should be
+# a GM% target." Both are real ceilings; they are not the same ceiling, so
+# they do not share a name (rule 3a).
+MAXGM   = PRICE * (1 - TARGET / 100)                 # the app  = 1.0773
 
 # the 261027 quotation, which v12.79 may not move
 Q_FOB, Q_UPC, Q_CBM, Q_RATE, Q_DUTY = 2.03, 50, 0.063488, 200, 7
@@ -292,7 +298,10 @@ near("B3  our price at a 55% retailer margin (row 15)", B["price"], PRICE)
 near("B3b deductions at 11% (row 28)", B["ded"], PRICE * DED / 100)
 near("B4  GM $ (row 29)", B["gm"], GM)
 near("B4b GM % of wholesale (row 30)", B["gmPct"], GM / PRICE * 100)
-near("B5  max FG at a 40% target (row 60)", B["maxCost"], MAXFG)
+near("B5  max FG at a 40% GM target", B["maxCost"], MAXGM)
+near("B5b while the sheet's own after-deduction ceiling is $0.8798", MAXFG, 0.879795)
+near("B5c and the two differ by exactly the deductions",
+     MAXGM - MAXFG, PRICE * DED / 100)
 
 # rows 33-35
 ok("$%.4f/oz at MSRP" % (MSRP / SIZE) in B["perSize"],
@@ -316,19 +325,25 @@ ok("{:,}".format(int(MOQ_LP * 16 / SIZE)) in B["perSize"],
 SENS = [int(x) for x in
         js.split("COSTING_SENS_MARGINS = [")[1].split("]")[0].split(",")]
 for m in SENS:
-    want = MSRP * (1 - m / 100) * (1 - DED / 100 - TARGET / 100)
+    want = MSRP * (1 - m / 100) * (1 - TARGET / 100)
     ok("$%.4f" % want in B["sens"], "B8  max FG at a %d%% retailer margin" % m)
 ok(55 in SENS and 60 in SENS,
    "B8a and two of the workbook's four are still walked", SENS)
 # /!\ 55% IS THE ROW THE TABLE ITSELF PRICES, so the strip and the Max cost
 # column may never disagree about it.
 near("B8b and the 55% cell IS the table's Max cost",
-     MSRP * (1 - 0.55) * (1 - DED / 100 - TARGET / 100), B["maxCost"])
+     MSRP * (1 - 0.55) * (1 - TARGET / 100), B["maxCost"])
 
 # row 61
-near("B9  max tolling $/oz at target (row 61)",
+# /!\ THE DERIVATION IS THE SHEET'S AND THE CEILING IT RIDES ON IS THE APP'S.
+# Row 61 holds every other line where it is and divides what is left by the
+# size, which is what B9 checks; which ceiling goes into it is v12.110's
+# question, not row 61's.
+near("B9  max tolling $/oz at target (row 61, on the sheet's ceiling)",
      (MAXFG - FG + TOLL * SIZE) / SIZE, (MAXFG - NIP - BAG - DELIV) / SIZE)
-ok("Tolling up to $%.4f/oz" % ((MAXFG - NIP - BAG - DELIV) / SIZE) in B["sens"],
+near("B9a and the same derivation on the app's", (MAXGM - FG + TOLL * SIZE) / SIZE,
+     (MAXGM - NIP - BAG - DELIV) / SIZE)
+ok("Tolling up to $%.4f/oz" % ((MAXGM - NIP - BAG - DELIV) / SIZE) in B["sens"],
    "B9b and the card says so", B["sens"][-240:])
 
 # ══════════════════════════════════════════════════════════════════════
@@ -560,16 +575,18 @@ ok("case_qty" in SAVE and "setProductCaseQty" in SAVE,
 ok(".select('master_id,'" in SAVE, "G4  and the writes still ask for the row back")
 # /!\ v12.60's verifier ran Number() over BOTH sides, which turns a jsonb
 # column into NaN and would have refused every save of cost_lines.
-ok("JSON.stringify(got) === JSON.stringify(want)" in SAVE,
+# v12.108 - /!\ AND JSON.stringify REFUSED THEM FOR A DIFFERENT REASON: it is
+# order- AND type-sensitive, and Postgres returns a jsonb object in ITS OWN
+# key order, so a write that landed read as lost work (SP-0685). The
+# comparison is one declared comparator now and the guarantee is unchanged.
+ok("costingSameWrite(got, want)" in SAVE,
    "G5  a jsonb column is verified as jsonb, not as a number")
-ok("typeof want === 'number'" in SAVE, "G5b and a numeric one still numerically")
+SAME = fn_flat("costingSameWrite")
+ok("typeof want === 'number'" in SAME, "G5b and a numeric one still numerically")
+eq("G5c through exactly one comparator", js.count("function costingSameWrite("), 1)
 
-G = run_node("verify", DOM + CORE + """
-// the shipped comparison, lifted off its own lines
-function same(got, want) {
-""" + SAVE[SAVE.index("        const same = (typeof want === 'number')"):
-           SAVE.index("        if (!same) throw")].replace("const same =", "return") + """
-}
+G = run_node("verify", DOM + CORE + SAME + """
+const same = costingSameWrite;
 console.log(JSON.stringify({
   numStr: same('2.03', 2.03),
   num: same(2.03, 2.03),
@@ -578,12 +595,17 @@ console.log(JSON.stringify({
   jsonBad: same({ fob: 2.04 }, { fob: 2.03 }),
   text: same('oz', 'oz'),
   textBad: same('lb', 'oz'),
+  // v12.108 - the two shapes that refused a write which had landed
+  order: same({ a: 1, b: 2 }, { b: 2, a: 1 }),
+  quoted: same({ fob: 5.24 }, { fob: '5.24' }),
 }));
 """)
 ok(G["numStr"], "G6  a numeric returned as a string still verifies")
 ok(G["num"] and not G["numBad"], "G6b and a wrong number is refused")
 ok(G["json"] and not G["jsonBad"], "G7  a jsonb body verifies by value")
 ok(G["text"] and not G["textBad"], "G7b and a text column by string")
+ok(G["order"], "G7c /!\\ and a jsonb object's key order is not a difference")
+ok(G["quoted"], "G7d nor is a nested numeric returned unquoted")
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nH. Census and the UI-text budget")

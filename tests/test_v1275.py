@@ -328,10 +328,13 @@ console.log(JSON.stringify(out));
 """)
 near("D1  Chewy prices at 47% of MSRP", D["chewy"]["price"], 1.8753)
 eq("D1b on its own 48% target", D["chewy"]["target"], 48)
-near("D1c so it can pay at most", D["chewy"]["maxCost"], 1.8753 * (1 - .23 - .48))
+# v12.110 - /!\ THE 23% ALLOWANCE IS OUT OF THE CEILING. A gross margin is
+# before fees and deductions by definition, so Chewy's standing allowance has
+# no place in what the unit may cost to still make 48% GM.
+near("D1c so it can pay at most", D["chewy"]["maxCost"], 1.8753 * (1 - .48))
 eq("D2  the discount route carries its own 25%", D["discount"]["target"], 25)
 near("D2b and a different ceiling", D["discount"]["maxCost"],
-     3.99 * 0.60 * (1 - .11 - .25))
+     3.99 * 0.60 * (1 - .25))
 # /!\ THE TWO CEILINGS ARE NOT THE SAME NUMBER, which is the whole request.
 ok(abs(D["chewy"]["maxCost"] - D["discount"]["maxCost"]) > 0.05,
    "D2c the two routes answer with DIFFERENT ceilings")
@@ -344,10 +347,20 @@ near("D3b and the discount route on the same 40%", D["old"]["discount"],
 near("D4  sheet row 15 - our price", D["pet"]["price"], 1.7955)
 near("D4b sheet row 29 - GM $", D["pet"]["gm"], 0.888)
 near("D4c sheet row 30 - GM %", D["pet"]["gmPct"], 49.46, 0.05)
-near("D4d sheet row 60 - max FG at a 40% target", D["pet"]["maxCost"], 0.879795)
+# v12.110 - /!\ AND THIS FIGURE OF THE SHEET'S IS DELIBERATELY NO LONGER
+# REPRODUCED. Row 60 states its 40% target AFTER the 11% selling-cost stack:
+# 1.7955 x (1 - .11 - .40) = $0.8798. Jason, 2026-12-08: "why is the target %
+# based on contribution? it should be a GM% target" - so the column means the
+# gross margin now and the ceiling is 1.7955 x (1 - .40) = $1.0773. The
+# sheet's own arithmetic is pinned beside it, so the divergence is measured
+# rather than lost, and the app's ceiling must be the LOOSER of the two by
+# exactly the deductions.
+near("D4d max FG at a 40% GM target", D["pet"]["maxCost"], 1.7955 * 0.60)
+near("D4d2 against the sheet's own $0.8798 after deductions",
+     D["pet"]["price"] * (1 - .11 - .40), 0.879795)
 
 # /!\ A CLEARED TARGET IS NOT A 0% TARGET. At 0 the ceiling would read as the
-# whole price less deductions and say this route can pay almost anything.
+# whole price and say this route can pay anything at all.
 eq("D5  a cleared target yields NO ceiling", D["cleared"]["maxCost"], None)
 ok(D["cleared"]["gm"] is not None, "D5b and leaves the margin itself alone")
 
@@ -359,20 +372,23 @@ ok("gmCol = (v, tgt)" in out_fn, "E1  the colour helper takes a target")
 # /!\ BOTH GM CELLS, not just the percentage one. A dollar coloured against a
 # different threshold from the percentage beside it is one row answering two
 # questions.
-# v12.92 - /!\ THE TARGET COLOURS `Contribution %`, NOT `GM %`. It is the
-# after-deduction test - it is what sets Max cost - so colouring the true
-# gross margin against it would say a route passed on a number the target was
-# never stated in. E1c pins that the GM pair is NOT coloured against it.
-eq("E1b both Contribution cells pass the row's own target",
-   out_fn.count("gmCol(r.contribPct, r.target)"), 2)
-eq("E1c and the GM pair is not coloured against the target",
-   out_fn.count("gmCol(r.gmPct, r.target)"), 0)
+# v12.110 - /!\ THE TARGET COLOURS `GM %`, NOT `Contribution %`. Jason:
+# "it should be a GM% target" - so colouring the after-deduction figure
+# against it would say a route missed on a number the target was never stated
+# in, which is v12.92's own sentence with the two measures swapped. E1c pins
+# that the Contribution pair is NOT coloured against it.
+eq("E1b both GM cells pass the row's own target",
+   out_fn.count("gmCol(r.gmPct, r.target)"), 2)
+eq("E1c and the Contribution pair is not coloured against the target",
+   out_fn.count("gmCol(r.contribPct, r.target)"), 0)
 # /!\ ONE SHARED THRESHOLD WOULD PAINT A CHEWY ROW GREEN ON A NUMBER A
 # DISCOUNT ROUTE SETS.
 eq("E2  nothing colours against a card-level target",
    len(re.findall(r"gmCol\((?!r\.)", out_fn)), 0)
-ok("r.target + '%.'" in out_fn,
+ok("'Our price x (1 - ' + r.target + '%)" in out_fn,
    "E3  and the Max cost tooltip names the row's own rate (RULES.md #3)")
+ok("gross margin here" in out_fn,
+   "E3b and the measure that rate is stated in")
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nF. Nothing is created here, and the opener only opens")
