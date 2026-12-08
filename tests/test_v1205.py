@@ -406,7 +406,7 @@ ok("attribution_days" in sql and "(date, region, account, campaign)" in sql
    "H8  /!\\ attribution_days is NOT in the unique key")
 ok("master_id" not in sql.split("create table")[1].split(");")[0],
    "H9  no master_id, so the merge registry is a no-op")
-ok("walmart_ad_campaign_daily" not in const_obj("MERGE_MASTER_ID_TABLES"),
+ok("walmart_ad_campaign_daily" not in const_obj("PRODUCT_MASTER_ID_TABLES"),
    "H10 ...and it is correctly absent from it")
 
 print("\nI. the chip agrees with CLAUDE.md")

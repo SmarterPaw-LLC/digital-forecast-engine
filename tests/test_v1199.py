@@ -354,8 +354,11 @@ for name in sorted(REG_FNS):
 # /!\ AND NO SEVENTH. Any parse* that resolves an ASIN to a master_id and
 # writes it into a table carrying the FK must be declared, or this release
 # fixes five uploaders and leaves one able to throw the same error.
-FK_TABLES = set(re.findall(r"^\s*([a-z_]+):\s*\{ d: 'reassign' \}",
-                           re.search(r"const MERGE_MASTER_ID_TABLES = \{([\s\S]*?)\n\};", js).group(1), re.M))
+# v12.106 - the entries carry a `label` for the purge dialog now, so the
+# match is on the disposition PREFIX rather than on the whole literal. An
+# exact-literal match went to zero silently and took D91 vacuous with it.
+FK_TABLES = set(re.findall(r"^\s*([a-z0-9_]+):\s*\{\s*d: 'reassign'",
+                           re.search(r"const PRODUCT_MASTER_ID_TABLES = \{([\s\S]*?)\n\};", js).group(1), re.M))
 ok(len(FK_TABLES) >= 20, "D90 the v11.90 FK table registry was read", len(FK_TABLES))
 
 missing = []

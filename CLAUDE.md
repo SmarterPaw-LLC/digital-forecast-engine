@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.105** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.106** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,95 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.106 - the purge reads the registry, so it cannot freeze again
+
+- **Jason, 2026-12-08**, with the Delete + Purge dialog open: *"check that
+  this delete still deletes everywhere it needs to"*
+
+### /!\ IT DID NOT. THE LIST WAS FROZEN AT v7.00 AND THE SCHEMA WENT ON.
+`PRODUCT_CHILD_TABLES` was hand-written in v7.00 and held **twelve** tables.
+`MERGE_MASTER_ID_TABLES` - built in v11.90 for the same fact, with
+`test_v1190` failing the build when it drifts - held **twenty-six**. Two
+lists of *every table that carries master_id*, one maintained and tested,
+one nobody has touched in five major versions. **That is hard rule #1 in its
+exact shape**, and the dialog above it reads *"the product record **and every
+child row across every table**"*.
+
+Measured on **SP-0039 Meowi-Waui** before a line was written:
+
+| deleting it today | rows |
+|---|---|
+| **survive the purge** | **1,973** - `amazon_storage_fees` 1,068 (no FK, master_id left dangling), `chewy_ad_spend` 898 + `chewy_catalog` 1 + `fba_fee_preview` 6 (`ON DELETE SET NULL`, so the row stays and its master_id is nulled) |
+| **deleted, never counted** | **4,507** - `amazon_sp_search_term` 3,568, `amazon_query_performance_asin` 800, `chewy_sales_weekly` 91, `amazon_sales_traffic` 48, all `ON DELETE CASCADE` |
+| the dialog's total | **0 of 6,480** |
+
+- /!\ **AND ONE ROW IS ALREADY ORPHANED.** `amazon_storage_fees` carries a
+  `master_id` no product has, today, read off the live database. The leak has
+  its own receipt.
+
+### The list is DERIVED now
+`productChildTables()` is a view of `PRODUCT_MASTER_ID_TABLES` - renamed from
+`MERGE_MASTER_ID_TABLES`, because the delete reads it too and a name that
+says *merge* over a thing two paths read is rule 3a broken in the
+declaration. An entry carries **either** a `label`, which is how the delete
+dialog names it, **or** a `purge` reason for why the purge leaves it alone.
+
+    products                -> purge: 'self'   the row itself, deleted last
+    velocity_calculated     -> purge: 'view'
+    walmart_cost_per_each   -> purge: 'view'
+    everything else (23)    -> a label, and the purge walks it
+
+- /!\ **THE OTHER TWO MISSES ARE VIEWS, WHICH IS THE REASON UNDER v11.90's
+  REASON.** Its note calls both *"no primary key"*; `relkind` says `v`. There
+  is no row for a purge to delete or a merge to address, and listing them in
+  the dialog would report work that is not work (RULES.md #11).
+- /!\ **IT IS A FUNCTION, NOT A `const`.** The registry is declared ~6,300
+  lines further down the same script, so a const initialised from it is a TDZ
+  `ReferenceError` at load - clean under `node --check` and dead in the page.
+  **RULES.md #24, designed around rather than discovered.**
+- /!\ **AND THE `sales_weekly` LABEL WAS STALE.** It read *"Sales rows
+  (Amazon / Shopify legacy / Chewy)"* while `chewy_sales_weekly` and
+  `shopify_sales_daily` each have their own table **and their own line in the
+  same dialog** - so one table's rows were named under three channels. The
+  table holds only `amazon_*` channels today (measured: 0 Chewy rows), and it
+  says so.
+
+### Verification
+- `node --check` clean - new `tests/test_v12106.py` (**41**).
+- /!\ **AND `test_v1199` D90/D91 WERE READING ZERO TABLES.** Its regex
+  matched the registry's entries as a whole literal, so adding `label:`
+  dropped it to an empty set - and **D91 went on passing, vacuously**, which
+  is the same silent-zero shape this release exists to fix. Matched on the
+  disposition prefix now, back to 21.
+- **Driven in the live page** at v12.106: `productChildTables()` returning
+  **23** tables, every one labelled, `products` not among them, all **eleven**
+  new tables present, and the three skips reading
+  `products:self / velocity_calculated:view / walmart_cost_per_each:view`.
+- **And the dialog itself rendered on SP-0039's own measured counts** - 25
+  rows (23 tables + both BOM lines), `3,568 / 1,068 / 898 / 800 / 91 / 48 / 6
+  / 1` in their own rows, and the footer reading
+  **`Large purge (6,480 child rows)`** where it read 0 before. Cancel resolved
+  **false** and removed the dialog. Console clean.
+- /!\ **NO DELETE WAS RUN AGAINST PRODUCTION.** Every figure above is a
+  `count(*)`, and the dialog was driven with counts handed to it.
+
+### Still open
+- /!\ **THE PURGE IS WIDER THAN IT WAS, AND THAT IS THE POINT.** Deleting a
+  product now takes its Amazon search-term, storage-fee, Chewy ad and catalog
+  history with it. The dialog counts every row first and the button still
+  confirms; if any of those should be **kept** rather than purged, that is a
+  `purge:` declaration per table and it is his call.
+- /!\ **THE PRE-EXISTING ORPHANS ARE NOT CLEANED.** One row in
+  `amazon_storage_fees` and the rows behind `velocity_calculated`'s 12 dead
+  master_ids are from deletes that already happened. Nothing in this release
+  goes back for them.
+- /!\ **A `SET NULL` TABLE STILL NULLS ON ANY OTHER PATH.** The purge deletes
+  those rows before the product goes, so the FK never fires - but a product
+  deleted any other way (SQL, another client) still leaves them.
+- /!\ **`app_settings` CAN CARRY A DEAD master_id.** `costing_channels`
+  keys `priceBy` and `offBy` by product (v12.94 / v12.99), and nothing drops
+  those keys on a delete. Inert - they key a product that no longer loads.
+- Everything on the v12.105 list.
 ## v12.105 - card 3 is card 4 expanded, and it exports
 
 - **Jason, 2026-12-07:** *"the numbers need to be correct, yes"* ... *"also i

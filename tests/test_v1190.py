@@ -21,7 +21,7 @@ This class has bitten SIX times: sku_economics_eu (v4.145), chewy_sales_weekly
 time), and now four Amazon traffic tables plus two more found by auditing
 all 26 rather than the four the v11.79 note named.
 
-Remembering is not working, so the rule is structural: MERGE_MASTER_ID_TABLES
+Remembering is not working, so the rule is structural: PRODUCT_MASTER_ID_TABLES
 declares every table and what the merge does to it, and this suite fails the
 build when that declaration and runMerge disagree IN EITHER DIRECTION.
 
@@ -58,9 +58,9 @@ def eq(label, got, want):
 
 
 # --------------------------------------------------------------- the registry
-m = re.search(r"const MERGE_MASTER_ID_TABLES = \{([\s\S]*?)\n\};", js)
+m = re.search(r"const PRODUCT_MASTER_ID_TABLES = \{([\s\S]*?)\n\};", js)
 if not m:
-    print("  FAIL  MERGE_MASTER_ID_TABLES not found"); sys.exit(1)
+    print("  FAIL  PRODUCT_MASTER_ID_TABLES not found"); sys.exit(1)
 block = m.group(1)
 # Strip comments so a table named inside one is not read as an entry.
 body = re.sub(r"(?m)^\s*//.*$", "", block)
