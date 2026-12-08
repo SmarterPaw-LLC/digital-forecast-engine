@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.104** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.105** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,97 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.105 - card 3 is card 4 expanded, and it exports
+
+- **Jason, 2026-12-07:** *"the numbers need to be correct, yes"* ... *"also i
+  feel like 3 is not always valid for 4. 3 here should be expanded out from 4,
+  and should be exportable if the channel is showing for the product."*
+
+### /!\ 1. THE LADDER NAMED A ROUTE AND THEN PRICED SOMEBODY ELSE'S COSTS
+`costingLadderCalc` built ONE synthetic row - the landed cost by omission, the
+standard cost-out by declaration - and ran every rung through it, and
+`costingLadderRender` took its three cost columns off `costingTotalCost`,
+which reads the FG box and nothing else.
+
+| on Daytripper, at $7.00 | unit cost | deducts | contribution |
+|---|---|---|---|
+| card 3's `Chewy (1P)` rung | $1.9500 | 11% | $4.2800 / 61.1% |
+| card 4's Chewy row | **$2.90** | **23%** | **$2.49 / 35.6%** |
+
+Same route, same price, two answers, one card apart - which is the thing he
+could see and I could not until the rung was asked what it was costed on.
+
+A rung that came from a route goes through that route's OWN object now - its
+COGS field, its deduction source, its lines and its rates - with the price
+forced to the rung, and the **whole row is read off that one calc**. A rung
+with no route behind it (the MSRP, one typed in) keeps the standard-terms row
+it has always had, which is exactly the figure `costingTotalCost` returned for
+it, so nothing on a routeless rung moves.
+
+- /!\ **THE CLONE MUST BE PRICE-NEUTRAL OR THE RUNG IS NOT A RUNG.**
+  `costingRowCalc` walks typed -> measured -> derived, so a `priceBy` entry or
+  Chewy's catalog price would outrank the rung being read. The clone drops
+  `priceBy` and is re-keyed, which is what takes it out of
+  `COSTING_PRICE_SRC`. D3i drives a typed $99.99 against a $5.25 rung.
+- /!\ **AND THE ROW SUBTRACTS ACROSS ITSELF, BY CONSTRUCTION.**
+  `contrib = price - dedDol - cost.v` is the row calc's own line, so
+  Unit cost + Selling cost IS Total cost and price less Total cost IS
+  Contribution. D3h pins it at 0 to 1e-9. Two sources for one line is what
+  made the ladder disagree with itself.
+- v12.81's **E2 is now true by construction rather than by coincidence** - and
+  E2d pins that `costingTotalCost` is no longer one of the renderer's readers.
+
+### /!\ 2. AND THE PANEL SHOWED A TOTAL THE MARGIN BESIDE IT WAS NOT DERIVED FROM
+    Our price        $15.9900
+    Total cost       $-3.7089     <- and GM is NOT price less this
+    GM $/u           $14.0400     <- it is price less UNIT cost, 15.99 - 1.95
+
+15.99 - 3.7089 is $12.2811, which is the **Contribution** two rows further
+down. Both subtractions are real and neither was legible, because the figure
+each one needs was not on the panel. One deduction above each line it
+produces now - `Unit cost` over `GM $/u`, `Selling cost` over
+`Contribution $/u` - and the minus sits outside the money rather than inside
+the format.
+
+### /!\ 3. AND CARD 3 WAS NOT IN THE EXPORT AT ALL
+The hole v12.87 opened and **every release since has carried on its
+Still-open list** (RULES.md #12). Two sections in `costingExportModel`, which
+is the ONE model both writers and the dialog read, so the roll-up and the
+ladder reach the CSV, the workbook and the tick list without a second
+exporter - and in the waterfall's own 4-column shape, which is why neither
+writer changed.
+
+- /!\ **IT IS SCOPED TO THE PRODUCT BECAUSE THE RUNGS ARE.**
+  `costingLadderPrices` reads `_costingLastRows`, which is what
+  `costingChannelsFor(mid)` priced, so a route hidden on this product is
+  neither a rung nor a line in the file (v12.99).
+- **The control is on the card it exports**, beside `+ Price`. It is the same
+  `costingExportDialog()` card 4 opens - one dialog, two doors, not a second
+  exporter.
+
+### Verification
+- `node --check` clean - the ten costing suites green
+  (145 / 100 / 176 / 150 / **111** / **63** / 38 / 105 / 70 / 134).
+- /!\ **E15 DRIVES THE TWO CARDS AGAINST EACH OTHER OUT OF THE FILE.** For
+  every route whose price has a rung, the ladder's unit cost, selling cost and
+  contribution must equal that route's own flat-table row - **four routes
+  paired** on the cat-treat fixture, pet specialty, two-step, Chewy and
+  Amazon. That assertion fails on v12.104.
+- D3c-D3g drive Chewy on a `cogsRow` carrying `landed_cost 1.57` and
+  `chewy_cogs 2.90`: the rung on **2.90** at the standing allowance, the
+  routeless rung at the same price on **1.57** at the standard cost-out, and
+  the two required to **differ** - which is the defect, pinned.
+- **Driven in the live page** on SP-0596 Daytripper's own figures - see below.
+
+### Still open
+- /!\ **`costingExportModel` IS LIFTED BY ONE SUITE AND NOW CALLS FOUR MORE
+  FUNCTIONS.** `test_v1280`'s harness gained them by hand; the card-3 calcs
+  are **not** in `tests/_costingcore.py`, because `_costingLastRows` is
+  declared by four suites and folding it in is a four-suite edit that is not
+  worth riding in behind a fix he is waiting on (the v12.55 rule).
+- /!\ **THE ROLL-UP STILL ROLLS UP AT ONE PRICE**, the MSRP. The ladder below
+  it is what compares prices.
+- Everything on the v12.104 list.
 ## v12.104 - only the removal that is company-wide asks
 
 - **Jason, 2026-12-07:** *"when i have a product loaded, i don't need this

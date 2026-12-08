@@ -187,6 +187,15 @@ CORE = (chr(10)).join([
     fn_flat("costingGrams"),
     fn_flat("costingRunUnits"),
     fn_flat("costingLandedCalc"),
+    # v12.105 - /!\ CARD 3 IS IN THE EXPORT NOW, so the model reads its two
+    # calcs. The file cannot carry a figure the card does not show only
+    # because both go through these (the v12.38 rule).
+    "let _costingLadderExtra = [];",
+    fn_flat("costingTotalCost"),
+    fn_flat("costingLadderCalc"),
+    fn_flat("costingLadderPrices"),
+    fn_flat("costingRollupCalc"),
+    fn_flat("costingRollupPrice"),
     fn_flat("costingAltLabel"),
     fn_flat("costingPerSizeCalc"),
     fn_flat("costingAltCalc"),
@@ -320,7 +329,13 @@ hdr = [ln for ln in lines if ln.startswith("#,Line,Rate,")]
 eq("E1  the header is #, Line, Rate, <size>", len(hdr), 1)
 ok(hdr and hdr[0].endswith("2.25 oz"), "E1b and the value column is headed by the size", hdr)
 
-SECTIONS = ["Inputs", "Cost waterfall ($/unit)", "Per-oz view",
+# v12.105 - /!\ CARD 3 IS IN THE FILE NOW. Jason: "3 here should be
+# expanded out from 4, and should be exportable if the channel is showing
+# for the product." It was the hole v12.87 opened and every release since
+# carried on its Still-open list (RULES.md #12).
+SECTIONS = ["Inputs", "Cost waterfall ($/unit)",
+            "Total cost and gross margin at $", "Gross margin by price",
+            "Per-oz view",
             "GM by channel", "Cost ceiling at target GM %",
             "Max cost ($/unit) by retailer margin", "Minimum run"]
 pos = []
@@ -370,6 +385,56 @@ ok("channel,basis,retailer_pct" in CSV, "E12 every route is still exported in fu
 ok("target_pct" in CSV and "unit_cost_source" in CSV and "gaps" in CSV,
    "E12b with the columns the layout has no row for")
 ok("Cat_Treat_Costing.xlsx" in CSV, "E13 and the file says what it is laid out like")
+
+# v12.105 - /!\ AND CARD 3 IS IN THE FILE, RUNG BY RUNG. Jason: "3 here
+# should be expanded out from 4, and should be exportable if the channel is
+# showing for the product." It was the hole v12.87 opened and every release
+# since carried on its Still-open list (RULES.md #12).
+ROWLAB = ("Selling cost", "Total cost", "Contribution $/u", "Contribution %")
+ladder, last, inlad = {}, None, False
+for ln in lines:
+    parts = next(csvrow(ln))
+    if len(parts) < 4 or parts[0]:
+        continue
+    lab = parts[1]
+    if lab.startswith("Gross margin by price"):
+        inlad = True; continue
+    if not inlad:
+        continue
+    if lab.endswith(": unit cost"):
+        last = lab[:-len(": unit cost")]
+        ladder[last] = {"unit cost": parts[3]}
+    elif lab in ROWLAB and last:
+        ladder[last][lab] = parts[3]
+    else:
+        inlad = False
+ok(len(ladder) >= 3, "E14  the ladder is in the file, rung by rung", sorted(ladder))
+ok(cell("Unit cost") is not None,
+   "E14b and so is the roll-up, with its Unit cost on it")
+near("E14c which is the FG the waterfall ends on", float(cell("Unit cost") or 0), 0.71)
+ok(cell("Selling cost") is not None, "E14d and the Selling cost above Contribution")
+
+# /!\ ONE PRICE, ONE SET OF FIGURES, ACROSS THE TWO CARDS. A rung
+# labelled after a route is COSTED as that route - its COGS field, its
+# deduction source and its rates - so the two cards cannot quote one price
+# two ways. Driven out of the file rather than asserted.
+fi = lines.index([ln for ln in lines if ln.startswith("channel,basis,retailer_pct")][0])
+frows = [next(csvrow(ln)) for ln in lines[fi + 1:] if ln.strip()]
+paired = 0
+for r in frows:
+    if len(r) < 14:
+        continue
+    key = "$%s %s %s" % (r[6], MDOT, r[0])
+    if key not in ladder:
+        continue
+    paired += 1
+    near("E15  %s: the rung costs on the route's own COGS" % r[0],
+         float(ladder[key]["unit cost"]), float(r[7]), 0.005)
+    near("E15b %s: and deducts what the route deducts" % r[0],
+         float(ladder[key]["Selling cost"]), float(r[9]), 0.005)
+    near("E15c %s: so the two cards agree on contribution" % r[0],
+         float(ladder[key]["Contribution $/u"]), float(r[12]), 0.005)
+ok(paired >= 2, "E15d and more than one route was paired", paired)
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nF. Census")

@@ -291,6 +291,24 @@ const rung = costingLadderCalc(route.price);
 out.routeGm = route.contrib; out.rungGm = rung.contrib;
 out.routePct = route.contribPct; out.rungPct = rung.contribPct;
 
+// v12.105 - /!\ A RUNG THAT CAME FROM A ROUTE IS COSTED AS THAT ROUTE.
+// Chewy is costed on chewy_cogs and deducts its standing allowance; the
+// landed cost and the standard cost-out are somebody else's terms.
+const chewy = costingChannels().find(c => c.key === 'chewy');
+const inpC = Object.assign({}, costingInputs(), { cogsRow: { landed_cost: 1.57, chewy_cogs: 2.90 } });
+const routeC = costingRowCalc(chewy, inpC);
+const rungC = costingLadderCalc(routeC.price, inpC, chewy);
+const bareC = costingLadderCalc(routeC.price, inpC);
+out.routeCost = routeC.cost.v; out.rungCost = rungC.cost.v; out.bareCost = bareC.cost.v;
+out.routeDed = routeC.dedDol;   out.rungDed = rungC.dedDol;   out.bareDed = bareC.dedDol;
+out.routeCon = routeC.contrib;  out.rungCon = rungC.contrib;  out.bareCon = bareC.contrib;
+// /!\ AND THE ROW SUBTRACTS ACROSS ITSELF: price less (unit cost +
+// selling cost) IS the contribution, which is what the ladder prints.
+out.adds = rungC.price - (rungC.cost.v + rungC.dedDol) - rungC.contrib;
+// /!\ AND A TYPED PRICE ON THE ROUTE MAY NOT OUTRANK THE RUNG.
+chewy.priceBy = { 'SP-ZZZ': 99.99 };
+out.rungPrice = costingLadderCalc(5.25, Object.assign({}, inpC, { mid: 'SP-ZZZ' }), chewy).price;
+delete chewy.priceBy;
 costingLadderRemove('4.19');
 out.afterRemove = _costingLadderExtra.length;
 out.descending = costingLadderPrices().map(o => o.price);
@@ -309,6 +327,23 @@ eq("D2  a typed price is added once", D["afterAdd"], 1)
 eq("D2b and junk adds nothing", D["extras"], [4.19])
 near("D3  a rung at a route's price IS that route's GM", D["rungGm"], D["routeGm"], tol=1e-9)
 near("D3b and its GM %", D["rungPct"], D["routePct"], tol=1e-9)
+# v12.105 - /!\ THE LADDER NAMED A ROUTE AND PRICED SOMEBODY ELSE'S COSTS.
+# `$7.00 Chewy (1P)` costed at the landed $1.95 and deducted our trade
+# terms while card 4's Chewy row was on chewy_cogs $2.90 at 23%. Same
+# route, same price, two answers, one card apart.
+near("D3c a rung carrying a route costs on THAT route's COGS",
+     D["rungCost"], D["routeCost"], tol=1e-9)
+near("D3d and deducts what that route deducts", D["rungDed"], D["routeDed"], tol=1e-9)
+near("D3e so the rung IS the route's row", D["rungCon"], D["routeCon"], tol=1e-9)
+ok(abs(D["bareCost"] - D["routeCost"]) > 1e-9,
+   "D3f and WITHOUT the route it is a different unit cost - which is the defect")
+ok(abs(D["bareDed"] - D["routeDed"]) > 1e-9, "D3g and a different deduction")
+near("D3h and the row subtracts across itself", D["adds"], 0, tol=1e-9)
+# /!\ costingRowCalc WALKS TYPED -> MEASURED -> DERIVED, so a price typed
+# on the route for this product would outrank the rung being read.
+near("D3i a rung prices at the rung, not at the route's typed price",
+     D["rungPrice"], 5.25, tol=1e-9)
+
 eq("D4  a typed price can be removed", D["afterRemove"], 0)
 eq("D5  the ladder reads high to low", D["descending"], sorted(D["descending"], reverse=True))
 
@@ -325,6 +360,18 @@ lad = fn_flat("costingLadderCalc")
 eq("E2  the ladder goes through costingRowCalc", lad.count("costingRowCalc("), 1)
 ok("price - " not in fn_flat("costingLadderRender"),
    "E2b and the renderer subtracts nothing of its own")
+
+# v12.105 - /!\ ONE DERIVATION PER RUNG. The three cost columns came off
+# costingTotalCost, which reads the FG box and nothing else - so a rung
+# named after a route showed that route's contribution beside somebody
+# else's unit cost, and the line did not add up across itself.
+rnd = fn_flat("costingLadderRender")
+eq("E2c the renderer reads ONE calc per rung", rnd.count("costingLadderCalc("), 1)
+eq("E2d and costingTotalCost is not one of them", rnd.count("costingTotalCost("), 0)
+ok("costingLadderCalc(o.price, inp, o.ch)" in rnd,
+   "E2e and it hands the rung's own route to it")
+ok("ch: ch || null" in fn_flat("costingLadderPrices"),
+   "E2f because the rung carries the route, not just its name")
 
 PANEL = s[s.index('id="pricing-costing-panel"'):s.index("CHEWY 1P WHOLESALE")]
 for n, title in [(1, "Product &amp; cost"), (2, "Unit cost"),
