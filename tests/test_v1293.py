@@ -138,7 +138,18 @@ eq("A2e and both stores load through that one pass", js.count("costingChanLoad)"
 # about that route's own state, so costingDedSrcOf DERIVES it.
 eq("A3  /!\\ THE SOURCE DROPDOWN IS GONE FROM BOTH SURFACES",
    js.count("Object.keys(COSTING_DED_SRC).map("), 0)
-eq("A3b and no control writes the field either", js.count("'dedSrc'"), 0)
+# v12.102 - /!\ THE ONE SURVIVOR IS A LIST ENTRY, NOT A CONTROL.
+# COSTING_INHERIT names dedSrc because the Chewy marker has to come down from
+# the default with the rest of the route; nothing ASSIGNS it, which is what
+# v12.96 removed and what this pins.
+eq("A3b and no control writes the field either", js.count("'dedSrc'"), 1)
+eq("A3c and the survivor is the inheritance list",
+   js.count("'dedSrc', 'lines'"), 1)
+# /!\ AN ASSIGNMENT, NOT A COMPARISON. `dedSrc ===` is how costingDedSrcOf
+# reads the Chewy marker and how v12.96's own comment describes the predicate
+# it deleted; neither writes the field.
+eq("A3d nothing assigns it",
+   js.count("dedSrc =") - js.count("dedSrc ==="), 0)
 eq("A3c the source is derived, in one place", js.count("function costingDedSrcOf("), 1)
 
 # --- the label he asked about ------------------------------------------------
@@ -387,11 +398,17 @@ ok(not E["seedHasTerms"], "E4  the built-in seven carry no stack to share")
 # --- the census: no shallow route copy may survive anywhere -----------------
 eq("E5  /!\\ EVERY ROUTE COPY IN THE FILE GOES THROUGH THE CLONER",
    js.count(".map(c => Object.assign({}, c))"), 0)
-eq("E5b all seven of them", js.count(".map(costingChanClone)"), 7)
+# v12.102 - /!\ SIX, BECAUSE A RESET NO LONGER COPIES THE DEFAULTS AT ALL.
+# It clears every override, and the set reads the defaults from there - which
+# is what the confirm has always said it does.
+eq("E5b all six of them", js.count(".map(costingChanClone)"), 6)
+eq("E5b2 and the reset carries nothing instead",
+   js.count(".map(costingChanBare)"), 1)
 eq("E5c and the only shallow copy left is inside the cloner itself",
    js.count("Object.assign({}, c)"), 1)
-ok("const seed = costingChanClone(defs[mine]);" in js,
-   "E5d the restore path deep-copies the default it restores from")
+ok("const seed = costingChanBare(defs[mine]);" in js
+   and "costingChanClone(defs[mine])" not in js,
+   "E5d the restore path carries no copy of the default at all")
 
 # ===========================================================================
 print("\nF. ONE stack editor over TWO stores (hard rule #1)")
@@ -456,8 +473,17 @@ ro = fn_flat("costingRenderOut")
 # /!\ AND A LOCKED BOX CARRIES NO VALUE. `ch.dedPct` stays on the route -
 # every marketplace seeds it - so rendering it would show a figure the row is
 # NOT charging beside a placeholder that is.
-eq("G4  /!\\ the cell is the shared rate box, and a locked one shows no figure",
-   rr.count("const dedCell = numIn('dedPct', myLines ? null : ch.dedPct, !!myLines,"), 1)
+# v12.102 - /!\ AND A BOX SHOWS WHAT THE ROUTE ITSELF CARRIES, NEVER WHAT IT
+# INHERITED. An inherited figure rendered as the VALUE would read as typed on
+# this row, and clearing it would delete a key the route has not got - so the
+# figure would come straight back. It is the placeholder.
+eq("G4  /!\\ the cell is the shared rate box, and it shows only this route's own",
+   rr.count("const dedCell = numIn('dedPct', myLines ? null : own('dedPct'), !!myLines,"), 1)
+eq("G4i the two accessors are declared once each",
+   rr.count("const own = f =>") + rr.count("const inh = f =>"), 2)
+eq("G4j and every rate box on the row goes through them",
+   rr.count("own('retailPct')") + rr.count("own('distPct')")
+   + rr.count("own('targetPct')") + rr.count("own('dedPct')"), 4)
 eq("G4e the disable is the lines predicate, read once",
    rr.count("const myLines = costingChanLines(ch);"), 1)
 # /!\ ONE SPELLING OVER BOTH HOSTS. The row pass puts the reason on the input
@@ -475,12 +501,24 @@ ok("del.disabled ? ' ' + COSTING_DED_LOCKED" in ro,
 # /!\ AND THE DEFAULTS PANEL LOCKS THE SAME BOX THE SAME WAY (hard rule #1).
 # `lock` is a REASON, not a flag, so it cannot be disabled without one.
 dfh = fn_flat("costingDefaultsHtml")
-ok("costingChanLines(ch) ? COSTING_DED_LOCKED : null" in dfh,
+ok("const lk = costingChanLines(ch);" in dfh and "lk ? COSTING_DED_LOCKED : null" in dfh,
    "G4h the defaults box locks on the same predicate")
+# v12.102 - /!\ AND IT SAYS WHAT IT IS CHARGING. Jason: "i've set fees for
+# amazon, but they don't show under the default deductions rollup." v12.101
+# blanked this box and gave it no placeholder, so an itemised default reported
+# its rate nowhere on the row.
+ok("lk ? COSTING_DED_LOCKED : null, lph" in dfh,
+   "G4h3 and a locked default shows the rate its lines make")
+ok("ld.flat > 0 ? " in dfh,
+   "G4h4 with a flat line in the stack reading as a GAP, not a rate")
 ok("(lock ? ' disabled title=" in dfh and "((lock || ch[f] == null) ? '' : ch[f])" in dfh,
    "G4h2 and a locked default shows its reason and no figure")
 eq("G4b and no output cell renders it", rr.count("dedpct"), 0)
-eq("G4c and nothing else in the row writes the field", rr.count("'dedPct'"), 1)
+# v12.102 - two: the box's id, and the accessor that decides whether the
+# figure is this route's own. One WRITER, which is what this protects.
+eq("G4c and nothing else in the row writes the field", rr.count("'dedPct'"), 2)
+eq("G4c2 and there is still exactly one writer of it",
+   rr.count("costingChanEdit(") >= 1 and rr.count("numIn('dedPct'") == 1, True)
 # /!\ AND costingRenderOut WRITES THE BOX'S PLACEHOLDER, NOT ITS VALUE, so a
 # route on the standard cost-out SHOWS 11.00 while staying blank - which is
 # what lets clearing it mean "go back" rather than "deduct nothing" (v12.84).

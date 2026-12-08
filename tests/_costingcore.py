@@ -90,6 +90,11 @@ REGS = NL.join([
     const_block("COSTING_TERM_BASES", "};"),
     one_line("COSTING_TERM_BASIS_DEFAULT"),
     one_line("COSTING_CHEWY_FLOOR_PCT"),
+    # v12.102 - the inheritance list is DERIVED from the editor's whitelist,
+    # so both have to be here and in that order.
+    const_block("COSTING_DEF_FIELDS",
+                "                            'dedPct', 'targetPct', 'cogs'];"),
+    const_block("COSTING_INHERIT", "  .concat(['dedSrc', 'lines']);"),
 ])
 
 # /!\ ONE DECLARATION OF THE STATE THE SPINE ITSELF READS, AND ONLY THAT.
@@ -115,6 +120,15 @@ DED = NL.join([
         # display and every calc reads costingChannelsFor; costingChannels
         # stays the raw set the editors need.
         "costingChanOff",
+        # v12.102 - /!\ costingChannelsFor RESOLVES NOW, so the resolver, the
+        # comparator it is built on and the defaults it reads come with it.
+        # A harness without them throws ReferenceError while node --check
+        # stays clean (RULES.md #24).
+        "costingDefaults",
+        "costingSameTerm",
+        "costingChanResolve",
+        "costingChanInherit",
+        "costingChanBare",
         "costingChannelsFor",
         "costingChannels",
         "costingTerms",

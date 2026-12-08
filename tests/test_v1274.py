@@ -341,9 +341,15 @@ out.backDed = costingDedPct(chan('pet_specialty')).pct;
 costingChanEdit('amazon', 'dedPct', '8.5');
 out.edited = chan('amazon').dedPct;
 costingChanEdit('amazon', 'dedPct', '');
-out.cleared = chan('amazon').dedPct;
+// v12.102 - /!\ CLEARING IS NOW "GO BACK TO THE DEFAULT", NOT "WRITE A NULL".
+// A null is a value the route carries, so it would shadow the default for ever
+// and clearing a box would be a one-way door. Both halves are pinned: the
+// route stores nothing, and what it reads is the default - never a 0.
+out.cleared = ('dedPct' in chan('amazon')) ? chan('amazon').dedPct : null;
+out.clearedHas = ('dedPct' in chan('amazon'));
+out.clearedReads = costingChannelsFor(null).find(c => c.key === 'amazon').dedPct;
 costingChanEdit('amazon', 'dedPct', 'not-a-number');
-out.junk = chan('amazon').dedPct;
+out.junk = ('dedPct' in chan('amazon')) ? chan('amazon').dedPct : null;
 costingChanEdit('nope', 'dedPct', '5');
 out.unknownSurvived = true;
 out.junkBasis = (costingChanEdit('discount', 'basis', 'wat'), chan('discount').basis);
@@ -375,6 +381,8 @@ ok(E["backDed"] is not None,
 eq("E2b with the margin still there", E["back"]["retailPct"], 55)
 eq("E3  a typed rate is kept as a number", E["edited"], 8.5)
 eq("E3b a cleared box is null, not 0", E["cleared"], None)
+eq("E3c and it stores nothing, which is what lets it inherit", E["clearedHas"], False)
+eq("E3d so the row reads the channel default, never a 0", E["clearedReads"], 15)
 eq("E3c junk is null, not NaN", E["junk"], None)
 ok(E["unknownSurvived"], "E4  an unknown channel key is a no-op, not a throw")
 eq("E5  an unknown basis normalises to wholesale", E["junkBasis"], "wholesale")

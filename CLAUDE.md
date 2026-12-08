@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.101** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.102** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,115 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.102 - the live table INHERITS its defaults
+
+- **Jason, 2026-12-07:** *"just build this the way it should be built. defaults
+  should change the live view if no product is loaded and no value has been
+  set"* ... *"i've set fees for amazon, but they don't show under the default
+  deductions rollup or the values that appear on the page"* ... *"these are
+  set, and save, even on reload / but on the main page, it's always blank.
+  WHY"* ... *"soemthing is very broken here, and i've wasted SO MUCH time going
+  back and forth with you"*
+
+### /!\ BECAUSE THE TWO SETS WERE COPIES AND NOTHING READ ACROSS
+`costing_channels` carried a full copy of every term, so a live row answered
+off its own copy for ever and a default edit could not reach it by any path
+except `Reset channels`. v12.88 called that separation the design and said so
+in its own note; **it is the defect**, and it cost him five releases.
+
+    a term the route carries   ->  an override, and it wins
+    the route's default        ->  what it inherits
+    neither                    ->  a gap (RULES.md #11)
+
+This is v12.84's blank-inherits idiom one scope up - the same precedence a
+per-route cost-out line has had over the standard since that release, and the
+same one a typed price has had since v12.85. `costingChanResolve` is the one
+reader, and it hangs off `costingChannelsFor`, which v12.99 already made the
+single reader every display and every calc goes through.
+
+### /!\ AND A SAVED COPY IS NOT AN OVERRIDE, WHICH IS WHY HIS CASE WAS STUCK
+Every route in his saved set carries the seed, so **nothing could ever
+inherit**. `costingChanInherit` drops a live field that EQUALS its default -
+and the value the resolver then hands back is the one it dropped, so **the
+table reads identically the moment it runs**. That equality is what makes it
+safe to do silently; it is also the test.
+
+| | his screen read | it reads |
+|---|---|---|
+| defaults, Amazon `Fees & deductions` | blank | **`50.00` placeholder, locked** |
+| live Amazon caret, Referral / FBA | blank, `$0.0000 / 0.00%` | **`15.00` / `35.00` placeholders, `$4.9950 / 50.00%`** |
+| live Amazon row at $9.99 / $2.08 | $6.41 / 64.2% contribution | **$2.92 / 29.2%** |
+
+- /!\ **`label` IS DELIBERATELY NOT INHERITABLE.** The settings loader
+  validates every saved route on `typeof c.label === 'string' && c.label`, so
+  a route whose label had been dropped as a copy would fail that check and take
+  **the whole set** down to the seed on the next reload.
+- /!\ **`terms` MERGES PER LINE, NOT WHOLESALE.** One line overridden on the
+  route would otherwise cut it off from the default's other four. Driven:
+  referral typed to 12 on the live route reads **47%** - its own 12 plus the
+  inherited 35 - and clearing it returns **50%**.
+- /!\ **AN INHERITED FIGURE IS THE BOX'S PLACEHOLDER, NEVER ITS VALUE.**
+  Rendered as a value it would read as typed on that row, and clearing it would
+  delete a key the route has not got - so the figure would come straight back.
+  `costingChanStack` reports an inherited rate as **not** `own` for the same
+  reason.
+- /!\ **AND A BLANK LIVE BOX DELETES THE OVERRIDE RATHER THAN WRITING A NULL.**
+  A null is a value the route carries, so it would shadow the default for ever
+  and clearing a box would be a one-way door. The DEFAULTS panel keeps blank
+  meaning a gap (v12.88) - the v12.84 split, told apart by the placeholder.
+- /!\ **A RESTORE AND A RESET CARRY NOTHING BUT A NAME.** Cloning the default
+  froze a restored route at the figures it held on the day of the restore;
+  carrying nothing means it reads them for ever, which is what *"+ Add channel
+  restores it at its default"* was always meant to say. There is no `terms`
+  object to share either, so v12.93's section E trap is gone rather than
+  guarded.
+
+### /!\ AND THE DEFAULTS PANEL WAS REPORTING ITS OWN RATE NOWHERE
+*"i've set fees for amazon, but they don't show under the default deductions
+rollup."* v12.101 blanked that box and gave it no placeholder - the live table
+at least has `costingRenderOut` writing one in - so an itemised default showed
+**nothing at all** on its row. It carries the rate its lines make, and a stack
+with a flat line in it reads as a **gap**, because that panel has no price to
+turn cents into a percentage (the v12.101 total row, one cell over).
+
+### /!\ I DID NOT GATE IT ON "NO PRODUCT IS LOADED", AND HERE IS WHY
+A route's terms are what we agreed with a partner and do not change by SKU
+(the v12.94 line), so gating inheritance on the product would have one column
+reading **50%** with no product loaded and **15%** with one - one label, two
+measures, a click apart. The safety his condition was asking for is in the
+design instead: **an override is never overwritten**, product or no product.
+
+### Verification
+- `node --check` clean - the ten costing suites green
+  (**143** / **100** / 176 / 150 / 92 / 52 / 38 / **105** / 70 / **130**).
+- **Driven in the live page on his own figures**: the defaults carrying
+  Referral 15% + FBA 35%, a full saved copy of the seed in the live set, and
+  the drop taking Amazon from **`own` / 15%** to **`lines` / 50%** with every
+  other route reading exactly what it read before; the live box **locked,
+  blank, placeholder 50.00**, its title carrying the derivation and the lock
+  reason; the caret panel's two rate boxes blank at **15.00 / 35.00** over
+  **$4.9950 / 50.00%**; the row at $9.99 / $2.08 returning **$7.91 / 79.2%**
+  GM over **$2.92 / 29.2%** contribution; a typed 65 on pet specialty carried
+  as a VALUE and read back at 65; a default target edited to 47 reaching the
+  live row's placeholder; clearing the override returning **60**; the flat-line
+  default reading a gap; `dupIds: 0`. Console clean but for the pane's 401s.
+- /!\ **AND THE FOUR RE-POINTED SUITES ALL KEPT THEIR FIGURES.** C2/C4, D7,
+  A3 and E3b read the resolved route rather than a stored field and expect the
+  **same numbers** - which is the check that the drop moved nothing - and each
+  gained an assertion that the route now stores nothing of its own.
+- /!\ **AND IT WAS ONE EDIT ON THE SPINE, NOT TEN.** `tests/_costingcore.py`
+  carries the resolver, the comparator, the migration and the defaults reader;
+  ten suites went from `ReferenceError` to green on it (RULES.md #24).
+
+### Still open
+- /!\ **A ROUTE'S TERMS ARE STILL COMPANY-WIDE** (v12.94), defaults included.
+- /!\ **AN ITEMISED ROUTE'S LOCKED RATE BOX CANNOT BE CLEARED**, so a `dedPct`
+  it is carrying as an override survives behind the lines until they are
+  removed. It charges nothing while they are there.
+- /!\ **AMAZON'S MEASURED PRICE IS STILL NOT WIRED** (v12.98).
+- /!\ **v12.97 - v12.102 HAVE NO SUITE OF THEIR OWN YET.**
+- Everything on the v12.101 list, less the defaults/live separation, which
+  this release closes.
 ## v12.101 - itemised fees ARE the rate, and a total with no price is a GAP
 
 - **Jason, 2026-12-07:** *"i do NOT understand why this isn't working like i

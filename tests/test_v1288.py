@@ -75,8 +75,10 @@ CORE = (chr(10)).join([
     "function costingRenderRows() {} function costingDefSaveSoon() {}",
     "function renderCostingDefaults() {}",
     "function getSB() { return Promise.reject(new Error('offline')); }",
-    re.search(r"const COSTING_DEF_FIELDS = \[[\s\S]*?\];", js).group(0),
-    fn_flat("costingDefaults"),
+    # v12.102 - COSTING_DEF_FIELDS and costingDefaults are on the spine now,
+    # because COSTING_INHERIT is derived from the one and the resolver reads
+    # the other. Lifting them again is a duplicate declaration.
+
     fn_flat("costingChanMissing"),
     fn_flat("costingChanAdd"),
     fn_flat("costingChanAddRender"),
@@ -128,9 +130,15 @@ costingChanAddPreset('pet_specialty');
 out.afterPet = costingChannels().map(c => c.key);
 
 // it comes back from the seed, whole
+// v12.102 - /!\ READ WHERE THE TABLE READS. The route is spliced in carrying
+// nothing but its name and READS its default for every term, so the figures
+// below are unchanged and it goes on following the default rather than
+// freezing a copy of it on the day it was restored.
 const p = costingChannels().find(c => c.key === 'pet_specialty');
-out.restored = { retailPct: p.retailPct, basis: p.basis, dedSrc: p.dedSrc,
-                 targetPct: p.targetPct, cogs: p.cogs };
+const pr = costingChannelsFor(null).find(c => c.key === 'pet_specialty');
+out.restored = { retailPct: pr.retailPct, basis: pr.basis, dedSrc: pr.dedSrc,
+                 targetPct: pr.targetPct, cogs: pr.cogs };
+out.restoredStores = Object.keys(p).sort();
 // and it is a COPY - editing the restored row may not edit the seed
 p.retailPct = 1;
 out.seedUntouched = COSTING_CHANNEL_SEED.find(c => c.key === 'pet_specialty').retailPct;
@@ -173,6 +181,8 @@ eq("A3  it comes back WHOLE, not as a label",
 # /!\ A COPY, NOT THE SEED ROW ITSELF. Splicing the constant in would have the
 # next edit rewrite the default for every future restore.
 eq("A3b and it is a COPY - the seed is untouched", A["seedUntouched"], 60)
+eq("A3c and the route itself carries nothing but its name",
+   A["restoredStores"], ["key", "label"])
 ok(A["dupeRefused"], "A4  a route already in the set is refused")
 ok(A["ghostRefused"], "A4b and so is a key that is not a preset")
 eq("A5  a custom route keys itself off its name",
@@ -312,13 +322,19 @@ out.chewySrc = cw.dedSrc;
 // THE PAYOFF: a removed route comes back at HIS number
 costingChanRemove('pet_specialty');
 costingChanAddPreset('pet_specialty');
-out.backAt = costingChannels().find(c => c.key === 'pet_specialty').retailPct;
+// v12.102 - /!\ AND IT GOES ON READING IT. The route comes back carrying
+// nothing but its name, so his 66 is not frozen into a copy on the day of the
+// restore - change the default again and the row follows it. The figure this
+// asserts is unchanged, which is what makes that safe.
+out.backAt = costingChannelsFor(null).find(c => c.key === 'pet_specialty').retailPct;
+out.backStores = ('retailPct' in costingChannels().find(c => c.key === 'pet_specialty'));
 
 // and the card's reset draws on the defaults
 costingChannels().forEach(c => { c.retailPct = 1; });
 costingChanReset();
-out.resetPet = costingChannels().find(c => c.key === 'pet_specialty').retailPct;
-out.resetChewyTgt = costingChannels().find(c => c.key === 'chewy').targetPct;
+// v12.102 - a reset clears every override, so the set READS the defaults.
+out.resetPet = costingChannelsFor(null).find(c => c.key === 'pet_specialty').retailPct;
+out.resetChewyTgt = costingChannelsFor(null).find(c => c.key === 'chewy').targetPct;
 
 // while the Settings reset puts the DEFAULTS back and leaves the table alone
 const live = snap();
@@ -359,6 +375,8 @@ eq("D6b and flipped back it reads the standard cost-out",
 eq("D6c a Chewy route keeps its own deduction source", D["chewySrc"], "chewy")
 # ── the payoff ──
 eq("D7  A REMOVED ROUTE COMES BACK AT HIS NUMBER, not the seed's", D["backAt"], 66)
+eq("D7d and it READS that number rather than freezing a copy of it",
+   D["backStores"], False)
 eq("D7b and the card's reset draws on the defaults too", D["resetPet"], 66)
 eq("D7c carrying every field, not just the margin", D["resetChewyTgt"], 48)
 eq("D8  the Settings reset puts the DEFAULTS back", D["defsBackToSeed"], 60)

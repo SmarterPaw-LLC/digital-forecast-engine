@@ -250,7 +250,12 @@ global.getSB = async () => ({ from: () => ({ select: () => ({
   const out = {};
   const load = async rows => { SETS.resp = { data: rows, error: null };
     _costingChannels = null; await costingSettingsLoad();
-    return costingChannels().map(c => ({ key: c.key, targetPct: c.targetPct })); };
+    // v12.102 - /!\ READ WHERE THE TABLE READS. A route that was merely
+    // carrying the seeded 40 no longer stores one, because it INHERITS it -
+    // and costingChannelsFor is what every display and every calc goes
+    // through. The expected figures below are unchanged, which is the point.
+    return costingChannelsFor(null).map(c => ({ key: c.key, targetPct: c.targetPct,
+      has: ('targetPct' in costingChannels().find(x => x.key === c.key)) })); };
 
   // A set written by v12.74: no targetPct key anywhere.
   out.v1274 = await load([{ key: 'costing_channels', value: [
@@ -267,7 +272,7 @@ global.getSB = async () => ({ from: () => ({ select: () => ({
   // A read that cannot complete still fills the table, on the seed.
   SETS.resp = { data: null, error: { message: 'offline' } };
   _costingChannels = null; await costingSettingsLoad();
-  out.offline = costingChannels().map(c => c.targetPct);
+  out.offline = costingChannelsFor(null).map(c => c.targetPct);
   console.log(JSON.stringify(out));
 })();
 """)
@@ -279,6 +284,13 @@ eq("C3  a target that was SET survives", C["v1275"][0]["targetPct"], 48)
 # Max cost nobody asked for (RULES.md #11).
 eq("C3b a target he CLEARED stays cleared", C["v1275"][1]["targetPct"], None)
 eq("C4  and a failed read still seeds every route", C["offline"], [40] * 7)
+# v12.102 - /!\ AND THE DROP CANNOT MOVE A FIGURE, WHICH IS WHY IT IS SAFE TO
+# RUN SILENTLY. A field is dropped only when it EQUALS the default the route
+# then reads back, so C2 and C4 above are that as an equality.
+eq("C4b a route that was carrying the seed stores nothing of its own now",
+   [r["has"] for r in C["v1274"]], [False, False])
+eq("C4c and one he CLEARED is an override, so it is kept",
+   C["v1275"][1]["has"], True)
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nD. Two routes, two targets - the request as a number")
