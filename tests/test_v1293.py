@@ -356,9 +356,16 @@ out.untouched = Array.isArray(stray.lines);
 out.kept = (costingChanLoad(Object.assign({}, stray, { dedSrc: 'lines' })).lines || []).length;
 console.log(JSON.stringify(out));
 """)
-ok(D7["dropped"], "D4  /!\\ a leftover list off a `terms` route is DROPPED on load")
+# v12.103 - /!\ AND THE DROP IS GONE, BECAUSE IT DELETED REAL DATA.
+# Nothing has ever set dedSrc to 'lines' (A3d), so the condition was true
+# for every route that had ever been itemised - and the load pass deleted his
+# Amazon fee lines off BOTH stores on every read. The LIST is the predicate,
+# which is v12.96's own rule (D3c).
+ok(not D7["dropped"], "D4  /!\\ a saved list SURVIVES the load, whatever dedSrc says")
 ok(D7["untouched"], "D4b and the saved object itself is not mutated")
-eq("D4c while a route that really was on its lines keeps them", D7["kept"], 1)
+eq("D4c as does one whose saved source really was its lines", D7["kept"], 1)
+eq("D4d and the load pass does not consult the list at all",
+   fn_flat("costingChanLoad").count("o.lines"), 0)
 
 # ===========================================================================
 print("\nE. /!\\ A RESTORED ROUTE MUST NOT SHARE THE DEFAULT'S OBJECTS")

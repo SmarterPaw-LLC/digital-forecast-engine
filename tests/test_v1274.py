@@ -290,9 +290,21 @@ STACK = null;
 out.noStack = costingDedPct(chan('chewy'));
 // a cleared term line counts as zero - these five are rates we either charge
 // or do not, and all five are on screen
-setVals(Object.assign({}, TERMS, { 'cst-term-coop': '', 'cst-product': '',
+// v12.103 - /!\ AND THE RATE IS WHAT IS CLEARED, NOT THE BOX THAT EDITS IT.
+// Every reader asks costingTermVal now, because the channel rows are priced
+// BEFORE the card holding these boxes is drawn - so reading the DOM had a
+// saved 11% cost-out charging 0 on every wholesale route, one paint behind
+// for ever. costingTermCell is the one writer and this is the shape it writes.
+setVals(Object.assign({}, TERMS, { 'cst-product': '',
                                    'cst-msrp': '3.99', 'cst-fg': '0.71' }));
+costingTerms().coop = { v: null, basis: 'pct' };
 out.clearedCoop = costingTermsPct();
+// /!\ AND A 0 TYPED ON PURPOSE READS THE SAME, because these five are
+// charges we either make or do not - unlike a margin, where blank is a gap.
+costingTerms().coop = { v: 0, basis: 'pct' };
+out.zeroCoop = costingTermsPct();
+costingTerms().coop = { v: 3, basis: 'pct' };
+out.backCoop = costingTermsPct();
 console.log(JSON.stringify(out));
 """)
 near("D1  a wholesale route deducts the Selling cost stack", D["terms"]["pct"], 11)
@@ -310,6 +322,8 @@ ok("18%" in D["fromInvoices"]["origin"], "D3c and reports the window's dark shar
 near("D4  no invoices falls back to the seeded 23% floor", D["seeded"]["pct"], 23)
 near("D4b and so does a resolver that answers nothing", D["noStack"]["pct"], 23)
 near("D5  a cleared term line counts as zero", D["clearedCoop"], 8)
+near("D5b and a 0 typed on purpose is the same figure", D["zeroCoop"], 8)
+near("D5c and putting it back restores the stack", D["backCoop"], 11)
 
 # /!\ EVERY chewyAllowanceStack CALLER PASSES A WINDOW (v11.04 / test_v1104 B4).
 # An unwindowed call is v11.03 behaviour and reports no coverage at all.

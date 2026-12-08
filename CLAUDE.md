@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.102** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.103** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,89 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.103 - the column was reading two things that were never there
+
+- **Jason, 2026-12-07, on v12.102:** *"it is STILL NOT showing the default for
+  amazon. you need to stop shipping broken shit"*
+
+### /!\ AND HE WAS RIGHT: v12.102 WAS CORRECT AND THE COLUMN WAS STILL WRONG
+Two defects sat under it, both older than v12.102, and **both were found by
+reading his own `app_settings` row rather than by reasoning about the file.**
+That is the lesson of this release: four rounds went by proposing fixes
+against a model of his data instead of his data (RULES.md #18, one level up -
+drive the page, and when the page is driven by saved state, READ THE STATE).
+
+### /!\ 1. THE LOADER DELETED HIS FEE LINES ON EVERY READ
+His saved Amazon route, live set and defaults alike:
+
+    "lines": [{"key":"referral_fee",...},{"key":"fba_fee",...}],
+    "dedSrc": "own"
+
+and `costingChanLoad` has run this since v12.96:
+
+    if (c.dedSrc !== 'lines' && Array.isArray(o.lines)) delete o.lines;
+
+**Nothing in this file has ever set `dedSrc` to `'lines'`** - the dropdown
+that did was deleted by the same release, and `test_v1293` A3d pins that
+nothing assigns the field at all. So the condition was true for **every**
+route that had ever been itemised, and the load pass deleted the lines off
+both stores every time the page opened. They were in the database; they never
+survived the read.
+
+- /!\ **IT CONTRADICTED THE RULE IT SHIPPED WITH.** v12.96's own headline is
+  *"HAVING LINES IS WHAT BEING ON ITS OWN LINES MEANS"*, and `costingChanLines`
+  is that predicate (D3c). A load pass that asks a stored MODE whether the
+  list counts is the dropdown surviving its own deletion.
+- D4 inverts: a saved list **survives**, whatever `dedSrc` says, and D4d
+  requires the load pass not to touch `lines` at all.
+
+### /!\ 2. AND THE STANDARD COST-OUT CHARGED 0 AGAINST A SAVED 11%
+His `costing_terms` holds `2 + 1 + 3 + 1 + 4`. The four wholesale routes on
+his screen read **0.00**. Two links in one chain:
+
+| | |
+|---|---|
+| `costingRollupCalc` | read `cst-term-<key>` **out of the box it was about to render into** - so an empty box rendered an empty box, for ever |
+| `costingTermsPct` / `costingTermsFlat` / `costingChanStack` | read that same box, and `costingRenderOut` prices every channel **before** the card holding it is drawn |
+
+So a saved rate could reach the screen only on the keystroke that typed it,
+because `costingTermCell` writes the box by hand before re-rendering.
+
+- /!\ **THE STORE IS THE RATE. THE BOX IS ITS EDITOR.** That is v12.77's E9,
+  and **v12.83 wrote it down against this exact function and left it
+  standing**: *"READING THE STORE DIRECTLY IS THE REAL FIX ... and it is not
+  done here."* Every reader asks `costingTermVal` now - the roll-up, both
+  totals, the per-route stack and the export - so the figure cannot depend on
+  which card has been painted yet.
+- `D5` clears the **rate** rather than the box, and gains `D5b` (a 0 typed on
+  purpose reads the same) and `D5c` (putting it back restores the stack).
+
+### Verification
+- `node --check` clean - the ten costing suites green
+  (**145** / 100 / 176 / 150 / 92 / 52 / 38 / 105 / 70 / **131**).
+- /!\ **DRIVEN ON HIS OWN `app_settings` ROWS, PASTED IN VERBATIM** - seven
+  routes, `dedSrc: "own"` on an itemised Amazon, `costing_terms` at 2/1/3/1/4:
+
+| route | was | is |
+|---|---|---|
+| Pet specialty retail | `0.00` | **`11.00`** - contribution $1.48 / 36.9% |
+| Grocery & mass, Discount, Two-step | `0.00` | **`11.00`** |
+| Amazon (3P) | `—` | **`50.00`** - GM $7.91 / 79.2% over contribution **$2.92 / 29.2%** |
+| Chewy (1P), Shopify DTC | 23.00 / 2.90 | **unchanged** |
+
+  The lines surviving the load on **both** stores, the rates inheriting from
+  the default (`referral_fee=15 inh`, `fba_fee=35 inh`), the figures holding
+  across a **second** paint rather than only the first, and `dupIds: 0`.
+  Console clean but for the pane's 401s.
+
+### Still open
+- /!\ **THE SAVED ROWS STILL CARRY `dedSrc: "own"` ON AN ITEMISED ROUTE.**
+  Nothing reads it now except the Chewy marker, so it is inert rather than
+  wrong - but the stored shape does not describe itself.
+- /!\ **AN ITEMISED ROUTE'S LOCKED RATE BOX CANNOT BE CLEARED** (v12.102).
+- /!\ **AMAZON'S MEASURED PRICE IS STILL NOT WIRED** (v12.98).
+- /!\ **v12.97 - v12.103 HAVE NO SUITE OF THEIR OWN YET.**
+- Everything on the v12.102 list.
 ## v12.102 - the live table INHERITS its defaults
 
 - **Jason, 2026-12-07:** *"just build this the way it should be built. defaults
