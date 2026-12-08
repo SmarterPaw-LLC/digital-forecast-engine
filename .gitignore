@@ -47,3 +47,7 @@ tests/_v*.js
 # v12.76 - tests/ gained an importable module (_brandcore.py), so Python now
 # writes bytecode beside the suites. Regenerated on every run.
 tests/__pycache__/
+
+# Deliverables built from live business data (projections, readouts). The repo
+# is served publicly, so these stay on disk and out of git.
+/projections/
