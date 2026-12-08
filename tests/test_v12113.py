@@ -125,23 +125,24 @@ print("\nB. /!\\ THE DIALOG CANNOT OFFER A SECTION THE FILE HAS NOT GOT")
 # The v12.87 rule. With the chart closed there is no `_salesGrid` and no
 # canvas, so neither the table nor the picture is a tick that writes nothing.
 B = run_node(os.path.join(SP, "_v12113_b.js"), r"""
+const SALES_EXPORT_SUMMARY_LABEL = 'Summary';   // v12.114
 const SALES_EXPORT_PRODUCTS_LABEL = 'Product table';
 const SALES_EXPORT_IMAGE_LABEL = 'Chart image';
+let _salesSub = null;                           // v12.114 - no chart drawn here
 let _salesGrid = null;
 let CHART = null;
 function salesLiveChart() { return CHART; }
-function salesChartGrain() { return GRAIN; }
-let GRAIN = 'week';
-""" + fn_flat("salesGridSecLabel") + fn_flat("salesExportPicks") + r"""
+""" + fn_flat("salesBucketUnit") + fn_flat("salesGridSecLabel") + fn_flat("salesExportPicks") + r"""
 const out = {};
 const keys = () => salesExportPicks().map(p => p.key);
 out.bare = keys();
 _salesGrid = { what: 'Channel', buckets: [1, 2, 3], rows: [{ label: 'a' }] };
 out.withGrid = keys();
 out.gridLabel = salesGridSecLabel();
-GRAIN = 'month';
+// v12.114 - the unit comes off the KEYS now, not off the period control.
+_salesGrid = { what: 'Channel', buckets: ['2026-10', '2026-11', '2026-12'], rows: [{ label: 'a' }] };
 out.monthLabel = salesGridSecLabel();
-GRAIN = 'week';
+_salesGrid = { what: 'Channel', buckets: [1, 2, 3], rows: [{ label: 'a' }] };
 CHART = { canvas: {} };
 out.withChart = keys();
 out.imgIsXlsxOnly = salesExportPicks().filter(p => p.xlsxOnly).map(p => p.key);
@@ -168,8 +169,13 @@ print("\nC. ONE MODEL, TWO WRITERS")
 # The costing exporter's shape (v12.87), so the workbook cannot carry a
 # figure the CSV has not got. Neither writer derives anything.
 CORE = r"""
+const SALES_EXPORT_SUMMARY_LABEL = 'Summary';   // v12.114
 const SALES_EXPORT_PRODUCTS_LABEL = 'Product table';
 const SALES_EXPORT_IMAGE_LABEL = 'Chart image';
+// v12.114 - the summary has its own suite; here it stands in, so these
+// assertions keep testing the two sections they were written for.
+let SUMMARY_SEC = null;
+function salesSummarySection() { return SUMMARY_SEC; }
 let MEASURE = 'units';
 let HIDE_BUNDLES = false;
 let CHART = null;
@@ -201,7 +207,7 @@ global.Blob = function (parts) { this._t = parts.join(''); };
 global.URL = { createObjectURL: b => b._t, revokeObjectURL() {} };
 global.setTimeout = () => {};
 function promptCsvName(d) { return d; }
-""" + fn_flat("csvEsc") + fn_flat("salesGridSecLabel") \
+""" + fn_flat("csvEsc") + fn_flat("salesBucketUnit") + fn_flat("salesGridSecLabel") \
     + fn_flat("salesExportModel") + fn_flat("salesPickedSecs") + fn_flat("salesWriteCsv")
 
 C = run_node(os.path.join(SP, "_v12113_c.js"), CORE + r"""
@@ -437,9 +443,11 @@ ok("salesGridSeries" not in fn_flat("salesExportModel"),
 # ===========================================================================
 print("\nH. THE CHIP AND THE DOC")
 # ===========================================================================
-ok("v12.113 \u00b7 2026-12-08" in s, "H1  the version chip reads v12.113")
 doc = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8", newline="").read()
-ok("current version **v12.113**" in doc, "H2  CLAUDE.md agrees")
+chip = re.search(r"v(\d+\.\d+) \u00b7 (\d{4}-\d{2}-\d{2})", s)
+docv = re.search(r"current version \*\*v(\d+\.\d+)\*\*", doc)
+ok(chip is not None, "H1  the version chip is in the markup")
+eq("H2  the chip and CLAUDE.md name the same release", chip.group(1), docv.group(1))
 ok("## v12.113" in doc, "H3  the release has an entry")
 ok("cart image" in doc, "H4  /!\\ and it carries his own words")
 

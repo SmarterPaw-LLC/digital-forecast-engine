@@ -188,7 +188,7 @@ B = run_node(os.path.join(SP, '_v1140_b.js'),
     'const SALES_CHANNELS = { shopify: { label: "Shopify DTC", color: "#06b6d4" },'
     ' chewy: { label: "Chewy", color: "#a855f7" } };\n'
     'let salesLatestByChannel = { shopify: "2026-11-02", chewy: "2026-09-28" };\n'
-    + fn('salesCoverage') + '\n'
+    + fn('salesBucketUnit') + fn('salesCoverage') + fn('salesCovEndsText') + '\n'
     + 'const salesFmtWk = (wk) => wk || "-";\n'
     + 'function salesHatchPattern() { return null; }\n'
     + 'function salesCovMissingAt(cov, wk) { return []; }\n'

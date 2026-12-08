@@ -119,7 +119,7 @@ globalThis.document = { getElementById: (id) => (SEEN[id] = SEEN[id] || {
   style: {}, set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html; },
   set textContent(v) { this._t = v; }, get textContent() { return this._t; },
 }) };
-""" + fn_flat("renderSalesChartGrid") + r"""
+""" + fn_flat("salesBucketUnit") + fn_flat("renderSalesChartGrid") + r"""
 const buckets = ['2026-09', '2026-10', '2026-11'];
 renderSalesChartGrid(buckets, [
   { label: 'Blends', data: [1, 0, 3], borderColor: '#111' },   // a zero bucket

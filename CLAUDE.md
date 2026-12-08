@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.113** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.114** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,123 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.114 - the export carries the chart's header block
+
+- **Jason, 2026-12-08:** *"on the csv export for the units sold give me an
+  option for a summary which gives this info"* - pointing at the block above
+  the chart.
+
+### /!\ EVERYTHING THAT SAID WHAT THE FILE WAS *OF* WAS ON SCREEN ONLY
+v12.113 got the chart's numbers and the chart's picture into the file and left
+the header above them behind. So a workbook of 33 monthly buckets arrived with
+nothing in it saying which products, which channels, which window, or that the
+last bucket was short four channels' data.
+
+    [x] Summary            <- new, and it LEADS
+    [x] Product table
+    [x] Channel x 33 months
+    [x] Chart image
+
+    Field                      Value
+    Report                     SmarterForecast - Units Sold
+    Generated                  12/8/2026, 3:00:13 PM
+    View                       By category - 1 across 2 products
+    Headline                   33 months - 10,689 units - All time
+    Incomplete                 last 1 week incomplete (Amazon US + Chewy not reported)
+    Boundary                   Amazon US ends 11/30/26
+    Boundary                   Chewy ends 11/23/26
+    Note                       Channels: Amazon US, Shopify DTC, Chewy
+    Measure                    Units
+    Period                     All time
+    Buckets                    33 months
+    Rolled up by               Product
+    Chart type                 Area (Combined)
+    Chart tab                  By Channel
+    Products on the chart      Catnip & Honeysuckle Bubbles; Two-pack
+    Row scope                  Everything
+
+### /!\ IT IS A COPY OF THE HEADER, NOT A SECOND DERIVATION OF IT
+`salesSetSub` is the ONE writer of that line - both chart tabs call it, from
+84684 and 84908 - so `_salesSub` stashes **what was written** and the summary
+reads the stash. The v12.38 rule, one line up: a file built by re-deriving the
+header would be free to disagree with the screen it was taken from, and the
+whole point of this section is that it cannot.
+
+- /!\ **THE STASH IS SET BEFORE THE HOST IS LOOKED FOR**, so a headline
+  computed with the panel closed is still the one on record. B1 pins the
+  ordering.
+- /!\ **AND THE DETAIL LIST IS STRIPPED ONCE.** The tooltip's lines - the
+  channel list, the per-channel freshness line, the revenue note, the goal
+  note - are what ride as `Note` rows, off the same array the tooltip gets.
+- **The chart going away takes its headline with it**, beside `_salesGrid` in
+  `closeSalesDrill`, so the pick is offered behind the same gate the section is
+  built behind.
+
+### /!\ "nothing missing" IS AN ANSWER (RULES.md #11, read the other way)
+A summary with no `Incomplete` line reads as one nobody checked, so a chart
+whose channels have all reported says so in as many words.
+
+- /!\ **AND THE BOUNDARIES RIDE ON THE SAME GATE THE SENTENCE DOES.** Found by
+  driving it with the gap cleared: the channels still carry their `firstGap`
+  marks, so the first cut listed four `X ends ...` rows under `nothing
+  missing` - the file contradicting itself one row down.
+
+### /!\ AND WHAT IS MISSING WAS SPELLED IN THE CHIP AND NOWHERE ELSE
+`salesCovChipHtml` built *"last N weeks incomplete (... not reported)"* inline,
+and the coverage plugin built *"X ends 11/30/26"* inline. Two spellings of one
+fact is how a file and the screen it came from start disagreeing about which
+channels have not reported (rule 3a), so both are declared once -
+`salesCovGapText`, `salesCovGapNames`, `salesCovEndsText` - and the chip, the
+plugin and the summary all render them.
+
+### /!\ AND THE BUCKET UNIT IS READ OFF THE CHART'S OWN KEYS NOW
+`salesChartGrain()` answers from the **period** control; the keys are what was
+**drawn**. The two agree in production, but `salesCoverage` has read the shape
+off the keys since v11.97 for exactly that reason, and its own comment says
+why. That test was spelled in four places; it is `salesBucketUnit` once, and
+`salesCoverage`, `salesGridSecLabel`, `renderSalesChartGrid` and the summary
+all ask it. C3 pins the period-control reading at **zero** occurrences.
+
+- /!\ **`YYYY-MM-DD` MUST NOT PASS FOR A MONTH.** C5b is that prefix.
+
+### A key/value sheet is not a grid
+`salesWriteXlsx` honours a section's own `widths` and skips the auto-filter on
+a `plain` one - a filter over `Field / Value` is a control that sorts nothing
+(RULES.md #10's sibling), and the value column is left-aligned because it is
+not numbers.
+
+### Verification
+- `node --check` clean - new `tests/test_v12114.py` (**65**), and
+  `test_v12113` re-pointed onto the new gate and the new bucket unit at
+  **101** - every guarantee unchanged.
+- /!\ **AND `test_v12113` THREW `ReferenceError: salesBucketUnit is not
+  defined` IN TWO HARNESSES** - RULES.md #24 in its exact shape, caught before
+  the push by running the suites that lift the touched functions. Its B2c drive
+  moved off the grain stub onto monthly **keys**, which is the same guarantee
+  read off the new source.
+- **Driven in the live page**: `salesSetSub` called with his own screenshot's
+  figures, the stash coming back whole; the picks going
+  `products` -> `summary + products` -> all four as the headline, the grid and
+  the canvas come into existence; the CSV **led by `# Summary`** over
+  `Field,Value`; `Buckets` reading **33 months** off monthly keys while the
+  period control said week; `closeSalesDrill` taking the summary **and** the
+  chart section out of both the picks and the model.
+- /!\ **AND THE WORKBOOK WAS READ BACK OUT OF ITS OWN BUFFER** - the `Summary`
+  sheet at widths **24 / 96**, `autoFilter` **null**, both header cells
+  **left**-aligned, and `Incomplete` reading *"nothing missing"* on a chart
+  with no gap. Console clean but for the pane's 401s.
+
+### Still open
+- /!\ **THE PICKS ARE STILL NOT REMEMBERED** (v12.87, v12.113). The dialog
+  opens with everything ticked each time.
+- /!\ **THE SUMMARY IS UNITS SOLD'S ONLY.** Forecast, Products and Bundles
+  have header blocks of their own and no section chooser.
+- /!\ **THE TOTAL TAB'S HEADLINE STILL NAMES ITS UNIT OFF `salesGrain`**
+  rather than off the keys. It is correct by construction there - `weeks` is
+  built from that same grain - and it is the string the summary **copies**, so
+  changing it would move what is on screen for no gain.
+- /!\ **`costingTotalCost` STILL HAS NO PRODUCTION READER** (v12.111).
+- Everything on the v12.113 list.
 ## v12.113 - the page export carries the chart, not just the product table
 
 - **Jason, 2026-12-08:** *"when i do an export of this page it doesn't export

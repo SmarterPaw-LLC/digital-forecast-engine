@@ -57,7 +57,7 @@ print("=" * 70)
 
 A = run_node(os.path.join(SP, "_v1247_a.js"),
              fn_flat("salesRevNoteBrief") + "\n" + fn_flat("salesRevNote") + "\n"
-             + fn_flat("salesCovChipHtml") + "\n" + fn_flat("salesSetSub") + r"""
+             + fn_flat("salesCovGapNames") + fn_flat("salesCovGapText") + fn_flat("salesCovChipHtml") + "\n" + fn_flat("salesSetSub") + r"""
 // A stand-in for the one element this writes to.
 const EL = { textContent: '', title: null, style: {}, html: '',
   insertAdjacentHTML(_, h) { this.html += h; },

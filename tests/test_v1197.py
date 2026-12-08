@@ -246,7 +246,7 @@ print("\nD. /!\\ the coverage trap a monthly grain would have sprung")
 D = run_node(os.path.join(SP, "_v1197_d.js"),
     "const SALES_CHANNELS = { amazon_us: { label: 'Amazon US', color: '#4a9e38' },"
     " chewy: { label: 'Chewy', color: '#a855f7' } };\n"
-    + "let salesLatestByChannel = {};\n" + fn_flat("salesCoverage") + r"""
+    + "let salesLatestByChannel = {};\n" + fn_flat("salesBucketUnit") + fn_flat("salesCoverage") + r"""
 const out = [];
 const t = (name, got, want) => out.push({ name, got, want, pass: got === want });
 salesLatestByChannel = { amazon_us: '2026-11-02', chewy: '2026-09-28' };
