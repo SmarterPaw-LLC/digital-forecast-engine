@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.114** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.115** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,91 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.115 - a saved report says whether it reached the account
+
+- **Jason, 2026-12-08:** *"i have saved reports on here multiple times, and
+  they never get saved after the session"*
+
+### /!\ MEASURED FIRST, ON THE LIVE DATABASE - THE SERVER SIDE IS CLEAN
+Before a line was written:
+
+| | |
+|---|---|
+| `user_profiles.sales_saved_views` | **exists**, jsonb |
+| `UPDATE` grant to `authenticated` on that column | **present** |
+| RLS `profiles update own` | `auth.uid() = user_id`, **passes** |
+| his profile row | exists, `user_id` **equals** his auth `sub` |
+| what is in it | **`{}`** - for all 13 users, nobody has ever had one land |
+| his other stores | 6 Inventory, 2 Forecast, 2 Growth Model views, all there |
+
+So the write path works and the Units Sold save has been failing **and
+saying nothing**. `saved_views.publish_local` has fired twice in the audit
+log, both times for Inventory Planning - there has never been a Units Sold
+view in his browser cache for the self-heal to publish either.
+
+### /!\ EVERY FAILURE PATH READ AS SUCCESS. THERE WERE THREE.
+    try { localStorage.setItem(...) } catch {}        <- a full cache: silent
+    if (!user) return;                                <- signed out: silent
+    .update({...}).eq('user_id', user.id)             <- 0 rows: 204, no error
+
+Three ways for a report to be *saved* and never exist, and no way for the
+operator to tell. **Driven signed out, the save now reads**:
+
+    ⚠ saved on this browser only: Auth session missing!
+
+which is the sentence that was owed every time this happened.
+
+- /!\ **`.select('user_id')` IS WHAT MAKES IT A VERIFIED WRITE** (the v12.60
+  rule). Without the rows back, an update that changed nothing is
+  indistinguishable from one that landed.
+- /!\ **A BROKEN HALF IS NOT BOTH HALVES.** A full localStorage still lets
+  the account copy go, and a signed-out save still keeps the browser copy -
+  the note names which one it is. B8b is that split.
+- /!\ **AND A LANDED WRITE DRAWS NOTHING.** A note that is always there is
+  not a note (v10.19).
+
+### /!\ AND THERE WERE SIX COPIES OF THE PERSISTER, WITH THREE BUGS IN THEM
+Forecast, Inventory, Products, Units Sold, Growth Model and Chewy each
+carried their own hand-written copy. That is hard rule #1 in its exact shape,
+and `SAVED_VIEW_STORES` already held everything a shared one needs.
+`savedViewPersist(col)` is one function; A3 requires **zero** remaining
+`update({ <col>:` sites.
+
+- /!\ **CHEWY'S COPY ADDRESSED A COLUMN THAT DOES NOT EXIST.**
+  `.eq('id', currentUserId)` - `user_profiles` has no `id` column, so that
+  update has **never** landed since v10.58.
+- /!\ **AND NOTHING EVER READ `chewy_saved_views` BACK.** There was no loader
+  for it at all, and `let chewySavedViews = {}` did not read its own
+  localStorage either - so a Chewy view did not survive a reload in the
+  browser that made it. It is a registry store now, with the same three-tier
+  read as the other five.
+
+### Verification
+- `node --check` clean - new `tests/test_v12115.py` (**47**).
+- **Section B drives all seven outcomes** against a stand-in Supabase: the
+  happy path, a signed-out save, a null user with no error, an update
+  matching **no row**, a refused write, a full localStorage, and an unknown
+  store - each required to report its own reason.
+- **Driven in the live page**: the signed-out save landing
+  `⚠ saved on this browser only: Auth session missing!` **in the popup**
+  with the report still in localStorage; all six persisters routed through
+  the one function; the registry at **six** stores; a quota throw reported as
+  `local: false` with the remote half still attempted; a landed write drawing
+  **nothing**; a server message with markup in it **escaped**; and the
+  Inventory, Forecast and Products popups each drawing their own note.
+- /!\ **NO WRITE WAS RUN AGAINST PRODUCTION.** Every figure above is a read.
+
+### Still open
+- /!\ **WHY HIS SAVE FAILED IS NAMED BUT NOT PROVEN.** The server is clean
+  and the client is where it broke; `Auth session missing!` from a stale
+  session is the shape that fits, and it is exactly what the old code
+  swallowed. **The next failed save will say which it is.**
+- /!\ **AND NOTHING GOES BACK FOR THE REPORTS ALREADY LOST.** They were never
+  written anywhere this app can reach.
+- /!\ **THE LOADERS STILL RETURN SILENTLY WHEN SIGNED OUT.** A load that did
+  not run is less dangerous than a write that did not land - the local cache
+  is left alone - but it is the same silence one direction over.
+- Everything on the v12.114 list.
 ## v12.114 - the export carries the chart's header block
 
 - **Jason, 2026-12-08:** *"on the csv export for the units sold give me an

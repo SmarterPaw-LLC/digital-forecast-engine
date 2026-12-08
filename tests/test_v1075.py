@@ -83,9 +83,12 @@ STORES = [
     ('prodLoadSavedViewsFromDb',      'products_saved_views',   'prodSavedViews'),
     ('salesLoadSavedViewsFromDb',     'sales_saved_views',      'salesSavedViews'),
     ('pnlGrowthLoadSavedViewsFromDb', 'pnl_growth_saved_views', 'pnlGrowthSavedViews'),
+    # v12.115 - Chewy was written to a column that does not exist and never
+    # read back at all. It is a registry store now, like its five siblings.
+    ('chewyLoadSavedViewsFromDb',     'chewy_saved_views',      'chewySavedViews'),
 ]
 
-print('\n== A. consolidation: one loader, five wrappers ==')
+print('\n== A. consolidation: one loader, one wrapper per store ==')
 ok(js.count('async function loadSavedViewStore(') == 1,
    'exactly one loadSavedViewStore definition')
 ok(js.count('const SAVED_VIEW_STORES = [') == 1,
@@ -275,7 +278,7 @@ if R:
 
     print('\n  -- S7 every store is registered --')
     ok(sorted(R['s7_cols']) == sorted([c for _, c, _ in STORES]),
-       'all five saved-view columns are in the registry', R['s7_cols'])
+       'every saved-view column is in the registry', R['s7_cols'])
 
 try: os.remove(hp)
 except Exception: pass
