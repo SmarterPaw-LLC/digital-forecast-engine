@@ -352,10 +352,13 @@ eq("G2b and the claim it replaced is gone",
 ok("The defect is unchanged and still real" in doc,
    "G2c while the defect it found still stands")
 # the two he asked for the same day and did NOT get
-ok("COST LINES CANNOT BE REORDERED" in doc.split("## v12.110")[0],
-   "G3  the reorder is on this release's open list")
-ok("library" in doc.split("## v12.110")[0],
-   "G3b and so is the line library")
+# v12.112 closed both of the items this release left open, so the assertion
+# is that they are CLOSED rather than listed - and that the release which
+# closed them says which they were.
+ok("rearrange these" in doc, "G3  the reorder ask is in the file")
+ok("quick select from" in doc, "G3b and the line library")
+eq("G3c neither is left on an open list",
+   doc.split("## v12.110")[0].count("COST LINES CANNOT BE REORDERED"), 0)
 ok("costingTotalCost` HAS NO PRODUCTION READER" in doc,
    "G3c and the function this release orphaned")
 

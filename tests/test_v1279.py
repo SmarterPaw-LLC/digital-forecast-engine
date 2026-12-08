@@ -110,10 +110,20 @@ CORE = (chr(10)).join([
     fn_flat("costingSelVal"),
     fn_flat("costingLineRate"),
     fn_flat("costingLineEdit"),
+    # v12.112 - /!\ THE LINE EDITORS REACH THE LIBRARY AND THE ADD STRIP NOW.
+    # node --check stays clean on a cross-function reference and the suite
+    # throws ReferenceError at runtime (RULES.md #24) - caught here before
+    # shipping rather than in the sweep after it.
+    one_line("COSTING_LINE_LIB_MAX"),
+    one_line("COSTING_LINE_LIB_CHIPS"),
+    "let _costingLineLib = null; let _costingLineAddOpen = false;",
+    "function costingLineAddRender() {}",
+    fn_flat("costingLineLib"), fn_flat("costingLineLibAdd"),
+    fn_flat("costingLineLibForget"),
     fn_flat("costingLineSetBasis"),
     fn_flat("costingLineSetShared"),
     fn_flat("costingLineKey"),
-    fn_flat("costingLinesAdd"),
+    fn_flat("costingLinesAdd"), fn_flat("costingLinePush"),
     fn_flat("costingLineSetLabel"),
     fn_flat("costingLineRemove"),
     fn_flat("costingLinesPreset"),
@@ -469,8 +479,11 @@ out.junk = costingLines().find(l => l.key === 'freight').rate;
 costingLineEdit('freight', false, '0');
 out.zero = costingLines().find(l => l.key === 'freight').rate;
 // add, key collision, remove
-global.NEXT_PROMPT = 'Tolling';
-costingLinesAdd(); costingLinesAdd();
+// v12.112 - /!\ THE ADD IS `costingLinePush` NOW. `costingLinesAdd` opens the
+// strip that offers the library; the prompt it used to raise is gone, because
+// a prompt cannot offer the names it exists to pick from. The key collision
+// this drives is unchanged and is the point of the assertion below.
+costingLinePush('Tolling', 'unit'); costingLinePush('Tolling', 'unit');
 out.added = costingLines().map(l => l.key);
 global.CONFIRM = false;
 costingLineRemove('tolling');

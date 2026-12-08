@@ -206,6 +206,8 @@ CORE = (chr(10)).join([
     fn_flat("costingLineOutHtml"),
     fn_flat("costingLineOut"),
     fn_flat("costingLineFill"),
+    # v12.112 - costingRenderLines repaints the add strip (RULES.md #24)
+    "function costingLineAddRender() {}",
     fn_flat("costingRenderLines"),
     fn_flat("costingLinesPreset"),
     fn_flat("costingExportModel"),

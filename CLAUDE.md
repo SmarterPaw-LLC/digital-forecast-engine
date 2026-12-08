@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.111** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.112** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,79 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.112 - cost lines reorder, and a named line is kept to pick again
+
+- **Jason, 2026-12-08:** *"also i should be able to rearrange these"*
+- **Jason, 2026-12-08:** *"also, when i add a line, it should be saved to a
+  library that i can quick select from"*
+
+### 1. The list is the table's order, and now it can be changed
+    FOB cost          [ ... ]   ^ v  x
+    Inbound freight   [ ... ]   ^ v  x
+    Import duty       [ ... ]   ^ v  x
+
+- /!\ **AND THE ORDER IS PRESENTATION, NEVER THE ARITHMETIC.**
+  `costingLandedCalc` sums the unit and size lines in **one** pass and charges
+  every percentage line in a **second**, so a percentage can never land before
+  the goods it is assessed on, wherever its row sits. `test_v12112` B3
+  **moves a percentage line to the front and requires the FG cost not to
+  move** - the assertion that fails the moment anyone folds those two passes
+  together.
+- /!\ **AN ARROW AT THE END IS A NO-OP, NOT A WRAP.** Wrapping would move a
+  line the length of the list on a click meant to nudge it one row.
+- /!\ **AND A DEAD ARROW SAYS WHY RATHER THAN DISAPPEARING** (RULES.md #10).
+  A control that comes and goes as rows move makes the column jump under the
+  pointer.
+- A reorder goes through `costingRenderLines`, which **snapshots the rate
+  boxes and puts them back** (v12.80), so nothing typed since the last save is
+  lost to moving a row.
+
+### 2. Naming a line is work, so the name is kept
+    [ + Tolling x ] [ + Royalty x ] [ Line name... v ] [ + Add ]
+
+- /!\ **THE `prompt()` IS GONE, because a prompt cannot offer the library it
+  exists to pick from.** This is `+ Add channel`'s own strip (v12.86) - the
+  known names as buttons, a free-text box beside them - rather than a second
+  pattern for the same act (hard rule #1).
+- /!\ **IT KEEPS A NAME AND A BASIS, NEVER A RATE.** What a supplier charges
+  is not this file's to remember on a product it was not quoted for - the same
+  rule that gave `+ Marketplace fees` names with no figures (v12.95,
+  RULES.md #11). The basis is **the one it was last charged on**, so a line
+  picked back out comes in the way it was actually used.
+- /!\ **A LIST OVER A SCREENFUL IS SEARCHABLE, NOT A DROPDOWN.** The box
+  carries a `datalist` of the whole library and the chips are its head, capped
+  at 12 against a library of 60.
+- /!\ **A RENAME REPLACES THE OLD NAME RATHER THAN SITTING BESIDE IT.** A line
+  renamed to correct a typo would otherwise leave the typo on the strip to be
+  picked again for ever. Names fold case-insensitively for the same reason.
+- /!\ **AND A CHIP FOR A LINE ALREADY IN THE LIST IS AN ADD THAT DOES
+  NOTHING**, so it is not offered - the v12.86 rule, one card over. The strip
+  repaints with the table because adding a line removes its own chip.
+
+### /!\ THE LIBRARY RIDES INSIDE `costing_lines`, NOT IN A KEY OF ITS OWN
+v12.79 shipped a migration that read a key the loader's `in('key', ...)` list
+never asked for - green in the suite that drove the function, dead on the tab
+that used it, which is why `test_v1279` E2f exists. One key, already queried,
+already saved, **zero schema changes**.
+
+### Verification
+- `node --check` clean - new `tests/test_v12112.py` (**58**).
+- **Driven in the live page**: a line moved up and back, both ends refusing,
+  a line walked to the end without the list losing one, and the FG cost
+  **held to 1e-12 across two moves**; three lines named and kept, a rename to
+  `Tolling per stick` **replacing** `Tolling` in the library and keeping its
+  `size` basis, two removed lines coming back as chips **and** in the
+  datalist, one forgotten off the strip, and one picked back into the list.
+  No `<select>` anywhere in the strip. Console clean but for the pane's 401s.
+
+### Still open
+- /!\ **THE LIBRARY IS COMPANY-WIDE**, like everything else in
+  `app_settings` - it is in the same row the line list has always been in.
+- /!\ **A REORDER IS SHARED TOO.** The line list is one set for everyone
+  signed in, so moving a row moves it for everybody (the tooltip on `+ Add
+  line` has said so since v12.79).
+- /!\ **`costingTotalCost` STILL HAS NO PRODUCTION READER** (v12.111).
+- Everything on the v12.111 list, less the two this release closes.
 ## v12.111 - card 3 is the standard cost-out. Card 4 expands to the waterfall.
 
 - **Jason, 2026-12-08:** *"why is 3 still appearing above 4? it should be a
@@ -152,10 +225,6 @@ by running it. Card 3's own total row is the one spelling of that figure now.
   through it. Re-pointing that drive onto `costingWfLines` and deleting the
   function is the right close and it is **not** ridden in behind a fix he was
   waiting on (the v12.55 rule).
-- /!\ **COST LINES CANNOT BE REORDERED**, and a line that has been named is
-  not kept anywhere to pick from again. Jason, same day: *"i should be able to
-  rearrange these"* and *"when i add a line, it should be saved to a library
-  that i can quick select from"*. **Both still open.**
 - /!\ **THE CHEWY, WALMART AND BREAK-EVEN TABS STILL CALL THEIR
   AFTER-ALLOWANCE FIGURE `GM $/u`** (v12.92).
 - Everything on the v12.110 list, less card 3, which this release closes.
