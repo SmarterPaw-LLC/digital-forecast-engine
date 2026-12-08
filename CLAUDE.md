@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.103** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.104** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,37 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.104 - only the removal that is company-wide asks
+
+- **Jason, 2026-12-07:** *"when i have a product loaded, i don't need this
+  message to appear when removing a channel"*
+
+### /!\ BECAUSE THE TWO BRANCHES ARE NOT THE SAME ACT
+With a product loaded the `x` sets `offBy[mid]` - one product, one route,
+nothing else touched - and **v12.100 put the recovery on the table**, a line
+below, naming the count with `restore it` beside it. A confirm in front of
+something undone by one visible click is how people learn to click through
+confirms, including the one below it that really does splice the shared set
+for every product and everyone signed in. That one keeps asking.
+
+| | |
+|---|---|
+| a product loaded | **no dialog**, hidden on that product, `restore it` on the table |
+| no product loaded | the confirm, unchanged - it is the company-wide removal |
+
+### Verification
+- `node --check` clean - the ten costing suites green
+  (145 / 100 / 176 / 150 / 92 / 52 / 38 / 105 / 70 / **134**), D5-D5c new and
+  pinning that **one** confirm survives, that it is the company-wide one, and
+  that both branches still do what they did.
+- **Driven in the live page** on `SP-0055`: the x asking **nothing**, leaving
+  `offBy: {SP-0055: 1}` with the route **still in the set** and the table
+  reading `/!\ 1 route missing  restore it`; with the product cleared, **one**
+  confirm naming the company-wide removal; and cancelling that one leaving the
+  set exactly where it was.
+
+### Still open
+- Everything on the v12.103 list.
 ## v12.103 - the column was reading two things that were never there
 
 - **Jason, 2026-12-07, on v12.102:** *"it is STILL NOT showing the default for

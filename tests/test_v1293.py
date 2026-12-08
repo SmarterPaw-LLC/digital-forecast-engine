@@ -367,6 +367,18 @@ eq("D4c as does one whose saved source really was its lines", D7["kept"], 1)
 eq("D4d and the load pass does not consult the list at all",
    fn_flat("costingChanLoad").count("o.lines"), 0)
 
+# v12.104 - /!\ THE TWO REMOVALS ARE NOT THE SAME ACT, so only one asks.
+# Jason: "when i have a product loaded, i don't need this message to appear
+# when removing a channel." With a product loaded the x sets offBy[mid] -
+# one product, one route - and v12.100 put `restore it` on the table a line
+# below. With none it splices the shared set for everyone signed in.
+rm = fn_flat("costingChanRemove")
+eq("D5  /!\\ hiding a route on ONE product does not ask", rm.count("confirm("), 1)
+ok("No product is loaded" in rm,
+   "D5b and the confirm that survives is the company-wide removal")
+ok("offBy[mid] = 1" in rm and "chans.splice(i, 1)" in rm,
+   "D5c both branches are still there - this changed the asking, not the act")
+
 # ===========================================================================
 print("\nE. /!\\ A RESTORED ROUTE MUST NOT SHARE THE DEFAULT'S OBJECTS")
 # ===========================================================================
