@@ -103,6 +103,20 @@ keep the sheet's own arithmetic beside the app's on their own fixture.
   `costingSameWrite` now and gained G7c/G7d, the two shapes that refused a
   write which had landed.
 
+### /!\ AND v12.108 SHIPPED WITH A SUITE IT HAD BROKEN
+`test_v1277` threw `ReferenceError: costingLineValsOut is not defined` - it
+drives `costingSaveQuoteFields`, which gained two functions that release.
+`node --check` was clean, which is RULES.md #24 in the exact shape the rule
+describes. **It was in v12.108's own sweep and I read only the tail**, where
+v12.109's chip bump had every suite reporting a version mismatch and this one
+line was lost in it. *A sweep read only at the tail is a sweep not read.*
+
+Seven suites lift that writer, so `costingSameWrite` and `costingLineValsOut`
+went into `tests/_costingcore.py` - **one edit instead of seven harnesses**,
+which is what that module exists for (the v12.99 lesson). Both are pure, so
+no suite's figures moved: the ten spine suites are green at
+160 / 103 / 177 / 156 / 112 / 64 / 38 / 105 / 70 / 134.
+
 ### Still open
 - /!\ **CARD 3 IS STILL A STANDALONE STANDARD COST-OUT ABOVE CARD 4**
   (v12.107). Unchanged by this release and still the next one.

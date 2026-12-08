@@ -158,4 +158,12 @@ PICKER = NL.join([
 # ── the row: one calc behind all three costing surfaces ───────────────
 ROW = fns("costingCostFor", "costingTargetFor", "costingRowCalc")
 
-SPINE = NL.join([REGS, STATE, DED, PICKER, ROW])
+# ── the write, because costingSaveQuoteFields reads both (v12.108) ────
+# /!\ SEVEN SUITES LIFT THAT WRITER AND test_v1277 DRIVES IT. v12.108 gave it
+# a comparator and a normaliser and `node --check` stayed clean, so the suite
+# threw ReferenceError at runtime - RULES.md #24. One edit here instead of
+# seven harnesses, which is what this module is for (the v12.99 lesson).
+# Both are pure and depend on nothing, so no suite's figures move.
+WRITE = fns("costingSameWrite", "costingLineValsOut")
+
+SPINE = NL.join([REGS, STATE, DED, PICKER, ROW, WRITE])
