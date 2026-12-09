@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.115** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.116** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,136 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.116 - the row opens the card, and the card names its variants
+
+- **Jason, 2026-12-09:** *"i can't click on the product (in non edit mode) to
+  open the product card"* - the Query Database results, two rows for CF104.
+- **Jason, 2026-12-09:** *"also when i have multiple rows with the same SP SKU,
+  i need a 'variants' tab on the product card to show them"*
+
+### /!\ ONE SKU, TWO PRODUCTS, AND NEITHER CARD KNEW THE OTHER EXISTED
+`select * from products where sp_sku = 'CF104'` returns **SP-0056** and
+**SP-0530**. The result grid could not open either of them, and once you were
+on one of the cards nothing on it said the other was there.
+
+    master_id    sp_sku   brand        title
+    SP-0056 ↗  CF104    Meowijuana   Get Em High Silvervine Sticks
+    SP-0530 ↗  CF104    Meowijuana   Silvervine Sticks 2pk
+
+    VARIANTS
+    CF104 · 1 other row ⓘ
+    SP-0530   MEOWIJ   Silvervine Sticks 2pk   inactive   ↗ card
+
+### 1. The result row opens the card
+- /!\ **`master_id` IS THE ONLY COLUMN THAT CAN NAME A PRODUCT.** `sp_sku`
+  cannot - CF104 resolves to **two** rows, which is the result he was looking
+  at when he asked - so resolving by SKU would open one of them at random.
+- /!\ **AND IT CAN NEVER BE EDITABLE**, which is what lets the opener and the
+  cell editor share a table. `computeEditableCols` locks the PK and every
+  column ending `_id`, and `master_id` is always one or the other. C5 is that
+  as a standing assertion.
+- /!\ **THE ROW CLICK IS OFF IN EDIT MODE AND THE ID CELL IS NOT.** A cell
+  click edits then, so the row cannot also navigate - but an affordance that
+  comes and goes as the checkbox is ticked makes the table move under the
+  pointer (the v12.113 rule), so the id cell stays a link in both modes.
+- /!\ **AND A ROW WHOSE master_id HAS NO PRODUCT BEHIND IT GETS NOTHING**
+  (RULES.md #10). `openProductModal` reloads products and then falls through
+  to the **New Product** form with a blank id, so an orphan id opened a create
+  form rather than a card. v12.106 measured one of those orphans in
+  `amazon_storage_fees`.
+
+### 2. The card lists the other rows on that SP SKU
+- /!\ **IT IS A SECTION, NOT A TAB.** The product card has no tab strip -
+  every block on it is an `.edit-section` - and this app's one tab pattern is
+  the `.subtab` strip (v10.17), which lives on a PAGE. A strip holding a
+  single tab would be a second spelling of that pattern (hard rule #1). D2b
+  pins that none was added.
+- **It is the first section on the card**, so a second row for one SKU is
+  seen before anything on the card is edited.
+- /!\ **AND NOTHING IS DRAWN WHEN THERE IS NOTHING TO SAY** (v10.19). A
+  section reading *no variants* on all but a handful of 669 products is not a
+  section.
+- The jump is **`pnlCardBtn`**, the shared `↗ card` button, and the chip is
+  `brandChip`. Neither is re-spelled here.
+
+### /!\ AND BOTH QUESTIONS WERE ALREADY IN THE FILE, FIVE TIMES BETWEEN THEM
+| | was | is |
+|---|---|---|
+| *can this id open a card* | `pnlCardBtn`'s own `allProducts.some(...)`, and the Chewy cost table's `!r.notInSystem && r.master_id` | **`prodCardOpenable`** |
+| *who else carries this sp_sku* | three inline copies on the Catsy importer, one of them already a function | **`prodSkuSiblings`** |
+
+- /!\ **THE CHEWY ROW'S OWN TEST WAS THE WEAKER ONE.** `!r.notInSystem` only
+  asks whether the catalog row was matched, so a matched row carrying a dead
+  master_id was clickable - and opened the create form. It asks the same
+  question as everything else now.
+- /!\ **AND A BLANK SKU HAS NO SIBLINGS.** Exact equality would make every
+  product with no `sp_sku` a variant of every other one. The Catsy collision
+  check cannot reach that branch - its parser drops a row with no SKU
+  (`if (!proposed) continue;`) - which is what lets all three of its copies
+  read the one function with **nothing on that surface moving**. B4 drives the
+  pre-v12.116 predicate beside the shipped one over six real shapes and
+  requires them to agree on every one; B5 is the single shape they differ on,
+  and B5b is the parser line that makes it unreachable.
+
+### /!\ AND A SWITCH FROM INSIDE THE CARD WOULD HAVE EATEN UNSAVED WORK
+`openProductModal` refills the open card, so a `↗ card` in the Variants list
+discards whatever was typed and not saved. **v12.107 is what that costs**:
+*"i'm just ANGRY that i lost work"*.
+
+- The guard is on **`openProductModal`**, not on the button, because
+  `pnlCardBtn` is the shared affordance and every other caller of that
+  function runs with the overlay shut - where there is nothing to lose and
+  **nothing is asked**. E7 pins that.
+- /!\ **A CLEAN CARD IS NOT ASKED ABOUT** (v10.19). A confirm in front of a
+  switch that loses nothing is how people learn to click through the one that
+  does - the v12.104 rule.
+- /!\ **AND THE STAR IS NOT UNSAVED WORK.** `quickToggleTopProduct` writes
+  that flag on the click, so counting its checkbox would ask about a change
+  that had already landed. It is the one field left out of the snapshot.
+- The snapshot is **every field, by element**, so it cannot drift from the
+  form the way a hand-written field list would.
+- **A switched-to card opens at the top of the form** rather than wherever the
+  previous one was left scrolled to.
+
+### Verification
+- `node --check` clean - new `tests/test_v12116.py` (**83**).
+- /!\ **AND TWO OF ITS OWN HARNESSES THREW `ReferenceError`** - `pnlCardBtn`
+  now calls `prodCardOpenable`, and `pfConfirmLeave` reads `PF_LEAVE_WARN`.
+  RULES.md #24 in its exact shape, caught before the push.
+- **Driven in the live page**: the two predicates over an orphan, a blank, a
+  null and a sku on one product; the Catsy comparator **reproduced beside the
+  shipped one** and agreeing on all six reachable shapes; the results grid
+  with edit mode **off** (two row clicks, two pointers, two id links, the
+  orphan row carrying none) and **on** (no row click, no pointer, the id links
+  still there, the cell editor still owning its click); a result with no
+  `master_id` column offering nothing; an id carrying an **apostrophe**
+  dispatched through a real `.click()` and arriving at `openProductModal`
+  whole; and the Variants section rendering `CF104 · 2 other rows` over
+  SP-0530 and SP-0777 with their brand chips, states and card buttons.
+- /!\ **AND THE ALIGNMENT WAS MEASURED, NOT READ.** The modal's stylesheet
+  right-aligns every `td` inside it, so all five Variants cells came back
+  `text-align: right` and the table started 44px in from its own label. Found
+  by reading the computed style off the rendered row.
+- **The leave guard driven end to end**: a freshly filled card asking
+  **nothing**, the star asking nothing, a typed note asking **once** with No
+  leaving the card and the text exactly where they were, Yes switching to
+  SP-0530 whose Variants names SP-0056, the new card **scrolled to the top**
+  and clean again, and the snapshot cleared on close.
+- Console clean but for the pane's 401s.
+
+### Still open
+- /!\ **NOTHING MERGES THE TWO CF104 ROWS.** The card says they exist and
+  reaches either one; deciding whether SP-0056 and SP-0530 should be one
+  product is his, and `mergeProducts` is the path if so.
+- /!\ **A VARIANT IS WHATEVER SHARES AN `sp_sku`, EXACTLY.** A SKU that
+  differs by case or a trailing space is not one, because that is the
+  comparison the Catsy collision check has always made and changing it would
+  move that surface.
+- /!\ **THE OTHER RESULT GRIDS STILL DO NOT OPEN A CARD.** This is the Query
+  Database table only.
+- /!\ **AND THE LEAVE GUARD IS THE PRODUCT CARD'S ALONE.** Every other modal
+  in the app still replaces whatever was typed in it without asking.
+- Everything on the v12.115 list.
 ## v12.115 - a saved report says whether it reached the account
 
 - **Jason, 2026-12-08:** *"i have saved reports on here multiple times, and
