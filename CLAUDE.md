@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.125** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.126** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,53 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.126 - the loaded product shows its photo
+
+- **Jason, 2026-12-09:** *"when a product is loaded in you might as well pull
+  in a thumbnail of the product photo here."*
+
+A 44px thumbnail, first in the row that already holds `Open product card` and
+the saved note - the controls that are about WHICH product this is, rather
+than the 3-column grid above, which is the figures.
+
+- /!\ **`prodImgEl` IS THE SHIPPED THUMBNAIL** and this reads it rather than
+  building a second one (hard rule #1). It carries the image viewer's own
+  click **with v7.53's escaping** - product titles routinely hold apostrophes
+  (*"Jump 'n' Jamb"*) and an unescaped one closed the attribute early and
+  made every click a silent no-op - plus lazy loading and the broken-image
+  fallback.
+- /!\ **WRITTEN BY ID, NEVER REBUILT.** It sits in the row holding the
+  Product box's controls, and a render that rewrote that row would destroy
+  the box being typed in (the v12.74 two-renders rule).
+- /!\ **AND NOTHING IS DRAWN WITH NO PRODUCT** (v10.19). A product that HAS
+  no photo gets `prodImgEl`'s dash, because that is a gap and a gap is an
+  answer (RULES.md #11).
+- /!\ **A HALF-TYPED SEARCH LEAVES IT WHERE IT IS**, the rule every other
+  field on this card has followed since v12.78 - the call sits after the
+  unresolved guard. An EMPTY box resolves to no product and clears it, which
+  is what v12.122 does with the URL one line down.
+
+### Verification
+- `node --check` clean - the costing suites green (179 / 137 / 155 / 119 /
+  69 / 45).
+- /!\ **AND `test_v1278` THREW `ReferenceError: costingProdImgRender`** -
+  RULES.md #24. It lifts the SHIPPED `prodImgEl` and `imgViewerOnclick`
+  under it, because a stand-in would pass while the real pair threw.
+- **Driven in the live page**: an empty host at start; a resolved product
+  rendering **44x44**, `loading="lazy"`, `cursor:zoom-in`, **one** anchor;
+  the title *"Jump 'n' Jamb"* surviving **intact** inside the onclick; a
+  product with no photo rendering the **dash** and no `<img>`; a half-typed
+  search leaving the thumbnail untouched; an emptied box clearing it; and
+  the row reading `cst-prod-img, cst-save-btn, cst-prod-note` in that order.
+- **And it was looked at**, not only measured: the thumbnail renders beside
+  the button at the size and alignment intended.
+
+### Still open
+- /!\ **THE BROKEN-IMAGE FALLBACK WAS NOT EXERCISED.** The dev server answers
+  an unknown path with the page rather than a 404, so `onerror` never fired.
+  It is `prodImgEl`'s own handler, unchanged by this release and in use
+  across the Products and P&L grids.
+- Everything on the v12.125 list.
 ## v12.125 - a deliberate removal is not a warning, and a label is click-to-edit
 
 - **Jason, 2026-12-09:** *"what is this alert? i deliberately removed these

@@ -95,6 +95,11 @@ CORE = "\n".join([
     # this is that shape - the suite caught it, not the syntax check.
     "let currentPage = 'pnl'; let pnlView = 'pricing'; let URLW = [];",
     "function routeWriteParams(p, s, q) { URLW.push([p, s, q]); }",
+    # v12.126 - /!\ AND IT DRAWS THE PRODUCT'S PHOTO, so the lift needs the
+    # renderer. The SHIPPED one, with prodImgEl under it: a stand-in would
+    # pass while the real pair threw (RULES.md #24).
+    fn_flat("prodImgEl"), fn_flat("imgViewerOnclick"),
+    fn_flat("costingProdImgRender"),
     fn_flat("costingLineOutHtml"),
     fn_flat("costingLineOut"),
     fn_flat("costingLineCatalog"), fn_flat("costingLineOnSet"), fn_flat("costingLines"),
