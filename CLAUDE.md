@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.116** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.117** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,98 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.117 - a removed cost line is written on the click, or it comes back saying so
+
+- **Jason, 2026-12-09:** *"i keep removing FOB cost because we are pricing
+  these to build in house. whenever i add a new line the app adds FOB cost
+  back"*
+
+### /!\ MEASURED FIRST, AND THE REMOVE ITSELF IS FINE
+Read off the live database before a line was written, `app_settings`
+`costing_lines`, written 09:34 CST today:
+
+    lines: [ fob, freight, duty, jar_bottle, label, out_box, material, labor, estimate ]
+
+**`fob` is still in it.** Driven in the live page on that same list, remove
+then add, the key **stays gone** - so nothing in the session puts it back.
+The removal was never WRITTEN.
+
+### /!\ BECAUSE IT WENT INTO A 900ms IDLE TIMER THAT NOTHING WAITS ON
+    ls.splice(i, 1);
+    costingSaveSoon();     <- setTimeout(..., 900), fire and forget
+
+Leave the tab, reload the page, or have the write refused, and a click the
+operator **has already confirmed in a dialog** is lost in silence. The next
+load reads the stored row, `fob` is in it, and the line is back.
+
+- /!\ **A CLICK IS A COMMITTED EDIT** - the v12.78 rule, which is why the
+  boxes on this card save on `change` and not on `input`. Adding, removing,
+  moving, renaming or re-basing a line is a click. **All eight go through
+  `costingLinesWrite` and write immediately**; A1b pins that none of them can
+  reach the idle timer.
+- /!\ **AND THE RATE BOX KEEPS THE DEBOUNCE**, because typing is not a click.
+  A3 is that split.
+- /!\ **A WRITE THAT DID NOT LAND PUTS THE LINE BACK, NOW** (v10.19, and
+  v12.89's dismissals). Driven: a refused remove leaves the list **exactly**
+  where it was and the note reads
+
+      ⚠ remove not saved · permission denied for table app_settings
+
+  which is the sentence that was owed every time this happened.
+- /!\ **AND A LANDED WRITE DRAWS NOTHING.** A note that is always there is
+  not a note.
+
+### /!\ AND THE SAVE COULD WRITE THE BUILT-IN THREE OVER HIS LIST
+`costingLines()` **seeds `fob` + `freight` + `duty`** whenever its cache is
+empty, and `costingSettingsSave` writes all three settings keys from memory -
+so a save fired from the **channel or terms** editors before the settings read
+had landed would put the built-in three over whatever was configured, for
+everyone signed in. That is the same three lines reappearing, by a second
+route.
+
+| | |
+|---|---|
+| the list has been read | it is written with the other two keys |
+| it has not | **it is left out of the write entirely** |
+| an edit arrives first | **refused, saying why** (RULES.md #10) |
+
+- /!\ **AND A READ THAT THREW IS NOT A READ.** The first cut set the flag
+  after the `try/catch`, so a failed read - which leaves the cache null and
+  the built-in three in hand - counted as having read the list. Found by
+  driving the offline path, not by reading it. The flag is set **inside the
+  `try`**, and D1b pins that it appears nowhere after the catch.
+- A read that SUCCEEDED and found no row **is** a read: there is no stored
+  list to write over.
+- /!\ **A 204 IS NOT A SAVE** (the v12.60 rule). The upsert asks for its rows
+  back and refuses anything short - `costing_lines` has been written by a
+  bare `upsert` with no `.select()` since v12.79.
+
+### Verification
+- `node --check` clean - new `tests/test_v12117.py` (**45**).
+- **Driven in the live page** on his own stored list: the remove writing
+  **once, on the click**, with `fob` out of the written list; the add writing
+  again and still without it; a refused write **putting the line back** with
+  the reason on the note; the library put back with it; an edit before the
+  read **refused, writing nothing and repainting nothing**; an unread save
+  carrying **two** keys and a read one carrying **three**; an upsert matching
+  **0 of 3** and **2 of 3** rows each throwing; and a read that threw leaving
+  the flag **false** while an empty successful read sets it **true**.
+- Console clean but for the pane's 401s.
+
+### Still open
+- /!\ **WHAT KILLED HIS WRITE IS NAMED BUT NOT PROVEN.** The server row is
+  readable and writable, the remove is correct in memory, and the write went
+  into a timer nothing waited on - that is the shape that fits. **The next
+  failed removal will say which it is**, on the card, instead of reappearing a
+  day later.
+- /!\ **AND NOTHING GOES BACK FOR THE REMOVALS ALREADY LOST.** `fob` is still
+  in the stored list; removing it once more is his click, and this time it
+  will either stick or say why.
+- /!\ **THE LINE LIST IS STILL COMPANY-WIDE** (v12.112). The confirm says so.
+- /!\ **AND THE CHANNEL AND TERMS EDITORS STILL DEBOUNCE.** Thirteen writers
+  on this tab still go through `costingSaveSoon`, and a removed ROUTE can be
+  lost the same way a removed line was. They are not in this release.
+- Everything on the v12.116 list.
 ## v12.116 - the row opens the card, and the card names its variants
 
 - **Jason, 2026-12-09:** *"i can't click on the product (in non edit mode) to

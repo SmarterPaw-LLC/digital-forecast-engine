@@ -56,6 +56,13 @@ def fn_flat(name):
     return js[i:js.index(NL + "}", i) + 2]
 
 
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# v12.117 - /!\ ONE LIFT, NOT A SECOND COPY (RULES.md #24). The line
+# commit's stand-in is declared once, in _costingcore.py.
+from _costingcore import LINES
+
+
 def const_block(name, close):
     i = js.index("const " + name + " = ")
     return js[i:js.index(NL + close, i) + len(close) + 1]
@@ -85,6 +92,9 @@ CORE = NL.join([
     const_block("COSTING_LINE_SEED", "];"),
     "let _costingLines = null; let _costingLineVals = null;",
     "function costingSaveSoon() {} function costingRenderLines() {}",
+    # v12.117 - a structural line edit commits through costingLinesWrite now.
+    # The stand-in is _costingcore.LINES; test_v12117 drives the real one.
+    LINES,
     "function costingLandedApply() {} function costingRenderOut() {}",
     "function costingLineAddRender() {} function costingLineFill() {}",
     fn_flat("costingUomList"), fn_flat("costingLines"), fn_flat("costingNum"),

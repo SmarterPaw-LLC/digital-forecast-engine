@@ -166,4 +166,23 @@ ROW = fns("costingCostFor", "costingTargetFor", "costingRowCalc")
 # Both are pure and depend on nothing, so no suite's figures move.
 WRITE = fns("costingSameWrite", "costingLineValsOut")
 
-SPINE = NL.join([REGS, STATE, DED, PICKER, ROW, WRITE])
+# -- the line-list commit, because a structural edit writes NOW (v12.117) ---
+# /!\ THREE SUITES THREW ReferenceError the moment add / remove / move /
+# rename started routing through `costingLinesWrite`, and `node --check` was
+# clean - RULES.md #24 again, and one edit here instead of three harnesses.
+#
+# /!\ IT IS A STAND-IN, NOT THE SHIPPED FUNCTION. These suites drive what the
+# MUTATION does - the FG total through a reorder, the library through a rename
+# - and `test_v12117` is what drives the write, the revert and the refusal.
+# It repaints the same three surfaces, in the same order, before the shipped
+# one would await anything, so nothing a suite asserts afterwards moves.
+LINES = """let _costingLinesLoaded = true;
+async function costingLinesWrite(mutate, what) {
+  if (mutate() === false) return false;
+  if (typeof costingRenderLines === 'function') costingRenderLines();
+  if (typeof costingLineAddRender === 'function') costingLineAddRender();
+  if (typeof costingLandedApply === 'function') costingLandedApply();
+  return true;
+}"""
+
+SPINE = NL.join([REGS, STATE, DED, PICKER, ROW, WRITE, LINES])
