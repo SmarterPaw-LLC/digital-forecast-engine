@@ -250,7 +250,11 @@ print("\nD. Census")
 # ══════════════════════════════════════════════════════════════════════
 eq("D1  one merged stack", js.count("function costingChanStack("), 1)
 eq("D1b one deduction", js.count("function costingChanDed("), 1)
-ded = fn_flat("costingDedSrcOf") + fn_flat("costingDedPct")
+# v12.127 - /!\ AND THE DERIVATION IS THREE FUNCTIONS NOW: the base, what the
+# route's own named lines add, and the sum of the two. All three are weighed,
+# so arithmetic cannot escape the census by moving one function over.
+ded = (fn_flat("costingDedSrcOf") + fn_flat("costingDedBase")
+       + fn_flat("costingChanLineDed") + fn_flat("costingDedPct"))
 # /!\ TWO CALLS, ONE DERIVATION. v12.93 added a second stacked source - a
 # route's OWN cost-out lines - and it sums the stack the same way the standard
 # one does, through this helper. What D2b forbids is costingDedPct doing the

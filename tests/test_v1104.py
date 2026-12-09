@@ -314,7 +314,9 @@ CALLERS = {
     # v12.74 - the Channel Margins tab reads the standing floor for its
     # Chewy row. It prices FORWARD so it has no period picker of its own;
     # its resolver is a fixed trailing year, which still reports coverage.
-    'costingDedPct':            'getCostingAllowanceDateRange()',
+    # v12.127 - the Chewy branch moved into costingDedBase when costingDedPct
+    # became base + the route's own named lines. Same read, named where it is.
+    'costingDedBase':           'getCostingAllowanceDateRange()',
 }
 for caller, resolver in CALLERS.items():
     kw = 'async function' if caller == 'updateChewyPnlChart' else 'function'

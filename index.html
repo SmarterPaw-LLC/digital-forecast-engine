@@ -29121,19 +29121,19 @@ function costingChanStack(ch) {
 function costingChanLineDed(ch) {
   const L = costingChanLines(ch);
   if (!L) return { pct: 0, flat: 0, n: 0 };
-  let pct = 0, flat = 0;
-  for (const r of costingChanStack(ch)) {
-    if (!r.mine || r.v == null) continue;
-    if (r.basis === 'unit') flat += r.v; else pct += r.v;
-  }
-  return { pct: pct, flat: flat, n: L.length };
+  const d = costingChanDed(ch, r => r.mine);
+  return { pct: d.pct, flat: d.flat, n: L.length };
 }
 
 // /!\ WITH NO OVERRIDE THIS IS costingTermsPct / costingTermsFlat EXACTLY, so
 // every route that has not been given its own rates is unchanged.
-function costingChanDed(ch) {
+// v12.127 - /!\ `only` IS WHAT KEEPS THIS THE ONE SUMMER. The route's own
+// named lines are a subset of the stack, and a second loop adding them up is
+// how the two sources start disagreeing (test_v1284 D2).
+function costingChanDed(ch, only) {
   let pct = 0, flat = 0, own = 0;
   for (const r of costingChanStack(ch)) {
+    if (only && !only(r)) continue;
     if (r.own) own++;
     if (r.v == null) continue;
     if (r.basis === 'unit') flat += r.v; else pct += r.v;

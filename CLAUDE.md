@@ -126,6 +126,16 @@ once across both hosts. They assert it is **gone from both** - `rr.count` at
 reason, so the next lock cannot arrive without one. B4's origin sentence
 counts the lines rather than naming a source the route is on.
 
+### /!\ AND THE SWEEP CAUGHT TWO MORE, BOTH REAL
+- `test_v1284` D2 forbids `costingDedPct` doing the stack arithmetic itself,
+  and `costingChanLineDed` shipped with **its own summing loop** - the exact
+  shape that lets two readings of one stack drift apart. `costingChanDed`
+  takes an `only` filter now and is still the **one** summer; the census
+  weighs all three functions of the split rather than the two it knew.
+- `test_v1104` B2 pins that the Chewy allowance is read over
+  `getCostingAllowanceDateRange()`. That read moved into `costingDedBase`, so
+  the assertion names it there. **Same read, same window.**
+
 ### Still open
 - /!\ **A ROUTE CARRYING BOTH A SEEDED RATE AND A PRESET NOW CHARGES BOTH.**
   Amazon seeds `dedPct: 15`; if a default route holds one and is then
