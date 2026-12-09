@@ -80,8 +80,8 @@ CORE = NL.join([
     one_line("COSTING_SIZE_UOM_DEFAULT"),
     one_line("COSTING_RUN_UOM_DEFAULT"),
     const_block("COSTING_LINE_SEED", "];"),
-    "let _costingLines = null; let _costingLineVals = null;",
-    fn_flat("costingUomList"), fn_flat("costingLines"), fn_flat("costingNum"),
+    "let _costingLines = null; let _costingLineVals = null; let _costingLineOn = null;",
+    fn_flat("costingUomList"), fn_flat("costingLineCatalog"), fn_flat("costingLineOnSet"), fn_flat("costingLines"), fn_flat("costingNum"),
     fn_flat("costingSelVal"), fn_flat("costingLineRate"), fn_flat("costingGrams"),
     fn_flat("costingRunUnits"), fn_flat("costingAltLabel"), fn_flat("costingLandedCalc"),
     """

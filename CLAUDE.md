@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.117** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.123** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,333 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.123 - an implicit membership is not written
+
+Found by `test_v1277` F3/F6b, which have asserted since v12.77 that a change
+event with nothing typed sends **no write**. v12.120 broke that.
+
+### /!\ THE WHOLE CATALOG IS NOT A MEMBERSHIP
+`_costingLineOn` is **null** on a product that has never been costed, and
+`costingLines()` then hands back the whole catalog - so `onSet.size` was 12 on
+a product nobody had costed and `cost_lines` went down as twelve nulls.
+
+- /!\ **AND THAT IS NOT A HARMLESS WRITE. IT FREEZES THE MEMBERSHIP.** The
+  next load reads 12 keys instead of null, so a line added to the catalog
+  afterwards never appears on that product - a write nobody asked for that
+  quietly opts a product out of future lines.
+- The membership is written when it is **real**: the product carries one
+  already, or the operator has edited it this session. Both leave
+  `_costingLineOn` a Set. Otherwise only the rates go, exactly as before
+  v12.120. **Absent means untouched** (v12.04).
+
+### Verification
+- `node --check` clean. `test_v1277` **179**, green - F3 and F6b back to the
+  guarantee they have held since v12.77, and F1d2 new, pinning that the
+  unrated keys of a REAL membership still ride as explicit nulls.
+- **Driven in the live page**: the guard present in the shipped function, a
+  null `_costingLineOn` reading as not-a-membership while the catalog still
+  renders its lines, and a loaded Set reading as one.
+
+### /!\ AND FIVE SUITES WERE RE-POINTED, NOT LOOSENED
+- `test_v1277` A3 / `test_v1281` E3-E5 asserted **four** cards with
+  `3 . Standard cost-out` above `4 . Gross margin by channel` - the thing
+  Jason asked three times to have collapsed, written down as a guarantee.
+  They assert **three** cards now, plus **no card 4** and the standard
+  cost-out rendering **inside** the channel card.
+- `test_v1277` F1d/F2b/F7 carried the pre-v12.120 rates-only `cost_lines`.
+  F1d2 is new.
+- /!\ **AND EIGHT SUITES THREW `ReferenceError`** on `costingLineCatalog` /
+  `_costingLineOn` - RULES.md #24 in its exact shape. The membership trio went
+  into `tests/_costingcore.py` for the five that read the spine, and into the
+  three that build their own harness.
+
+### Still open
+- Everything on the v12.122 list.
+## v12.122 - the costing URL names the product, and a line label looks like the box it is
+
+- **Jason, 2026-12-09:** *"also the url should be to the specific product
+  here. i want to point a document to it"*
+- **Jason, 2026-12-09:** *"also i should be edit the line labels here. freight
+  should be freight out in this case."*
+
+### /!\ THE LABEL HAS BEEN AN INPUT SINCE v12.112 AND READ AS TEXT
+    style="background:transparent;border:1px solid transparent"
+
+On a card where every other box carries `var(--surface2)` and a visible
+border, the one editable thing on the row was the one thing that looked like
+a label. **An affordance with no affordance** is RULES.md #10 one step
+earlier - a control that works and cannot be seen to. It carries the card's
+own input styling now, and a tooltip saying a rename is shared and kept on
+the strip to pick again.
+
+### /!\ AND `#pnl/pricing` WAS NEVER RESTORED, WITH OR WITHOUT A PRODUCT
+`switchPnlView` has handled **six** sub-views since v7.72. `ROUTE_SUBS.pnl`
+listed **three**:
+
+    pnl: ['amazon','shopify','cogs']
+
+So the hash the app WRITES for Pricing, Walmart and Chewy was parsed, found
+not to be a known sub-view, and dropped - and the page came back on Amazon.
+**A bookmark to this tab has never worked.** All six now.
+
+### The product rides as `?mid=`, which is this app's own spelling
+`#pnl/pricing?mid=SP-0683`. Seasonality and Units Sold have deep-linked a
+product that way since v7.94 (`seaSelectProductDeferred`, `salesSelectPending`),
+so this is rule 3a: one spelling of *which product this page is about*.
+
+- /!\ **`mid` AND NOT THE TYPED TEXT.** The Product box holds a SEARCH, and a
+  link in a document has to mean one product on any machine.
+- /!\ **CLEARING THE BOX TAKES THE PARAM WITH IT**, rather than leaving the
+  URL pointing at a product that is no longer on screen.
+- /!\ **AND IT IS DEFERRED**, because the router fires before `allProducts` is
+  necessarily in hand and the picker resolves against it. An id naming no
+  product **says so** on the hint rather than leaving a bare id in the box
+  resolving to nothing - v11.41's lesson, one page over.
+- /!\ **ONE PARAM WRITER.** The Amazon P&L already had one; a second spelling
+  of `_routerBuildHash` + `replaceState` is how two URLs for one page start
+  disagreeing (hard rule #1). `routeWriteParams` is shared.
+
+### Verification
+- `node --check` clean.
+- **Driven in the live page**: `ROUTE_SUBS.pnl` at **six** and `routeApply()`
+  landing on `pnl` / `pricing` with the view **visible**;
+  `#pnl/pricing?mid=SP-0683` filling the box with the resolved label and
+  `costingProductSel().mid` reading **SP-0683**; selecting a product writing
+  **`#pnl/pricing?mid=SP-0683`** and clearing it writing **`#pnl/pricing`**;
+  `?mid=SP-9999` leaving the hint at *nothing matches*; and the label box
+  computed at `rgb(28,36,20)` over a `rgb(53,68,40)` border, editable, with
+  its title. Console clean but for the pane's 401s.
+
+### Still open
+- /!\ **THE COSTING SUB-TAB IS NOT IN THE URL.** `#pnl/pricing` opens
+  Channel Margins; New Product Launch, Bulk-Pack and Chewy (1P wholesale) are
+  not addressable.
+- /!\ **AND CHANNEL-SPECIFIC COSTS ARE NOT BOUND TO THE COGS PAGE.** Jason
+  asked to assign a card-2 line to an existing COGS field - *"if i pick
+  'freight' is the COGS page 'fulfillment to chewy' it should auto pull the
+  value there if one exists"* - and then, on the double-count that would
+  cause: *"disregard this - these are channel specific costs, it should be
+  reflected a different way (in the dropdown under the channel)."* **Not
+  built.** Card 2's lines sum into FG, which IS `landed_cost`, and
+  `chewy_cogs` is derived as `landed_cost + fulfillment_chewy +
+  production_labor` - so a Freight-out line pulling `fulfillment_chewy` is
+  charged to Chewy twice.
+- Everything on the v12.121 list.
+## v12.121 - the retailer margin we assume, and the one our price makes
+
+- **Jason, 2026-12-09:** *"If i set msrp and cost to the channel, why is
+  retailer % not reflecting the actual %? There should be a retailer target %
+  and actual %. same for target % - it should be target GM% and be next to
+  GM%"*
+
+### /!\ THE COLUMN ONLY EVER HELD THE ASSUMPTION
+`Retailer %` is an INPUT - it is what the row divides the MSRP by to DERIVE a
+price. Type a price over it and the column goes on showing what you assumed
+while the invoice says something else. On SP-0683, his own figures:
+
+| MSRP 15.99, Chewy priced at 7.00 | |
+|---|---|
+| `Retailer % tgt` - what we assumed | **53** |
+| `Retailer % act` - what our price makes | **56.22%** |
+
+    retailAct = 1 - price / (msrp x (1 - distPct/100))
+
+- /!\ **THE DISTRIBUTOR'S SHARE COMES OUT FIRST**, so the column means the
+  RETAILER's own margin on a two-step and not the combined take. The identity
+  that proves it: a route with **no** typed price derives its price from its
+  own target, so the actual must come back **equal to the target**. Driven at
+  50/30 - derived price $5.5965, actual **50.00%**.
+- /!\ **A MARKETPLACE IS A GAP, NOT A ZERO** (RULES.md #11). We are the
+  seller on Amazon (3P) and Shopify DTC; there is no retailer taking a margin,
+  so the cell reads the gap rather than 0%.
+- /!\ **AND SO IS A ROW WITH NO MSRP OR NO PRICE.** Both are needed and
+  neither is invented.
+- /!\ **ONE DERIVATION, IN `costingRowCalc`.** It rides on the same `price`
+  and the same `msrp` the rest of the row is built from and is returned on
+  **both** paths - the priced one and the gap one - so the column cannot be
+  taken from a second reading (the v12.38 rule).
+
+### `Target GM %` sits beside `GM %` now, with `Max cost` after it
+It has been a gross-margin target since **v12.110** and sat four columns away
+at the far end of the row, which is how a target gets read against the wrong
+pair. The row reads as the comparison it is:
+
+    Retailer % tgt  Retailer % act  Distrib %  Our price  Unit cost
+    GM $/u  GM %  Target GM %  Max cost  Fees & deductions  Contribution $/u  Contribution %
+
+`Max cost` follows the target because it IS the target: `price x (1 -
+target)`. Fifteen columns, header and body.
+
+### The export follows (RULES.md #12)
+`retailer_pct` becomes **`retailer_pct_target`** and **`retailer_pct_actual`**;
+`target_margin_pct` becomes **`target_gm_pct`**.
+
+- /!\ **AND THE FIRST SWEEP RENAMED THE WRONG PAGE'S COLUMN.** The Chewy Cost
+  tab has a `Target %` of its own - *"the margin target the Target $ column
+  solves for"* - a different measure on a different page group, and its
+  `target_margin_pct` was caught and put back. Rule 3a reads both ways: sweep
+  the page group, and **only** the page group.
+
+### Verification
+- `node --check` clean.
+- **Driven in the live page on his own row**: Chewy at MSRP 15.99 / price 7.00
+  reading `Retailer % act` **56.22%** against a hand-checked
+  `(15.99-7.00)/15.99`, with the rest of the row reproducing his screenshot -
+  `$2.70 / $4.30 / 61.4% / $4.20 / $2.76 / 39.4%`; the same row with **no**
+  price reading **53.00%**, its own target; a 50/30 two-step round-tripping to
+  **50.00%**; a marketplace and a no-MSRP row both **null**; the header and
+  body cells agreeing at **15** with `COSTING_CHAN_COLS` at 15 and
+  `dupIds: 0`; and the DOM order reading
+  `... gm, gmpct, targetPct, maxcost, dedPct, contrib, contribpct`.
+
+### Still open
+- /!\ **`Retailer % act` IS NOT COLOURED AGAINST ITS TARGET.** The row shows
+  both and says neither is passing or failing; whether a miss should colour is
+  his call.
+- Everything on the v12.120 list.
+## v12.120 - a cost line belongs to the product it was named on
+
+- **Jason, 2026-12-09:** *"when i add lines for a product, they STAY THERE
+  when i switch to another product."*
+
+### /!\ BECAUSE THE LINE LIST WAS ONE COMPANY-WIDE ROW, AND ONLY ONE
+`app_settings.costing_lines` held the list, so naming `Jar/bottle` while
+costing a jar put it on **every** product and everyone signed in. His
+screenshot is thirteen lines on one product. v12.112's own Still-open list
+said the list was company-wide; it did not say that was the defect.
+
+### The split is DEFINITION from MEMBERSHIP
+| | |
+|---|---|
+| `app_settings.costing_lines` | the **catalog** - label, basis, shared, ORDER, and the library. Company-wide, because a rename is a rename. |
+| `product_cogs.cost_lines` | **which keys this product carries**. `null` = on the product, no rate yet. |
+
+    _costingLineOn = new Set(['fob','labor','freight'])   <- this product
+    costingLineCatalog()                                  <- everyone's definitions
+    costingLines() = catalog filtered by the set
+
+- /!\ **THE FILTER RETURNS THE CATALOG'S OWN OBJECTS**, not copies, so every
+  `.find()` writer in the file still mutates the stored definition. A rename
+  made while one product is loaded is still a rename for everybody - which is
+  correct, and is why the label box says so.
+- /!\ **AND REMOVING A LINE MEANS TWO DIFFERENT THINGS.** With a product
+  loaded the `x` takes the key off **this product** and asks nothing - it is
+  one click, undone by picking the line back off the strip (the v12.104 rule).
+  With **no** product loaded there is nothing to key a membership on, so it is
+  the company-wide removal and it still confirms, naming that.
+- /!\ **A NEVER-COSTED PRODUCT STARTS FROM THE WHOLE CATALOG** rather than
+  empty, because that is what every product did before this release and
+  starting empty would hide lines people are mid-way through using.
+- /!\ **AND THE MEMBERSHIP IS WRITTEN WITH THE QUOTE.** `costingLinesWrite`
+  saves the product's quote after a structural edit lands, so a membership
+  change is committed on the click the way v12.117 made the catalog.
+- `costingLineValsOut` keeps an explicit `null` - a line on the product with
+  no rate is not the same as a line that is not on it (RULES.md #11).
+
+### Verification
+- `node --check` clean.
+- **Driven in the live page** end to end, including the real
+  `costingSaveQuoteFields` write and the reload round trip: lines named on one
+  product absent on the next; the catalog's definitions surviving a product
+  switch; a rename reaching both; the `x` asking nothing with a product loaded
+  and confirming without one.
+
+### /!\ AND ONE RELEASE WRITTEN AS THREE PATCH SCRIPTS SILENTLY LOST TWO OF THEM
+`p12120.py` and `p12120b.py` each `sys.exit(1)` on a dead anchor **before**
+their final write, discarding edits that had already printed `ok`, while
+`p12120c.py` wrote edits that referenced them. `node --check` was **clean** on
+a file whose save path called `costingLineCatalog()`, a function that did not
+exist. Caught by grepping the functions and finding them in pre-patch form.
+
+**That is RULES.md #23, broken by splitting one release across three
+scripts.** The rule gained the second half it was missing - **one release is
+ONE script** - and the recovery was `git checkout index.html` and one combined
+script.
+
+### Still open
+- /!\ **PRODUCTS ALREADY COSTED SHOW FEWER LINES.** Only keys carrying a RATE
+  were ever recorded in `product_cogs.cost_lines`, so a line that was on a
+  product with no rate typed is not in its membership and does not come back.
+  Nothing in this release goes back for them; the strip picks them up again.
+- /!\ **AND A FRESH PRODUCT STILL STARTS FROM ALL TWELVE.** Starting empty,
+  or from a preset, is his call and was offered.
+- Everything on the v12.119 list.
+## v12.119 - the standard cost-out lives under the routes that inherit it
+
+- **Jason, 2026-12-09:** *"also 3 is STILL NOT collapsed to under 4 like i've
+  asked for TWICE already. what is the deal with not addressing my requests?"*
+
+### /!\ HE ASKED TWICE AND I ANSWERED NEITHER TIME
+- 2026-12-07: *"3 here should be expanded out from 4"*
+- 2026-12-08: *"why is 3 still appearing above 4? it should be a subset of the
+  channels chosen on 4 and within those sub sections. the discounts and
+  allowances shown do NOT APPLY TO CHEWY"*
+
+v12.111 **renamed** card 3 and fixed its arithmetic. It left the card
+standing above card 4, which is the half he actually asked for. His screenshot
+is five empty trade-line rows totalling `$0.0000 / 0.00%` over a product whose
+only route is Chewy - a card showing costs that apply to none of his routes.
+
+### It renders where the routes that inherit it are
+`costingStdUsedBy(mid)` is `costingChannelsFor(mid)` filtered on
+`costingDedSrcOf(ch) === 'terms'` - the shipped predicate, not a new test.
+
+| | |
+|---|---|
+| a route on this product inherits them | the table renders **inside card 4**, naming which routes: *inherited by Pet specialty retail, Two-step* |
+| none does | it renders in the **⚙ Defaults** drawer, saying *no route on this product inherits these* |
+
+Card 4 renumbered to `3 · Gross margin by channel`; the standalone card is
+deleted, not hidden.
+
+- /!\ **ONE RENDERER, ONE HOST AT A TIME.** The five rate boxes carry ids
+  (`cst-term-<key>`), so two hosts drawing at once is ten duplicate ids. Both
+  `[data-cststd]` hosts exist; exactly one fills.
+- /!\ **AND THE FIRST FIX MEASURED `dupTermIds: 10` ANYWAY** - because
+  `costingDefaultsHtml` is written into **every** `[data-cstdef]` and there
+  are two of those. The host moved into `costingDefPanelRender`, which builds
+  once. Found by driving, not by reading.
+
+### Verification
+- `node --check` clean.
+- **Driven in the live page**: the cards reading `1 / 2 / 3`; the table inside
+  card 4 on a product with a wholesale route and in the drawer on a
+  Chewy-only one; `dupTermIds: 0`.
+
+### Still open
+- Everything on the v12.118 list.
+## v12.118 - a rebuilt row cannot hold the box you are typing in
+
+- **Jason, 2026-12-09:** *"in target % i cannot type 60. it stops after 6"*
+
+### /!\ EVERY BOX IN THE CHANNEL TABLE, NOT JUST THAT COLUMN
+    oninput="costingChanEdit(...)"   ->   costingRenderRows()   ->   <tbody> rewritten
+
+The first keystroke rewrote the `<tbody>` holding the input being typed into.
+The browser kept focus on an element **no longer in the document**, so the
+second digit went nowhere. Any two-digit rate - a retailer %, a distrib %, a
+fee - was unenterable.
+
+**This is the v12.74 two-renders rule**, which this file has written down four
+times (v12.79, v12.94, v12.95, v12.96) against four different controls on this
+same card.
+
+    oninput  -> costingChanEdit(...)        parse, store, render the OUTPUT
+    onchange -> costingChanEdit(..., 1)     and only then rebuild the ROWS
+
+A commit is a blur or an Enter, at which point there is nothing being typed
+into.
+
+- /!\ **PROVED LIVE, NOT REASONED.** Calling `costingRenderRows()` with a box
+  focused leaves that element at `isConnected: false` - the discriminator, run
+  in the page.
+
+### Verification
+- `node --check` clean. **Driven in the live page**: `60` typed one keystroke
+  at a time arriving as `60`, and the row's output updating on each.
+
+### Still open
+- Everything on the v12.117 list.
 ## v12.117 - a removed cost line is written on the click, or it comes back saying so
 
 - **Jason, 2026-12-09:** *"i keep removing FOB cost because we are pricing

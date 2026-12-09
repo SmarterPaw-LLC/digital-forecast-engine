@@ -66,7 +66,11 @@ I have to remember to look up is a rule I skip.
     tool — and the Write tool interprets `\uXXXX` too, so build those with
     `chr()` as well.
 23. **A patch script that exits mid-way writes nothing.** Assert every anchor
-    before the single write at the end. **They live in `patches/`, never at the
+    before the single write at the end, and **ship one release as ONE script**.
+    v12.120 went out as three: two hit a dead anchor and exited before their
+    write, discarding edits that had already printed `ok`, while the third
+    wrote edits that referenced them. `node --check` was clean on a file whose
+    save path called a function that did not exist. **They live in `patches/`, never at the
     repo root** - Jason, 2026-12-01: *"why did you start adding all these python
     files to my project folder?"* (37 had piled up there). `/patches/` is
     gitignored; the five tracked `.py` files at the root are real project tools

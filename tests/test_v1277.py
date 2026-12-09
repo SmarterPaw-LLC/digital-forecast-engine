@@ -111,7 +111,7 @@ CORE = (chr(10)).join([
     # cross-function reference that throws at runtime).
     fn_flat("productPickerLabel"),
     fn_flat("costingProductSel"),
-    fn_flat("costingLines"),
+    fn_flat("costingLineCatalog"), fn_flat("costingLineOnSet"), fn_flat("costingLines"),
     fn_flat("costingSelVal"),
     fn_flat("costingUomList"),
     fn_flat("costingLineRate"),
@@ -215,10 +215,16 @@ eq("A2  one output line", s.count('id="cst-landed-out"'), 1)
 # cards both reading "2" one scroll apart is the kind of thing nobody reports
 # and everybody trips on.
 PANEL = s[s.index('id="pricing-costing-panel"'):s.index("CHEWY 1P WHOLESALE")]
+# v12.119 - /!\ THREE CARDS. The standard cost-out is no longer a card of its
+# own above the channels: it renders INSIDE the channel card, under the routes
+# that inherit it. Jason asked for that three times (2026-12-07, 12-08, 12-09).
 for n, title in [(1, "Product &amp; cost"), (2, "Unit cost"),
-                 (3, "Standard cost-out"), (4, "Gross margin by channel")]:
+                 (3, "Gross margin by channel")]:
     pat = ">%d %s %s" % (n, MDOT, title)
     eq("A3  card %d is %s" % (n, title), PANEL.count(pat), 1)
+eq("A3b and there is no card 4", PANEL.count(">4 %s " % MDOT), 0)
+eq("A3c the standard cost-out is not a card of its own",
+   PANEL.count("%s Standard cost-out" % MDOT), 0)
 
 # /!\ UNITS PER CARTON IS case_qty. products.case_qty already means units per
 # case and Inventory Planning's Cases column already divides by it, so a
@@ -620,15 +626,15 @@ function ipPageVisible() { return true; }
   ROWS = [{ master_id: 'SP-0681', fob_cost: 2.03 },
           { master_id: 'SP-0681', fob_cost: 2.03 }];
   out.twoRows = await costingSaveQuoteFields('SP-0681');
-  ROWS = [{ master_id: 'SP-0681', cost_lines: { fob: 2.03 }, fob_cost: 9.99 }];
+  ROWS = [{ master_id: 'SP-0681', cost_lines: { fob: 2.03, freight: null, duty: null }, fob_cost: 9.99 }];
   out.wrongValue = await costingSaveQuoteFields('SP-0681');
   // /!\ AND A jsonb THAT CAME BACK CARRYING SOMETHING ELSE IS REFUSED TOO.
   // v12.60's verifier ran Number() over both sides, which turns a jsonb into
   // NaN and would have called this a save.
-  ROWS = [{ master_id: 'SP-0681', cost_lines: { fob: 9.99 }, fob_cost: 2.03 }];
+  ROWS = [{ master_id: 'SP-0681', cost_lines: { fob: 9.99, freight: null, duty: null }, fob_cost: 2.03 }];
   out.wrongJson = await costingSaveQuoteFields('SP-0681');
   // a numeric that comes back as a STRING, the way PostgREST sends them
-  ROWS = [{ master_id: 'SP-0681', cost_lines: { fob: 2.03 }, fob_cost: '2.0300' }];
+  ROWS = [{ master_id: 'SP-0681', cost_lines: { fob: 2.03, freight: null, duty: null }, fob_cost: '2.0300' }];
   out.stringNumeric = await costingSaveQuoteFields('SP-0681');
   ROWS = undefined;
   console.log(JSON.stringify(out));
@@ -643,8 +649,16 @@ eq("F1  a full quote writes case_qty, the cube and the FOB",
 eq("F1b the case pack goes through the one writer", F["fullSent"][0]["data"],
    {"case_qty": 50})
 eq("F1c products gets only the cube", F["fullSent"][1]["data"], {"carton_cbm": CBM})
+# v12.120 - /!\ cost_lines IS THE MEMBERSHIP, NOT ONLY THE RATES. A key
+# carrying an explicit null says *this line is on this product, with no rate
+# yet* - which is the whole mechanism that makes the line list per-product.
+# Dropping the unrated keys would put the line back on every other product.
+MEMB = {"fob": FOB, "freight": None, "duty": None}
 eq("F1d product_cogs gets the FOB", F["fullSent"][2]["data"],
-   {"cost_lines": {"fob": FOB}, "fob_cost": FOB})
+   {"cost_lines": MEMB, "fob_cost": FOB})
+eq("F1d2 /!\\ and the unrated lines ride as explicit nulls, not dropped",
+   sorted(k for k, v in F["fullSent"][2]["data"]["cost_lines"].items() if v is None),
+   ["duty", "freight"])
 # /!\ AND THE MIRROR IS WRITTEN FROM THE SAME FIGURE, IN THE SAME UPDATE. A
 # mirror that can disagree with what it mirrors is a second home for one fact
 # (rule 3a), and two updates could land one and lose the other.
@@ -671,7 +685,7 @@ ok(F["renders"] >= 1, "F1m a visible Inventory grid is repainted", F["renders"])
 eq("F2  a blank box sends nothing for that field",
    [x["table"] for x in F["fobOnlySent"]], ["product_cogs"])
 eq("F2b so products is not touched at all",
-   [x["data"] for x in F["fobOnlySent"]], [{"cost_lines": {"fob": FOB}, "fob_cost": FOB}])
+   [x["data"] for x in F["fobOnlySent"]], [{"cost_lines": MEMB, "fob_cost": FOB}])
 eq("F3  no quote at all sends no write", F["nothingSent"], 0)
 eq("F3b and reports nothing", F["nothing"], "")
 eq("F4  no master id sends no write", F["noMidSent"], 0)

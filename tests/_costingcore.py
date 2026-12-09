@@ -176,7 +176,27 @@ WRITE = fns("costingSameWrite", "costingLineValsOut")
 # - and `test_v12117` is what drives the write, the revert and the refusal.
 # It repaints the same three surfaces, in the same order, before the shipped
 # one would await anything, so nothing a suite asserts afterwards moves.
+# v12.120 - /!\ THE MEMBERSHIP SPLIT. costingLines() filters the CATALOG by the
+# keys THIS PRODUCT carries, so every suite that lifts it now needs
+# costingLineCatalog and _costingLineOn too (RULES.md #24). One edit here
+# instead of eight harnesses - what this module exists for (the v12.99 lesson).
 LINES = """let _costingLinesLoaded = true;
+let _costingLineOn = null;
+function costingLineCatalog() {
+  if (!_costingLines) {
+    _costingLines = COSTING_LINE_SEED.map(l => Object.assign({}, l));
+  }
+  return _costingLines;
+}
+function costingLines() {
+  const on = _costingLineOn;
+  if (!on) return costingLineCatalog();
+  return costingLineCatalog().filter(l => on.has(l.key));
+}
+function costingLineOnSet() {
+  if (!_costingLineOn) _costingLineOn = new Set(costingLineCatalog().map(l => l.key));
+  return _costingLineOn;
+}
 async function costingLinesWrite(mutate, what) {
   if (mutate() === false) return false;
   if (typeof costingRenderLines === 'function') costingRenderLines();

@@ -179,7 +179,7 @@ CORE = (chr(10)).join([
     "function productPickerLabel(p) { return p.master_id; }",
     "function costingProductSel() { return { mid: '', raw: '', unresolved: false }; }",
     fn_flat("costingPrimaryPrice"),
-    fn_flat("costingLines"),
+    fn_flat("costingLineCatalog"), fn_flat("costingLineOnSet"), fn_flat("costingLines"),
     fn_flat("costingUomList"),
     fn_flat("costingSelVal"),
     fn_flat("costingLineRate"),

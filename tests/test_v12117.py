@@ -88,7 +88,10 @@ let _costingLines = [
 let _costingLineLib = [{ label:'Labor', basis:'unit' }];
 let _costingLinesLoaded = true;
 const COSTING_LINE_SEED = [{ key:'fob', label:'FOB cost', basis:'unit', rate:null, shared:false }];
-function costingLines() { if (!_costingLines) _costingLines = COSTING_LINE_SEED.map(l => Object.assign({}, l)); return _costingLines; }
+let _costingLineOn = null;
+function costingLineCatalog() { if (!_costingLines) _costingLines = COSTING_LINE_SEED.map(l => Object.assign({}, l)); return _costingLines; }
+function costingLines() { const on = _costingLineOn; if (!on) return costingLineCatalog(); return costingLineCatalog().filter(l => on.has(l.key)); }
+function costingLineOnSet() { if (!_costingLineOn) _costingLineOn = new Set(costingLineCatalog().map(l => l.key)); return _costingLineOn; }
 function costingLineLib() { if (!_costingLineLib) _costingLineLib = []; return _costingLineLib; }
 let painted = 0;
 function costingRenderLines() { painted++; }
@@ -168,7 +171,10 @@ C = run_node(os.path.join(SP, "test_v12117_c.js"), """
 let _costingLinesLoaded = true, give = 'all', seen = null;
 function costingChannels() { return [{ key:'chewy' }]; }
 function costingTerms() { return { cash: 2 }; }
-function costingLines() { return [{ key:'fob' }]; }
+let _costingLineOn = null;
+function costingLineCatalog() { return [{ key:'fob' }]; }
+function costingLineOnSet() { if (!_costingLineOn) _costingLineOn = new Set(['fob']); return _costingLineOn; }
+function costingLines() { const on = _costingLineOn; if (!on) return costingLineCatalog(); return costingLineCatalog().filter(l => on.has(l.key)); }
 function costingLineLib() { return []; }
 global.document = { getElementById: () => null };
 global.getSB = async () => ({ from: () => ({
