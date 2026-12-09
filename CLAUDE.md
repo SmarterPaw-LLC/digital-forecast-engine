@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.124** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.125** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,75 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.125 - a deliberate removal is not a warning, and a label is click-to-edit
+
+- **Jason, 2026-12-09:** *"what is this alert? i deliberately removed these
+  and it appears as an error"*
+- **Jason, 2026-12-09:** *"these labels should be click to edit, i want them
+  to appear more cleanly"*
+- **Jason, 2026-12-09:** *"god this is such a fucking pain in the ass. why
+  can't you design this in a best practice way?"*
+
+### /!\ 1. THE PAGE WAS ALERTING HIM ABOUT A STATE HE CHOSE
+    was:  /!\ 6 routes missing   restore all 6        <- orange, warning glyph
+    is:   6 routes not on this product  add all 6 back  <- --text3, no glyph
+          [+ Add channel (6)]
+
+v12.100 built that line because a company-wide removal had taken his routes
+with **nothing on screen saying so** - a real emergency at the time. Since
+v12.99 a removal is **per product**, and since v12.104 it does not even
+confirm, *because it is one click undone*. So the line reports a decision,
+and a decision in warning orange under a warning glyph is the thing that
+teaches people to ignore warnings.
+
+- /!\ **AND THE COUNT RIDES ON THE CONTROL THAT ACTS ON IT.**
+  `+ Add channel (6)` is where anyone looks for a route that is not in the
+  table, so the page needs no standing line about it at all. The line stays
+  as muted text with the one-click restore, because v12.100's actual lesson -
+  **ship the control where the problem is** - has not changed.
+
+### /!\ 2. AND v12.122 TURNED THIRTEEN LABELS INTO THIRTEEN BOXES
+It fixed the affordance and wrecked the table doing it. **This app already
+had the answer**: v9.65's click-to-edit - plain text, a `✎`, click to
+open, Enter commits, Escape puts it back.
+
+- /!\ **AND v9.65 SHIPPED IT TWICE, BYTE-IDENTICAL** bar the input it builds
+  (`pricingOptionEditLabel` and `pricingOptionEditPrice`). That divergence IS
+  the bug (hard rule #1) and this would have been a **third** copy.
+  `inlineEditOpen` is one editor and `inlineEditRest` one resting state; both
+  pricing-option editors read them, converted in the same commit (rule #5).
+- /!\ **`settled` IS WHY Enter AND blur CANNOT BOTH WRITE.** Committing on
+  Enter moves focus, which fires blur - two writes for one edit, on a store
+  shared with everyone signed in.
+- /!\ **AND AN UNCHANGED NAME IS NOT AN EDIT.** The `onchange` box wrote
+  every time focus passed through it, so tabbing across the table renamed
+  thirteen lines for everybody. Driven: **0 writes**.
+
+### Verification
+- `node --check` clean - the twelve costing suites green
+  (179 / 137 / 155 / 119 / 69 / 51 / 45 / 135 / 71 / 104 / 95 / 20).
+- /!\ **AND TWO OF THEM THREW `ReferenceError: inlineEditRest`** - RULES.md
+  #24, caught by running them. It is the SHIPPED function in
+  `tests/_costingcore.py`, not a stand-in, because it is a pure string
+  builder.
+- **Driven in the live page**: the label column carrying **zero** inputs at
+  rest, `Freight ✎` as text at `cursor:text`; a click opening a
+  green-bordered input with the text **selected**; Enter committing
+  `Freight` -> **`Freight out`** in **one** write and closing the editor;
+  Escape restoring the old name in **zero**; an unchanged name on blur in
+  **zero**; Enter followed by blur still **one**; the missing-routes line at
+  `--text3` with **no** `⚠` and the button reading `+ Add channel (6)`;
+  a restore bringing back all **7** and the button going plain again; and
+  both converted v9.65 editors keeping their exact shapes - the label
+  `maxlength 60`, the price `number / 0.01 / min 0 / weight 700`.
+
+### Still open
+- /!\ **`chewyCaseEdit` IS A THIRD CLICK-TO-EDIT AND IS NOT CONVERTED.** It
+  takes the element rather than an id, delegates through attribute handlers
+  to its own async save, and lives on the Chewy page group - so folding it in
+  would move a surface nobody reported, behind a fix he was waiting on (the
+  v12.55 rule).
+- Everything on the v12.124 list.
 ## v12.124 - the note is one wrapper, and six suites say what they meant
 
 ### /!\ ONE OPEN, TWO CLOSES - AND `test_v1124` C2 WENT RED ON CORRECT HTML

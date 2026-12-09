@@ -180,6 +180,11 @@ WRITE = fns("costingSameWrite", "costingLineValsOut")
 # keys THIS PRODUCT carries, so every suite that lifts it now needs
 # costingLineCatalog and _costingLineOn too (RULES.md #24). One edit here
 # instead of eight harnesses - what this module exists for (the v12.99 lesson).
+# v12.125 - /!\ costingRenderLines BUILDS ITS LABEL CELL WITH inlineEditRest
+# now, so every suite that lifts the renderer needs it (RULES.md #24). It is
+# a pure string builder, so it is the SHIPPED one rather than a stand-in.
+REST = fn("inlineEditRest")
+
 LINES = """let _costingLinesLoaded = true;
 let _costingLineOn = null;
 function costingLineCatalog() {
@@ -205,4 +210,4 @@ async function costingLinesWrite(mutate, what) {
   return true;
 }"""
 
-SPINE = NL.join([REGS, STATE, DED, PICKER, ROW, WRITE, LINES])
+SPINE = NL.join([REGS, STATE, DED, PICKER, ROW, WRITE, LINES, REST])
