@@ -77,8 +77,15 @@ ok('matched no product at all' not in src,
 ok('unmatchedCatalogRows' not in js, 'its dead helper vars are gone too')
 
 # A not-in-system row has no product, so it must not look clickable.
-ok('const openable = !r.notInSystem && r.master_id;' in js,
+# v12.116 - /!\ AND THE TEST GOT STRICTER, NOT LOOSER. `!r.notInSystem` only
+# asked whether the catalog row was MATCHED; a matched row carrying a dead
+# master_id was clickable, and `openProductModal` answers that with the New
+# Product form. `prodCardOpenable` resolves the id against allProducts, so a
+# not-in-system row (master_id '') and an orphan one are both refused.
+ok('const openable = prodCardOpenable(r.master_id);' in js,
    'rows without a product are not clickable')
+ok("return !!masterId && (allProducts || []).some(p => p.master_id === masterId);" in js,
+   'and that is because the id has to RESOLVE, not merely be present')
 ok('NOT IN SYSTEM' in js, 'and they carry a visible marker')
 
 
