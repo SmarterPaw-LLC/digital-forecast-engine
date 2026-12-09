@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.123** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.124** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,63 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.124 - the note is one wrapper, and six suites say what they meant
+
+### /!\ ONE OPEN, TWO CLOSES - AND `test_v1124` C2 WENT RED ON CORRECT HTML
+v12.119's `noteSty` held only the OPENING tag, with each of its two uses
+appending its own `</div>`. The rendered markup was right; the FILE carried
+3,120 `<div` against 3,121 `</div>`, which blinded the v11.12 unbalanced-div
+heuristic that has caught a real one since.
+
+- /!\ **THE FIX IS THE DEDUPLICATION, NOT A COUNTER TWEAK.** A wrapper that
+  opens in one place and closes in two is the shape that eventually closes in
+  one and not the other. `note(t)` wraps its own text.
+- /!\ **AND THE MARKUP WAS NEVER THE PROBLEM.** Masking every `<script>` body
+  showed 1,376 against 1,376, balanced - so the defect was in a JS string
+  literal, found by bisecting the commits rather than by reading the diff.
+  `a967c41` clean, `8bf4fa1` imbalanced.
+
+### /!\ AND THE SUITES WERE RE-POINTED BY NAMING WHAT THEY COUNTED
+Twelve assertions across six suites broke on v12.119 - v12.121. **Every one
+was re-pointed onto the thing the count stood for**, not loosened:
+
+| was | is |
+|---|---|
+| `COSTING_CHAN_COLS = 14` typed twice | **read off the declaration**, so the header and the colspan cannot be re-pointed apart |
+| `r[7]` / `r[9]` / `r[12]` off the flat export | **looked up by column name** |
+| `costingProductSel()` counted at 4 | **its callers, named** |
+| `cst-product` touched twice | **its touchers, named** |
+| `costingStdRender()` called once | **the paint and the drawer, named** |
+| four cards, `3 . Standard cost-out` above `4 .` | **three cards, no card 4**, and the cost-out INSIDE the channel card |
+
+- /!\ **ONE OF THEM HAD BEEN REPORTING NOTHING AT ALL.** `test_v1280` E15
+  pairs each ladder rung against its route's own row **by column index**, so
+  v12.121 inserting `retailer_pct_actual` at position 3 shifted every column
+  after it, `paired` fell to **0**, and the three assertions inside the loop
+  printed nothing rather than failing. Only E15d - *"and more than one route
+  was paired"* - caught it. **A positional read of a named table is an
+  assertion that goes quiet instead of red**, and the suite went 105 -> 119
+  once it ran again.
+
+### /!\ AND TWO v12.120 BEHAVIOUR CHANGES WERE REAL, SO THEY ARE WRITTEN DOWN
+- **A repeated label JOINS the catalog line** rather than getting a second
+  key. Two entries both called `Tolling` would be one line a product could
+  carry twice with two stored rates. `costingLineKey` still de-dupes keys.
+- **And a repeat `+ Add` does NOT re-base the shared line.** v12.112 had the
+  newest basis win because a removed line had left the list entirely; since
+  v12.120 a removal takes the MEMBERSHIP and the line stays in the catalog -
+  so re-basing it would change what **every** product carrying it is charged,
+  a `$/unit` rate read as `% of goods`.
+
+### Verification
+- `node --check` clean. **Driven in the live page**: the live host rendering
+  the table with `inherited by Pet specialty retail, Two-step distributor`,
+  the drawer holding it with *no route on this product inherits these* on a
+  Chewy-only product, the other host **empty** in each case, `dupTermIds: 0`,
+  and the renderer's own output balanced at **0**.
+
+### Still open
+- Everything on the v12.123 list.
 ## v12.123 - an implicit membership is not written
 
 Found by `test_v1277` F3/F6b, which have asserted since v12.77 that a change

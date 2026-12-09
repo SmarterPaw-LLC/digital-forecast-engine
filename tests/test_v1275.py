@@ -223,14 +223,20 @@ inputs_fn = fn_flat("costingInputs")
 eq("B5c costingInputs no longer returns one", inputs_fn.count("target"), 0)
 
 head = fn_flat("costingRenderRows")
-ok("th('Target %'" in head, "B6  the column is on the table")
+# v12.121 - /!\ `Target GM %`. It has been a gross-margin target since
+# v12.110 and the label finally says so, beside the `GM %` it is a target
+# for. B6d pins that the bare `Target %` is gone from this table, so the
+# two spellings cannot drift back apart (rule 3a).
+ok("th('Target GM %'" in head, "B6  the column is on the table")
+eq("B6d and the bare Target % is gone from this header",
+   head.count("th('Target %'"), 0)
 ok("numIn('targetPct'" in head, "B6b as an input, not a read-only cell")
 # /!\ GIVE THE CONTROL, NOT THE EXPLANATION. A target he cannot set on the row
 # that needs it is the v12.54 defect - a correct view that cannot act.
-i_gm, i_tgt, i_max = (head.index("th('Contribution %'"), head.index("th('Target %'"),
+i_gm, i_tgt, i_max = (head.index("th('GM %'"), head.index("th('Target GM %'"),
                       head.index("th('Max cost'"))
 ok(i_gm < i_tgt < i_max,
-   "B6c and it sits between Contribution % and the Max cost it drives")
+   "B6c and it sits between the GM % it targets and the Max cost it drives")
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nC. /!\\ ABSENT IS THE DEFAULT, CLEARED IS A GAP")
@@ -563,7 +569,8 @@ print("\nH. The CSV carries the target it was judged on")
 # ══════════════════════════════════════════════════════════════════════
 # v12.87 - the rows are built in costingExportModel now.
 csv_fn = fn_flat("costingExportModel") + fn_flat("costingWriteCsv")
-ok("'target_pct'" in csv_fn, "H1  the per-row column is in the header row")
+# v12.121 - /!\ `target_gm_pct`, matching the column it exports.
+ok("'target_gm_pct'" in csv_fn, "H1  the per-row column is in the header row")
 ok("c.target == null ? '' : Number(c.target).toFixed(2)" in csv_fn,
    "H1b written from the same row the table rendered")
 # /!\ AND THE CARD-LEVEL LINE IS GONE WITH THE CARD-LEVEL CONTROL. A file

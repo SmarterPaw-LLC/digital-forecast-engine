@@ -222,10 +222,16 @@ eq("C1  a named line is kept with its basis", C["lib"],
 # /!\ NEVER A RATE. What a supplier charges is not remembered on a product it
 # was not quoted for (RULES.md #11, the v12.95 `+ Marketplace fees` rule).
 eq("C1b and ONLY the label and the basis", set(C["keys"]), {"basis,label"})
-eq("C2  a repeat name folds, newest basis winning", C["folded"],
-   ["tolling:unit", "Royalty:unit"])
+# v12.120 - /!\ AND THE BASIS IS NOT RE-WRITTEN BY THE SECOND NAMING.
+# The catalog line is shared, so re-basing it on a repeat `+ Add` would
+# change what EVERY product carrying it is charged - a `$/unit` rate read
+# as `% of goods`. v12.112 had the library win because a removed line had
+# left the list entirely; since v12.120 a removal takes the MEMBERSHIP and
+# the line stays in the catalog, so the line it already is wins.
+eq("C2  a repeat name folds, and does not re-base the shared line",
+   C["folded"], ["Tolling:size", "Royalty:unit"])
 eq("C3  a rename replaces the old name", C["renamed"],
-   ["Royalty fee:cbm", "tolling:unit"])
+   ["Royalty fee:cbm", "Tolling:size"])
 ok(C["oldGone"], "C3b /!\\ the old spelling is not left to be picked again")
 eq("C4  a blank name is not a naming", C["afterBlanks"], 2)
 eq("C4b and a junk basis falls to the default", C["junkBasis"], "unit")

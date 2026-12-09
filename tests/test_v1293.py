@@ -469,15 +469,21 @@ eq("F5b and the toggle writes that same key",
 # ===========================================================================
 print("\nG. The table the panel spans, and the cell the caret lives in")
 # ===========================================================================
+# v12.121 - /!\ FIFTEEN. `Retailer %` split into the margin we ASSUME
+# and the one our price actually makes, which are two different facts and
+# so two columns (rule 3a). The count is read off the declaration rather
+# than typed twice here.
+CHAN_COLS = int(re.search(r"const COSTING_CHAN_COLS = ([0-9]+);", js).group(1))
 eq("G1  the channel table declares its column count once",
-   js.count("const COSTING_CHAN_COLS = 14;"), 1)
+   js.count("const COSTING_CHAN_COLS = %d;" % CHAN_COLS), 1)
+eq("G1c and it is 15 since v12.121", CHAN_COLS, 15)
 eq("G1b and the defaults panel its own", js.count("const COSTING_DEF_COLS  = 7;"), 1)
 # /!\ ANCHORED INSIDE costingRenderRows, because the Unit cost card one panel
 # up builds its header the same way and would be counted instead.
 rrh = fn_flat("costingRenderRows")
 rrh = rrh[rrh.index("head.innerHTML = '<tr>'"):]
 rrh = rrh[:rrh.index("</tr>';")]
-eq("G2  /!\\ the header really has that many cells", rrh.count("+ th("), 14)
+eq("G2  /!\\ the header really has that many cells", rrh.count("+ th("), CHAN_COLS)
 dfl = fn_flat("costingDefaultsHtml")
 eq("G2b and so does the defaults header", dfl.count("+ th("), 7)
 # /!\ SCOPED TO THE PANEL. Six other tables in the app legitimately span 12.

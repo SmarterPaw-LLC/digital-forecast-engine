@@ -93,6 +93,13 @@ function costingLineCatalog() { if (!_costingLines) _costingLines = COSTING_LINE
 function costingLines() { const on = _costingLineOn; if (!on) return costingLineCatalog(); return costingLineCatalog().filter(l => on.has(l.key)); }
 function costingLineOnSet() { if (!_costingLineOn) _costingLineOn = new Set(costingLineCatalog().map(l => l.key)); return _costingLineOn; }
 function costingLineLib() { if (!_costingLineLib) _costingLineLib = []; return _costingLineLib; }
+// v12.120 - /!\ costingLinesWrite SAVES THE PRODUCT'S QUOTE after a
+// structural edit lands, so the lift needs the resolver it asks. node --check
+// is clean on a cross-function reference that throws at runtime (RULES.md
+// #24) - the suite caught it, not the syntax check. No product resolved here:
+// these drives are about the company-wide catalog.
+function costingProductSel() { return { mid: '', raw: '', unresolved: false }; }
+async function costingQuoteSave() {}
 let painted = 0;
 function costingRenderLines() { painted++; }
 function costingLineAddRender() {}

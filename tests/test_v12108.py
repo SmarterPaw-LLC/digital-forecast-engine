@@ -189,7 +189,15 @@ eq("C1b the quoted one is a number now", C["his"]["fob"], 5.24)
 eq("C1c and every one of them is", C["types"], ["number"] * 5)
 eq("C2  a 0 is a deliberate charge of nothing and is kept", C["zero"],
    {"a": 0, "b": 0, "c": 0})
-eq("C3  a blank is not a rate", C["gaps"], {})
+# v12.120 - /!\ AN EXPLICIT null IS NOT A BLANK. It is the record that
+# this line is ON this product with no rate yet, which is what makes the
+# line list per-product at all. The four that really are not rates - an
+# empty box, an absent key, junk and NaN - are still dropped, which is the
+# guarantee this assertion was written for.
+eq("C3  a blank is not a rate",
+   {k: v for k, v in C["gaps"].items() if v is not None}, {})
+eq("C3b but an explicit null is the membership and is kept",
+   sorted(C["gaps"]), ["b"])
 eq("C4  a negative rate is still a rate", C["neg"], {"a": -1.5})
 eq("C5  an alternate supplier's line keeps its own key", C["alt"],
    {"fob": 5.24, "fob__alt": 4.8})

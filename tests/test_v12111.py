@@ -136,15 +136,20 @@ const take = ch => {
 print("\nA. the cards, and where the ladder lives")
 # ══════════════════════════════════════════════════════════════════════
 PANEL = s[s.index('id="pricing-costing-panel"'):s.index("CHEWY 1P WHOLESALE")]
+# v12.119 - /!\ THREE CARDS. The standard cost-out is no longer a
+# card of its own above the channels: it renders INSIDE the channel card,
+# under the routes that inherit it. Jason asked for that three times.
 for n, title in [(1, "Product &amp; cost"), (2, "Unit cost"),
-                 (3, "Standard cost-out"), (4, "Gross margin by channel")]:
+                 (3, "Gross margin by channel")]:
     eq("A1  card %d is %s" % (n, title), PANEL.count(">%d %s %s" % (n, MDOT, title)), 1)
 eq("A2  the roll-up host is gone", PANEL.count('id="cst-rollup"'), 0)
-eq("A2b and the rate editor has one", PANEL.count('id="cst-std"'), 1)
+eq("A2b and the standalone rate-editor host is gone too",
+   PANEL.count('id="cst-std"'), 0)
 
-C4 = PANEL.index("4 " + MDOT + " Gross margin by channel")
-ok(PANEL.index('id="cst-std"') < C4, "A3  card 3 is above card 4, as a rate editor")
-ok(PANEL.index("cst-ladder-rows") > C4, "A3b and the ladder is INSIDE card 4")
+C4 = PANEL.index("3 " + MDOT + " Gross margin by channel")
+ok(PANEL.index('data-cststd="live"') > C4,
+   "A3  the rate editor renders INSIDE the channel card")
+ok(PANEL.index("cst-ladder-rows") > C4, "A3b and so does the ladder")
 ok(PANEL.index("cst-ladder-add") > C4, "A3c with the box that adds a rung")
 # /!\ ONE EXPORT DOOR NOW. Card 3 has nothing of its own to export.
 eq("A4  card 3 carries no Export button",
@@ -283,8 +288,16 @@ ok("moves this line onto that basis" in STD,
 eq("D5  the roll-up calc is gone", js.count("function costingRollupCalc("), 0)
 eq("D5b and its price reader", js.count("function costingRollupPrice("), 0)
 eq("D5c and its renderer", js.count("function costingRollupRender("), 0)
-eq("D5d replaced by one call from the paint",
-   js.count("  costingStdRender();"), 1)
+# v12.119 - /!\ TWO CALLERS, AND THEY ARE NAMED. The paint writes the table
+# into whichever host is live; the defaults panel BUILDS its host, so it has
+# to fill it once on construction or the drawer opens empty. Named rather
+# than counted, because a bare number says nothing about who is calling.
+STDCALL = sorted(set(
+    re.findall(r"[\r\n](?:async )?function (\w+)\(", js[:m.start()])[-1]
+    for m in re.finditer(r"costingStdRender\(\)", js)
+    if js[max(0, m.start() - 9):m.start()] != "function "))
+eq("D5d called by the paint and by the drawer that builds its own host",
+   STDCALL, ["costingDefPanelRender", "costingRenderOut"])
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nE. the panel is written by the paint, never by the markup pass")

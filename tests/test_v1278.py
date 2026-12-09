@@ -89,6 +89,12 @@ CORE = "\n".join([
     re.search(r"const COSTING_RUN_UOM_DEFAULT\s*=\s*[^\n]*;", js).group(0),
     re.search(r"const COSTING_LINE_SEED = \[[\s\S]*?\n\];", js).group(0),
     "let _costingLines = null; let _costingLineVals = null; let _costingLineOn = null;",
+    # v12.122 - /!\ costingOnProduct WRITES THE PRODUCT INTO THE URL now, and
+    # it asks which page is in front before it does. node --check is clean on
+    # a cross-function reference that throws at runtime (RULES.md #24), and
+    # this is that shape - the suite caught it, not the syntax check.
+    "let currentPage = 'pnl'; let pnlView = 'pricing'; let URLW = [];",
+    "function routeWriteParams(p, s, q) { URLW.push([p, s, q]); }",
     fn_flat("costingLineOutHtml"),
     fn_flat("costingLineOut"),
     fn_flat("costingLineCatalog"), fn_flat("costingLineOnSet"), fn_flat("costingLines"),
@@ -538,12 +544,29 @@ eq("G1  one costing resolver", js.count("function costingProductSel("), 1)
 # resolves the picker rather than trusting the box, which is the whole point
 # of this release: a half-typed search must not write one product's
 # quotation onto another.
-eq("G1b read only by the handlers that need a product",
-   js.count("costingProductSel()"), 4)
+# v12.120 / v12.122 - /!\ RE-POINTED BY NAMING THE CALLERS, NOT BY
+# BUMPING A COUNT. The guarantee is that one resolver answers "which product"
+# for every handler that needs it; a bare number goes stale on every release
+# and says nothing about WHO is asking. v12.120 added the two membership
+# writers, because a line removal is per-product now.
+CALLERS = sorted(set(
+    re.findall(r"[\r\n](?:async )?function (\w+)\(", js[:m.start()])[-1]
+    for m in re.finditer(r"costingProductSel\(\)", js)
+    if js[max(0, m.start() - 9):m.start()] != "function "))
+eq("G1b read only by the handlers that need a product", CALLERS,
+   ["costingInputs", "costingLineRemove", "costingLinesPreset",
+    "costingLinesWrite", "costingOnProduct", "costingQuoteSave"])
 ok("costingProductSel()" in fn_flat("costingQuoteSave"),
    "G1c including the quote saver")
-eq("G2  cst-product is touched by the reader and the writer only",
-   js.count("getElementById('cst-product')"), 2)
+# v12.122 - /!\ A THIRD TOUCHER, AND IT IS NAMED. costingSelectProductDeferred
+# fills the box from a `?mid=` deep link, which is a WRITE and has to be one:
+# the box holds a label and the URL holds a master_id. Named rather than
+# counted, for the reason G1b is.
+BOXERS = sorted(set(
+    re.findall(r"[\r\n](?:async )?function (\w+)\(", js[:m.start()])[-1]
+    for m in re.finditer(r"getElementById\('cst-product'\)", js)))
+eq("G2  cst-product is touched by the reader and the writer only", BOXERS,
+   ["costingProductSel", "costingSelectProduct", "costingSelectProductDeferred"])
 eq("G2b one writer", js.count("function costingSelectProduct("), 1)
 ok("sel.value = mid" not in js, "G2c and nothing else assigns that box")
 eq("G3  one chewy resolver", js.count("function chewyPricingMid("), 1)

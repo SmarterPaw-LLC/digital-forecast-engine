@@ -395,7 +395,7 @@ near("E11d2 while the sheet's own after-deduction ceiling is $0.8798",
 # a deduction source, a unit-cost source or a gap list - four facts the card
 # shows, and a layout is not worth losing them for.
 ok("channel,basis,retailer_pct" in CSV, "E12 every route is still exported in full")
-ok("target_pct" in CSV and "unit_cost_source" in CSV and "gaps" in CSV,
+ok("target_gm_pct" in CSV and "unit_cost_source" in CSV and "gaps" in CSV,
    "E12b with the columns the layout has no row for")
 ok("Cat_Treat_Costing.xlsx" in CSV, "E13 and the file says what it is laid out like")
 
@@ -453,21 +453,32 @@ ok(cell("Selling cost ($/unit)") is not None, "E14h and its flat total")
 # deduction source and its rates - so the two cards cannot quote one price
 # two ways. Driven out of the file rather than asserted.
 fi = lines.index([ln for ln in lines if ln.startswith("channel,basis,retailer_pct")][0])
+# v12.121 - /!\ BY NAME, NEVER BY INDEX. This read r[6] / r[7] / r[9] / r[12]
+# off the flat table, so inserting `retailer_pct_actual` at position 3 shifted
+# every column after it and the loop paired ZERO routes - while every E15
+# assertion inside it reported nothing at all, because it never ran. A
+# positional read of a named table is an assertion that goes quiet instead of
+# red.
+fhead = next(csvrow(lines[fi]))
+FC = {name: i for i, name in enumerate(fhead)}
 frows = [next(csvrow(ln)) for ln in lines[fi + 1:] if ln.strip()]
 paired = 0
 for r in frows:
-    if len(r) < 14:
+    if len(r) < len(fhead):
         continue
-    key = "$%s %s %s" % (r[6], MDOT, r[0])
+    key = "$%s %s %s" % (r[FC["our_price"]], MDOT, r[FC["channel"]])
     if key not in ladder:
         continue
     paired += 1
-    near("E15  %s: the rung costs on the route's own COGS" % r[0],
-         float(ladder[key]["unit cost"]), float(r[7]), 0.005)
-    near("E15b %s: and deducts what the route deducts" % r[0],
-         float(ladder[key]["Selling cost"]), float(r[9]), 0.005)
-    near("E15c %s: so the two cards agree on contribution" % r[0],
-         float(ladder[key]["Contribution $/u"]), float(r[12]), 0.005)
+    nm = r[FC["channel"]]
+    near("E15  %s: the rung costs on the route's own COGS" % nm,
+         float(ladder[key]["unit cost"]), float(r[FC["unit_cost"]]), 0.005)
+    near("E15b %s: and deducts what the route deducts" % nm,
+         float(ladder[key]["Selling cost"]),
+         float(r[FC["fees_and_deductions_per_unit"]]), 0.005)
+    near("E15c %s: so the two cards agree on contribution" % nm,
+         float(ladder[key]["Contribution $/u"]),
+         float(r[FC["contribution_per_unit"]]), 0.005)
 ok(paired >= 2, "E15d and more than one route was paired", paired)
 
 # ══════════════════════════════════════════════════════════════════════

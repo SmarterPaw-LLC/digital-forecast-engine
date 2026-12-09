@@ -250,8 +250,11 @@ eq("A3b and so is its store", js.count("_costingFreight"), 0)
 
 # /!\ THE CARD IS STILL CARD 2 IN THE SEQUENCE.
 PANEL = s[s.index('id="pricing-costing-panel"'):s.index("CHEWY 1P WHOLESALE")]
+# v12.119 - /!\ THREE CARDS. The standard cost-out is no longer a
+# card of its own above the channels: it renders INSIDE the channel card,
+# under the routes that inherit it. Jason asked for that three times.
 for n, title in [(1, "Product &amp; cost"), (2, "Unit cost"),
-                 (3, "Standard cost-out"), (4, "Gross margin by channel")]:
+                 (3, "Gross margin by channel")]:
     eq("A4  card %d is %s" % (n, title), PANEL.count(">%d %s %s" % (n, MDOT, title)), 1)
 
 # migration file
@@ -514,8 +517,13 @@ eq("E3  a negative rate is refused", E["negative"], None)
 eq("E3b junk is refused", E["junk"], None)
 eq("E3c and 0 is kept, because it is deliberate", E["zero"], 0)
 
-ok("tolling" in E["added"] and "tolling2" in E["added"],
-   "E4  a duplicate name gets its own key", E["added"])
+# v12.120 - /!\ A REPEATED LABEL JOINS THE CATALOG LINE, it does not
+# get a second one. The catalog is shared and the MEMBERSHIP is per product,
+# so two entries both called "Tolling" would be one line the operator can
+# put on a product twice with two different stored rates. `costingLineKey`
+# still de-dupes KEYS - E4b - which is what it is for.
+eq("E4  a repeated label joins the line that is already there",
+   [k for k in E["added"] if k.startswith("tolling")], ["tolling"])
 ok(E["keptOnCancel"], "E4b a cancelled remove keeps the line")
 ok(not E["removed"], "E4c and a confirmed one removes it")
 

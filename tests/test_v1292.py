@@ -219,14 +219,25 @@ print("\nD. The card - four columns, and the target colours the right one")
 rows_fn = fn_flat("costingRenderRows")
 head = rows_fn[rows_fn.index("head.innerHTML"):]
 order = [lbl for lbl in re.findall(r"th\('([^']*)'", head)]
-eq("D1  the header lists 14 columns", len(order), 14)
+# v12.121 - /!\ FIFTEEN, and the count is the DECLARATION's, so the
+# header and the colspan can never be re-pointed apart.
+eq("D1  the header lists every declared column", len(order),
+   int(re.search(r"const COSTING_CHAN_COLS = ([0-9]+);", js).group(1)))
 for lbl in ("GM $/u", "GM %", "Contribution $/u", "Contribution %"):
     ok(lbl in order, "D1b the header carries %r" % lbl)
 # /!\ GM COMES FIRST, because the deduction is what turns it into the other.
+# v12.121 - /!\ THE TARGET MOVED NEXT TO WHAT IT IS A TARGET FOR. It has
+# been a GROSS MARGIN target since v12.110 and sat four columns away at the
+# far end of the row, which is how a target gets read against the wrong
+# pair. `Max cost` follows it because it IS the target: price x (1 - t).
 ok(order.index("Unit cost") < order.index("GM $/u") < order.index("GM %")
-   < order.index("Contribution $/u") < order.index("Contribution %")
-   < order.index("Target %") < order.index("Max cost"),
+   < order.index("Target GM %") < order.index("Max cost")
+   < order.index("Contribution $/u") < order.index("Contribution %"),
    "D2  and in the order the arithmetic runs", order)
+# /!\ AND THE RETAILER PAIR IS ADJACENT, for the same reason: the margin
+# we assumed and the one our price makes are read against each other.
+ok(order.index("Retailer % act") == order.index("Retailer % tgt") + 1,
+   "D2b the assumed retailer margin and the actual sit together", order)
 # /!\ ONE BODY CELL PER HEADER. v12.91's first cut wrote a duplicate `gmpct`
 # id, which renders but makes the later write address the wrong element.
 cells = re.findall(r"out\(ch\.key, '([a-z]+)'", rows_fn)
@@ -248,7 +259,7 @@ eq("D4b and never the Contribution pair",
 ok("maxCost" in calc and "tgt / 100" in calc,
    "D4c and Max cost is still derived off that same target")
 # The target's own header has to say which measure it is stated in.
-tgt_tip = re.search(r"th\('Target %', '([^']*)'", head)
+tgt_tip = re.search(r"th\('Target GM %', '([^']*)'", head)
 ok(tgt_tip and "GM %" in tgt_tip.group(1),
    "D5  the Target % tooltip names the measure it is stated in",
    tgt_tip.group(1) if tgt_tip else None)
@@ -266,7 +277,8 @@ ok(flat, "E2  the flat table declares all four in order")
 # /!\ A HEAD THAT IS NOT THE ROW'S LENGTH SILENTLY SHIFTS EVERY COLUMN AFTER IT.
 head_m = re.search(r"head:\s*\[([^\]]*)\]", exp, re.S)
 n_head = len(re.findall(r"'", head_m.group(1))) // 2 if head_m else -1
-eq("E3  the flat head is 17 columns", n_head, 17)
+# v12.121 - /!\ EIGHTEEN: `retailer_pct` became the target and the actual.
+eq("E3  the flat head is 18 columns", n_head, 18)
 
 # ===========================================================================
 print("\nF. The vocabulary - reused, and the collision it did NOT widen")
