@@ -140,6 +140,10 @@ DED = NL.join([
         "costingChanStack",
         "costingChanDed",
         "costingDedSrcOf",
+        # v12.127 - /!\ costingDedPct IS THE BASE PLUS THE ROUTE'S OWN LINES
+        # now, so both halves have to come with it (RULES.md #24).
+        "costingChanLineDed",
+        "costingDedBase",
         "costingDedPct"),
 ])
 

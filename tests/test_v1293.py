@@ -224,8 +224,11 @@ ok(abs(B["lines"]["contrib"] - B["typed"]["contrib"]) > 1.0,
    "B2c while Contribution $/u MOVED, which is what a fee does")
 near("B3  gm less contribution IS the deduction, to the cent",
      B["lines"]["gm"] - B["lines"]["contrib"] - B["lines"]["dedDol"], 0.0, 1e-12)
+# v12.127 - /!\ A ROUTE WITH NO BASE RATE CHARGES ITS LINES AND SAYS SO.
+# The old wording named a SOURCE the route was on; the lines are an addition
+# now, so the sentence counts them.
 eq("B4  the cell says where the rate came from",
-   B["lines"]["origin"], "this route's own cost-out, 2 lines")
+   B["lines"]["origin"], "2 named lines on this route")
 eq("B4b and the typed one still says its own",
    B["typed"]["origin"], "a rate typed on this row")
 # a trade route is priced exactly as it was
@@ -509,41 +512,51 @@ ro = fn_flat("costingRenderOut")
 # this row, and clearing it would delete a key the route has not got - so the
 # figure would come straight back. It is the placeholder.
 eq("G4  /!\\ the cell is the shared rate box, and it shows only this route's own",
-   rr.count("const dedCell = numIn('dedPct', myLines ? null : own('dedPct'), !!myLines,"), 1)
+   rr.count("const dedCell = numIn('dedPct', own('dedPct'), false, '', caret);"), 1)
 eq("G4i the two accessors are declared once each",
    rr.count("const own = f =>") + rr.count("const inh = f =>"), 2)
 eq("G4j and every rate box on the row goes through them",
    rr.count("own('retailPct')") + rr.count("own('distPct')")
    + rr.count("own('targetPct')") + rr.count("own('dedPct')"), 4)
-eq("G4e the disable is the lines predicate, read once",
-   rr.count("const myLines = costingChanLines(ch);"), 1)
+# v12.127 - /!\ AND THE BOX IS NOT LOCKED AT ALL ANY MORE. v12.101 disabled
+# it because a typed rate SHADOWED the lines; they sum now, so there is
+# nothing to shadow and a dead control would be disabled for a conflict that
+# no longer exists. Jason, 2026-12-09: "lines i add should be on top of the
+# standard deduction line".
+eq("G4e the row's rate box carries no lock",
+   rr.count("myLines"), 0)
+ok("numIn('dedPct', own('dedPct'), false, '', caret)" in rr,
+   "G4e2 and it is plainly live rather than a dead ternary")
 # /!\ ONE SPELLING OVER BOTH HOSTS. The row pass puts the reason on the input
 # it builds; costingRenderOut writes over that title on every paint, so a
 # second spelling would be one sentence drifting between two renders.
-eq("G4f the reason is declared once and every host reads it",
-   js.count("COSTING_DED_LOCKED"), 4)
-ok("COSTING_DED_LOCKED : ''" in rr,
-   "G4f2 the row pass carries it rather than spelling its own")
+eq("G4f the lock reason is gone with the lock, not left standing",
+   js.count("COSTING_DED_LOCKED"), 0)
+ok("COSTING_DED_LOCKED" not in rr,
+   "G4f2 and the row pass does not spell one of its own")
 # /!\ AND IT SURVIVES THE PAINT THAT OWNS THIS TITLE. Without this the box
 # reported why it was dead for exactly one render - the v12.79 two-renders
 # trap, one control over.
-ok("del.disabled ? ' ' + COSTING_DED_LOCKED" in ro,
-   "G4g and the reason survives costingRenderOut (RULES.md #10)")
+ok("del.disabled" not in ro,
+   "G4g and costingRenderOut no longer paints a lock reason")
 # /!\ AND THE DEFAULTS PANEL LOCKS THE SAME BOX THE SAME WAY (hard rule #1).
 # `lock` is a REASON, not a flag, so it cannot be disabled without one.
 dfh = fn_flat("costingDefaultsHtml")
-ok("const lk = costingChanLines(ch);" in dfh and "lk ? COSTING_DED_LOCKED : null" in dfh,
-   "G4h the defaults box locks on the same predicate")
+ok("lk" not in dfh and "num(ch, 'dedPct', 58, null, lph)" in dfh,
+   "G4h the defaults box is live too, one concept one treatment")
 # v12.102 - /!\ AND IT SAYS WHAT IT IS CHARGING. Jason: "i've set fees for
 # amazon, but they don't show under the default deductions rollup." v12.101
 # blanked this box and gave it no placeholder, so an itemised default reported
 # its rate nowhere on the row.
-ok("lk ? COSTING_DED_LOCKED : null, lph" in dfh,
-   "G4h3 and a locked default shows the rate its lines make")
+# /!\ AND IT STILL SAYS WHAT A BLANK BOX WILL CHARGE. Jason, 2026-12-07:
+# "i've set fees for amazon, but they don't show under the default deductions
+# rollup." It is the WHOLE derived rate now, base and lines together.
+ok("const ld = costingDedPct(ch);" in dfh,
+   "G4h3 and the default's placeholder is the whole derived rate")
 ok("ld.flat > 0 ? " in dfh,
    "G4h4 with a flat line in the stack reading as a GAP, not a rate")
 ok("(lock ? ' disabled title=" in dfh and "((lock || ch[f] == null) ? '' : ch[f])" in dfh,
-   "G4h2 and a locked default shows its reason and no figure")
+   "G4h2 and num can still not be disabled without a reason")
 eq("G4b and no output cell renders it", rr.count("dedpct"), 0)
 # v12.102 - two: the box's id, and the accessor that decides whether the
 # figure is this route's own. One WRITER, which is what this protects.

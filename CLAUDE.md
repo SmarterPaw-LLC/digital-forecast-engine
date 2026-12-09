@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.126** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.127** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,96 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.127 - a named line is charged ON TOP of the standard deduction
+
+- **Jason, 2026-12-09:** *"the channel-specific costs are already there, but
+  for some reason when i add a new line cost it removes the selling cost
+  standard deduction that was already there"*
+- **Jason, 2026-12-09:** *"lines i add should be on top of the standard
+  deduction line"*
+- **Jason, 2026-12-09:** *"why is there a scroll bar here?"*
+- **Jason, 2026-12-09:** *"how many days are you going to keep sending me in
+  cicles?"*
+
+### /!\ ADDING A $0.10 FEE TOOK HIS CONTRIBUTION FROM 28.9% TO 50.1%
+On his own Chewy row - 22% standing allowance, our price $12.15, unit cost
+$5.968 - naming a `fulfillment fee` line **deleted the 22%**:
+
+| | selling cost | contribution |
+|---|---|---|
+| before the line | $2.6730 | $3.51 / **28.9%** |
+| after it, was | $0.1000 | $6.08 / **50.1%** |
+| after it, is | **$2.7730** | **$3.409 / 28.06%** |
+
+A cost went UP and the margin improved by 21 points. **`costingChanLineAdd`
+cleared `ch.dedPct`** and `costingDedSrcOf` returned `lines` ahead of
+everything else, so an itemisation REPLACED the base rate.
+
+- /!\ **v12.101 BUILT THAT ON PURPOSE AND IT WAS THE WRONG MODEL.** Its
+  reasoning - *"the lines are the itemisation; a typed rate is the shorthand
+  for not yet itemised"* - only holds where the lines are the WHOLE fee stack.
+  Chewy takes a measured 22% allowance **and** a fulfilment fee, and no
+  itemisation of the second says anything about the first.
+- **The rate is the base plus the route's own lines.** `costingDedBase` is the
+  old resolution - typed, Chewy's invoices, a marketplace gap, the standard
+  cost-out - and `costingChanLineDed` is what the named lines add.
+- /!\ **AND A BASE OF `terms` IS ALREADY WHOLE.** `costingChanStack` folds a
+  route's own lines in beside the standard five for that source, so adding
+  them again in `costingDedPct` would charge every one of them **twice**.
+  Driven: a 6% standard base plus a 5% Tolling line reads **11%**, not 16%.
+- /!\ **A MARKETPLACE WITH NO BASE STILL CHARGES ITS LINES ALONE.** Amazon
+  pays no cash discount or co-op, so falling through to the standard stack
+  would invent 11% (RULES.md #11). Driven: bare reads a **gap**, and
+  `+ Marketplace fees` reads **50%** off its two lines with no standard five
+  under it - unchanged from today.
+- /!\ **AND THE WATERFALL SHOWS BOTH OR THE PANEL DOES NOT ADD UP.** The base
+  is its own `Fees & deductions` row with the named lines under it, and the
+  `Selling cost` subtotal appears on the row COUNT rather than on a source
+  name. Driven: two rows summing to **$2.7730**, the row's own figure.
+
+### /!\ AND THE ITEMISATION LOCK LEAVES WITH THE SHADOWING IT GUARDED
+v12.101 disabled the rate box because the typed rate silently lost to the
+lines. They sum now, so **a disabled box would be dead for a conflict that no
+longer exists** - RULES.md #10 read forwards. `COSTING_DED_LOCKED`, both
+ternaries and the paint-time reason are **deleted, not left standing as dead
+branches**, and the defaults panel's placeholder became the WHOLE derived
+rate rather than only what its lines make.
+
+### The scrollbar was the 15-column table's, and the panel was riding it
+The expanded panel is a `colspan` cell, so it was stretched to the full table
+width and sat inside the scroll region. It is `position:sticky;left:0` at
+`width:max-content` now - it reads at the window's width and stays put while
+the columns beside it scroll. **The table still scrolls**, which is correct
+for fifteen columns.
+
+### Verification
+- `node --check` clean - the fourteen costing suites green
+  (160 / 104 / 179 / 137 / 155 / 119 / 69 / 105 / 71 / 136 / 95 / 51 / 45 / 20).
+- /!\ **AND NINE OF THEM THREW `ReferenceError: costingDedBase`** - RULES.md
+  #24. Both halves went into `tests/_costingcore.py`, one edit for nine
+  suites.
+- **Driven in the live page**: his own row keeping **22** after the line is
+  added with `dedPct` still on the route; the terms route at **6 -> 11%**; the
+  marketplace gap and its 50% preset; the waterfall's two sell rows summing to
+  the row's figure; the panel at `position: sticky` and **728px** rather than
+  the table's width; and all **seven** rate boxes live with their derived
+  placeholders.
+
+### /!\ AND FOUR v12.101 ASSERTIONS WERE RE-POINTED, NOT LOOSENED
+G4e/G4f/G4f2/G4g/G4h asserted the lock existed and that its reason was spelled
+once across both hosts. They assert it is **gone from both** - `rr.count` at
+0, `js.count` at 0 - plus that `num` still cannot be disabled without a
+reason, so the next lock cannot arrive without one. B4's origin sentence
+counts the lines rather than naming a source the route is on.
+
+### Still open
+- /!\ **A ROUTE CARRYING BOTH A SEEDED RATE AND A PRESET NOW CHARGES BOTH.**
+  Amazon seeds `dedPct: 15`; if a default route holds one and is then
+  itemised, the panel reads `15% + referral + FBA`. **That is visible on the
+  waterfall and one click to clear**, where v12.101's defect was invisible -
+  but it is a real sum nobody typed, and whether the seed should go is his
+  call.
+- Everything on the v12.126 list.
 ## v12.126 - the loaded product shows its photo
 
 - **Jason, 2026-12-09:** *"when a product is loaded in you might as well pull
