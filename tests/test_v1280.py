@@ -358,13 +358,28 @@ near("E3  tolling, $0.28/oz x 2.25 oz (row 18)", float(cell("Tolling") or 0), 0.
 near("E4  FG (row 22)", float(cell("FG (finished goods cost)") or 0), 0.71)
 near("E5  our price at a 55% retailer margin (row 15)",
      float(cell("Our price ($/unit) " + MDOT + " Pet specialty retail") or 0), 1.7955)
-near("E6  Selling cost (row 28)", float(cell("Selling cost", 2) or 0), 0.11)
+# v12.128 - /!\ THE ROW CARRIES THE DOLLARS NOW, NOT ONE RATE. The waterfall
+# is the ROUTE's own, and a route whose sell half mixes a % line with a $/unit
+# one has no single rate to put in that column. 11% of $1.7955 is the same
+# fact in the file's own value column, and the rate itself is still in the
+# Standard cost-out section, which is the section that is about rates.
+near("E6  Selling cost (row 28)", float(cell("Selling cost") or 0), 1.7955 * 0.11, 0.001)
+near("E6b and its rate is still carried, in the rate card",
+     float(cell("Selling cost (% of price)") or 0), 11.0)
 # v12.92 - row 29 is the after-deduction figure, so it is read off the
 # Contribution row now. E7b pins the TRUE GM the file gained beside it.
 near("E7  contribution per unit (row 29)",
      float(cell("Contribution $/u") or 0), 0.888)
+# v12.128 - /!\ AND IT IS NAMED AT THE PRICE IT WAS DERIVED AT. The label
+# read `at $3.99 MSRP` off the MSRP while the row was priced at the ROUTE's
+# $1.7955 - one figure named, another used. Matched on the prefix so the
+# assertion is about the arithmetic, not about the sentence.
+gmlab = next((p[1] for ln in lines for p in [next(csvrow(ln))]
+              if len(p) > 1 and p[1].startswith("GM $/u")), "")
+eq("E7b2 GM $/u is named at the route's own price",
+   gmlab, "GM $/u at $1.7955 " + MDOT + " Pet specialty retail")
 near("E7b and GM $/u is our price less unit cost",
-     float(cell("GM $/u at $3.99 MSRP") or 0), 1.7955 - 0.71, 0.001)
+     float(cell(gmlab) or 0), 1.7955 - 0.71, 0.001)
 near("E8  consumer price per oz (row 33)",
      float(cell("Consumer price ($/oz at MSRP)") or 0), 1.7733)
 near("E9  FG per oz (row 34)", float(cell("FG cost ($/oz)") or 0), 0.3156)

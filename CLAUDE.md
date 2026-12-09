@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.127** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.128** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,62 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.128 - the exported waterfall is the route's own
+
+- **Jason, 2026-12-09:** *"on the export, costs are exporting even if they are
+  not relevant"*
+
+### /!\ AND IT WAS WORSE THAN IRRELEVANT: THE FILE DID NOT ADD UP
+The section hard-coded `COSTING_TERM_LINES` and `costingTermsPct()`, so his
+Chewy row - on a measured allowance, not the standard cost-out - exported:
+
+    12  Cash discount        0.0000      <- not on this route
+    ...
+    17  Selling cost         0.0000      <- and neither is this
+    18  GM $/u at $25.99 MSRP  6.1820
+        Contribution $/u       3.4090    <- 2.7730 taken out of it, from nowhere
+
+A `Selling cost` of 0 two rows above a Contribution with **$2.7730** taken
+out of it. Now:
+
+    1  Unit cost (product_cogs.chewy_cogs)          5.9680
+    2  Fees & deductions                 0.2200     2.6730
+    3  fulfillment fee                   0.0082     0.1000
+    4  Selling cost                                 2.7730
+    5  GM $/u at $12.1500 . Chewy (1P)              6.1820
+
+- /!\ **AND THE UNIT HALF WAS WRONG THE SAME WAY.** A route costed on
+  `chewy_cogs` itemised card 2's **$1.9360** landed stack above a GM derived
+  from **$5.968**. `costingWfLines` is the ONE itemiser (the v12.38 rule) and
+  it decides both halves, so the file and the caret panel cannot disagree.
+- /!\ **A SUBTOTAL ONLY WHERE THERE ARE LINES TO SUB-TOTAL**, the panel's own
+  rule: one named figure IS its own subtotal (RULES.md #11).
+- /!\ **AND `at $25.99 MSRP` NAMED ONE FIGURE WHILE THE ARITHMETIC USED
+  ANOTHER.** The row is priced at the ROUTE's price. It says so, at `n4`, the
+  same precision the `Our price` row above it carries - a label rounding to
+  `$1.80` against a file saying `1.7955` is the same defect one decimal down.
+- **A route on the landed stack is unchanged**: it still itemises card 2 and
+  the standard five, because those ARE what it is charged. Driven.
+
+### Verification
+- `node --check` clean - the costing suites green (121 / 69 / 179 / 155 / 95).
+- **Driven in the live page** on his own figures: the Chewy export reading the
+  five rows above, `12.15 - 5.968 = 6.182` and `6.182 - 2.773 = 3.409` at
+  **28.06%**, with **no** standard-cost-out zeros; and a landed-stack route
+  still listing FOB / Inbound freight / Import duty over the five trade lines,
+  the unset ones reading **`not set`** rather than 0.
+- **E6/E7b re-pointed, not loosened.** E6 reads the selling cost out of the
+  file's own VALUE column (11% of $1.7955) and **E6b pins that the 11% rate is
+  still carried**, in the Standard cost-out section - the section that is
+  about rates. E7b matches the GM label on its prefix and **E7b2 pins the
+  whole sentence**, so the price in it cannot drift from the row again.
+
+### Still open
+- /!\ **THE `standard` SECTION STILL EXPORTS EVERY TRADE RATE**, including
+  ones no route on the product inherits. That section is the company-wide rate
+  card rather than this product's costs, which is why it is left alone - but
+  on a Chewy-only product it is five rows nobody on that product pays.
+- Everything on the v12.127 list.
 ## v12.127 - a named line is charged ON TOP of the standard deduction
 
 - **Jason, 2026-12-09:** *"the channel-specific costs are already there, but
