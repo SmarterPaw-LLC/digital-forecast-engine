@@ -99,6 +99,16 @@ CORE = "\n".join([
     # renderer. The SHIPPED one, with prodImgEl under it: a stand-in would
     # pass while the real pair threw (RULES.md #24).
     fn_flat("prodImgEl"), fn_flat("imgViewerOnclick"),
+    # v12.133 - costingOnProduct paints the COGS section too. The
+    # SHIPPED renderer and its two helpers, not a stand-in: a stub
+    # would pass while the real one threw (RULES.md #24).
+    "const COGS_DERIVED_INPUTS = " + "{ amazon_cogs: ['landed_cost'],"
+      " dtc_cogs: ['landed_cost'], chewy_cogs: ['landed_cost'] };",
+    "const COGS_OVERRIDE_TOL = 0.005;",
+    fn_flat("cogsDerived"),
+    fn_flat("cogsIsOverride"),
+    "const COGS_FIELD_META = [];",
+    fn_flat("costingCogsRender"),
     fn_flat("costingProdImgRender"),
     fn_flat("costingLineOutHtml"),
     fn_flat("costingLineOut"),
@@ -558,9 +568,15 @@ CALLERS = sorted(set(
     re.findall(r"[\r\n](?:async )?function (\w+)\(", js[:m.start()])[-1]
     for m in re.finditer(r"costingProductSel\(\)", js)
     if js[max(0, m.start() - 9):m.start()] != "function "))
+# v12.133 - the COGS section is keyed on the loaded product too: it reads
+# that product's COGS row and writes that product's COGS row.
 eq("G1b read only by the handlers that need a product", CALLERS,
-   ["costingInputs", "costingLineRemove", "costingLinesPreset",
+   ["costingCogsEdit", "costingCogsRender", "costingInputs",
+    "costingLineRemove", "costingLinesPreset",
     "costingLinesWrite", "costingOnProduct", "costingQuoteSave"])
+# /!\ AND NEITHER ACTS WITHOUT ONE (v10.19).
+for _f in ("costingCogsRender", "costingCogsEdit"):
+    ok("if (!mid)" in fn_flat(_f), "G1b2 %s needs a product" % _f)
 ok("costingProductSel()" in fn_flat("costingQuoteSave"),
    "G1c including the quote saver")
 # v12.122 - /!\ A THIRD TOUCHER, AND IT IS NAMED. costingSelectProductDeferred

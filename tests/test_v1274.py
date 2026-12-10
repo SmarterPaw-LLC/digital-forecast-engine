@@ -480,7 +480,12 @@ eq("G1e and the create path is gone from the file", js.count("costingSaveAsProdu
 quote_fn = fn_flat("costingSaveQuoteFields")
 ok("if (msrp != null) prod.msrp = msrp;" in quote_fn,
    "G2  a blank MSRP leaves products.msrp alone")
-ok("if (fg != null) {" in quote_fn, "G2b a blank FG leaves landed_cost alone")
+# v12.133 - /!\ THE QUOTE IS NOT THE ESTABLISHED COST. Jason:
+# "i don't want the costing tab to write to the COGS table, please
+# break this link - it is not 1:1." The rule is unchanged - absent
+# means untouched - and the field it holds for is quote_fg now.
+ok("if (fg != null) cogs.quote_fg = fg;" in quote_fn,
+   "G2b a blank FG leaves quote_fg alone")
 
 # /!\ A NEW PRODUCT CANNOT BE REFUSED HERE BECAUSE IT CANNOT BE STARTED HERE.
 # G3 pinned the title/brand refusal; the three fields it refused on are gone.
@@ -490,7 +495,19 @@ hint_g = re.search(r'<div class="field-hint" id="cst-prod-hint">([^<]*)</div>', 
 ok("Products page" in hint_g,
    "G3b and the hint says where a product is created now", hint_g)
 
-ok("cogs.landed_cost = fg" in quote_fn, "G4  FG lands on the landed_cost field")
+ok("cogs.quote_fg = fg" in quote_fn, "G4  FG lands on its OWN field")
+# /!\ AND THE COGS TABLE IS NOT WRITTEN FROM THIS TAB AT ALL.
+for _d in ("cogs.landed_cost", "cogs.amazon_cogs", "cogs.dtc_cogs",
+           "cogs.chewy_cogs"):
+    eq("G4b the quote save does not touch %s" % _d, quote_fn.count(_d), 0)
+ok("cogsDerived(" not in quote_fn,
+   "G4c nor re-derives a channel total behind the operator")
+# /!\ AND CHANGING COGS IS ITS OWN EDIT, which DOES re-derive (v12.97).
+cogs_ed = fn_flat("costingCogsEdit")
+ok("cogsDerived(next, k)" in cogs_ed,
+   "G4d a COGS edit re-derives the channel totals")
+ok("cogsIsOverride(prev, k)" in cogs_ed,
+   "G4e and leaves an overridden total where it is")
 ok("'pf-cb-landed'" in js and "'landed_cost'," in js,
    "G4b which is the block PF_COGS_BLOCKS maps to landed_cost")
 

@@ -418,7 +418,12 @@ eq("F2b reading the box through the one resolver", open_fn.count("costingInputs(
 quote_fn = fn_flat("costingSaveQuoteFields")
 ok("if (msrp != null) prod.msrp = msrp;" in quote_fn,
    "F3  a blank MSRP leaves products.msrp alone")
-ok("if (fg != null) {" in quote_fn, "F3b a blank FG leaves landed_cost alone")
+# v12.133 - /!\ THE QUOTE IS NOT THE ESTABLISHED COST. Jason:
+# "i don't want the costing tab to write to the COGS table, please
+# break this link - it is not 1:1." The rule is unchanged - absent
+# means untouched - and the field it holds for is quote_fg now.
+ok("if (fg != null) cogs.quote_fg = fg;" in quote_fn,
+   "F3b a blank FG leaves quote_fg alone")
 # /!\ AND IT HAS ONE CALLER, WHICH IS THE ON-CHANGE SAVER (v12.97). The button
 # is not a second write path - that is what F1d says, read from the other end.
 eq("F4  one declaration and one caller of the quote writer",

@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.132** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.133** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,84 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.133 - the quote is not the established cost
+
+- **Jason, 2026-12-10:** *"i don't want the costing tab to write to the COGS
+  table, please break this link - it is not 1:1. instead, add a section under
+  1 - product & cost that shows the COGS table values for this item, with a
+  note that these are based on generalized costs for established products.
+  these should be separate fields. Allow me to update the COGS values from the
+  costing page."*
+
+### /!\ SINCE v12.97 QUOTING A PRODUCT OVERWROTE THE COST STACK THE WHOLE APP READS
+`costingSaveQuoteFields` wrote the FG cost into `product_cogs.landed_cost`
+and then **re-derived `amazon_cogs` / `dtc_cogs` / `chewy_cogs` from it** -
+so typing a supplier quote on the Costing tab silently moved the COGS behind
+every channel P&L, Break-Even and margin surface in the app. v12.97 shipped
+that re-derivation as a SAFETY feature (a stale COGS is worse than a fresh
+one) and the premise was wrong: the two numbers are not the same number.
+
+| | |
+|---|---|
+| `product_cogs.quote_fg` | what this supplier quoted, for this run, on this tab |
+| `product_cogs.landed_cost` | the established landed cost every margin surface reads |
+
+**The Costing tab writes the first and only READS the second.** Driven: the
+quote save's `product_cogs` payload is now `['quote_fg']` and nothing else -
+no `landed_cost`, no derived totals.
+
+### `COGS on file` is a section on card 1, and it is editable
+All eleven fields, under *established per-unit costs, not this quote*:
+
+    LANDED   FULFILL AMZ  FULFILL CHWY  FULFILL DTC  OVRHD DTC  SHIPPING  PROD LABOR
+    AMZ COGS f   AMZ EU f   DTC COGS f   CHEWY COGS f
+
+- /!\ **A TOTAL IS NOT AN INPUT.** The three channel COGS are derived from
+  the blocks, so the box carries the derived figure as its **placeholder**
+  and a typed value is the override - the v12.84 idiom, and what lets
+  clearing it mean *go back to derived*. Driven: an overridden `Amz COGS`
+  shows **9.99** against a **1.5000** placeholder, so both are legible.
+- /!\ **AND v12.97'S RE-DERIVATION IS NOT DELETED, IT MOVED** to the edit
+  that should have had it. Changing a building block and leaving the totals
+  standing is a stale COGS on every margin surface; `cogsIsOverride` still
+  leaves an overridden total alone. Driven: `landed_cost` 3.74 -> 4.00 writes
+  **Amz 4.15 / DTC 6.90 / Chewy 4.10**, hand-checked.
+- /!\ **A 204 IS NOT A SAVE** (v12.60) - the upsert asks for its row back -
+  and a refused write says so on the section rather than leaving the boxes
+  describing a state nobody stored.
+
+### /!\ AND THE COLUMN NAMES LIVED ONLY IN THE GRID'S OWN HEADER MARKUP
+Eleven labels and their tooltips, hardcoded in one template literal. A second
+copy for this section is hard rule #1 in its exact shape, so
+`COGS_FIELD_META` is declared once and **the grid was converted in the same
+commit** (rule #5) - its header is `cogsHeadCells(thBlock, thTotal)` now.
+Driven: **11** cells, same labels, both style slots used.
+
+### Verification
+- `node --check` clean - the thirteen costing suites green.
+- /!\ **AND `kept` LEFT WITH THE DERIVATION IT COUNTED while a line below
+  still read it** - a live `ReferenceError` on every quote save, clean under
+  `node --check`. RULES.md #24, caught by grepping the symbol rather than by
+  running. `_costingQuoteKept` went with its only writer rather than standing
+  as dead state.
+- /!\ **AND `test_v1278` THREW `ReferenceError: costingCogsRender`** - same
+  rule. The shipped renderer and both COGS helpers were lifted, not stubbed.
+- **G2b/G4 re-pointed, not loosened**: the absent-means-untouched rule is
+  unchanged and now names `quote_fg`, plus **G4b/G4c**, which pin that the
+  quote save touches none of the four COGS fields, and **G4d/G4e**, that the
+  COGS edit is where the re-derivation lives.
+
+### Still open
+- /!\ **`supabase_v12_133_quote_fg.sql` HAS TO BE RUN.** Until it is, the
+  quote save will be refused on an unknown column. It carries every existing
+  quote across from `landed_cost`, scoped to rows that carry `cost_lines` so
+  it cannot invent a quote nobody made.
+- /!\ **AND THE FG BOX STILL FALLS BACK TO `landed_cost`** when `quote_fg`
+  is null, so a product costed before the split still reads. That is the
+  migration's job; the fallback is what keeps the tab working until it runs.
+- /!\ **`fob_cost` IS STILL WRITTEN** as the declared mirror of the `fob`
+  line (v12.79). It is the Costing tab's own column, not the COGS stack.
+- Everything on the v12.132 list.
 ## v12.132 - the workbook declares what each cell is
 
 - **Jason, 2026-12-10:** *"this isn't very readable. refer to the catnip
