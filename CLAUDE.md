@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.136** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.137** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,57 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.137 - the labels name the price the row actually used
+
+- **Jason, 2026-12-10:** *"the retailer % does not appear to be basing on
+  MAP"*
+
+### /!\ THE ARITHMETIC IS RIGHT AND SIX LABELS SAID OTHERWISE
+Driven on his own row - MSRP **9.99**, MAP **6.99**, our price **3.75**:
+
+| | |
+|---|---|
+| the column reads | **46.35%**, which is `1 - 3.75/6.99` - **off MAP** |
+| off MSRP it would read | 62.46% |
+
+So the figure was never wrong. **The tooltip he hovered was:**
+
+    was:  1 - Our price / (MSRP x (1 - distrib %))
+    is:   1 - Our price / (MAP x (1 - distrib %)), on the MSRP where there is no MAP
+
+v12.129 moved the base to MAP, converted every reader, and left the LABELS
+on the old one - hard rule #5, and **RULES.md #3 in its worst shape**: a
+tooltip whose whole job is the derivation, naming an input the row did not
+use. A page that reports a correct number under a wrong derivation is a page
+nobody can check, which is exactly what he did and why he was right to.
+
+**Six sites, one sweep** - `Retailer % act`, `Our price`, both basis tips
+(`we invoice` / `we sell`), the `Max cost by retailer margin` strip and the
+card-1 header, plus the model comment the file is built on.
+**`Retailer % tgt` was already correct**, so it is the wording the other five
+converge on (hard rule #4) rather than a sixth phrasing.
+
+- /!\ **AND THE VISIBLE LINE SAID `One MSRP`** over a card that prices off
+  MAP. It reads `One reference price` now.
+- /!\ **THE GAP NAMES WHAT IS MISSING.** It said *an MSRP and a price*, so a
+  product carrying a MAP and no MSRP was told to type an MSRP it does not
+  need (RULES.md #11). It names **either** price now.
+- /!\ **AND THE CELL NAMES THE BASE ITS OWN ROW USED** - *"off the MAP"* -
+  which a column header cannot, because it is one tooltip over every row.
+  That is v12.131's `baseFrom`, finally read by something the operator sees.
+
+### Verification
+- `node --check` clean - the costing suites green, `test_v1279` at **163**.
+- **Driven in the live page** on his own figures: the cell at **46.35%** with
+  its tooltip reading *"off the MAP"*, both header tips naming MAP first, and
+  `MSRP x (1 - ` appearing **nowhere** in the rendered page.
+- V1 walks the four old spellings and requires each at **zero**, so the next
+  label cannot arrive on the old base.
+
+### Still open
+- /!\ **THE EXPORT STILL DOES NOT SAY WHICH BASE A ROW USED** (v12.129). It
+  carries MSRP and the price; `baseFrom` is on screen only.
+- Everything on the v12.136 list.
 ## v12.136 - the Costing view uses the viewport, like the rest of the P&L
 
 - **Jason, 2026-12-10:** *"i have to scroll over to remove these channels.

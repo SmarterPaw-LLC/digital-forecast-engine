@@ -672,6 +672,29 @@ eq("H7c the chip and CLAUDE.md name the SAME release",
    chip.group(1) if chip else None, docv.group(1) if docv else None)
 ok("## v12.79 -" in doc, "H7d and THIS release still has its entry")
 
+# ---------------------------------------------------------------- v12.137
+# Jason, 2026-12-10: "the retailer % does not appear to be basing on MAP"
+# /!\ IT IS. THE LABELS SAID OTHERWISE. Driven on his own row - MSRP 9.99,
+# MAP 6.99, our price 3.75 - the column reads 46.35%, which is 1 - 3.75/6.99
+# off MAP; off MSRP it would be 62.46%. v12.129 converted the readers and
+# left six labels naming the old base, so the page told him the figure came
+# from a price it did not use. RULES.md #3: a tooltip's whole job is the
+# derivation, so naming the wrong input is the bug.
+for _bad in ("MSRP x (1 - retailer %)", "MSRP x (1 - distrib %)",
+             "IS the MSRP", "MSRP less the retailer margin"):
+    eq("V1  no label still derives off the MSRP alone: %s" % _bad,
+       s.count(_bad), 0)
+# /!\ AND THE GAP NAMES WHAT IS MISSING. A product carrying a MAP and no MSRP
+# must not be told to type an MSRP it does not need (RULES.md #11).
+eq("V2  the retailer-% gap names either price",
+   s.count("'an MSRP or MAP, and a price'"), 2)
+eq("V2b and the old one-price reason is gone",
+   s.count("'MSRP and a price'"), 0)
+# /!\ AND THE CELL NAMES THE BASE ITS OWN ROW USED, which the column header
+# cannot - it is one tooltip over every row (v12.131's `baseFrom`).
+ok("(r.baseFrom || 'reference price')" in s,
+   "V3  the cell says which of the two this row used")
+
 for stem in ("sheet", "quote", "alt", "edit", "migrate", "verify"):
     p = os.path.join(ROOT, "tests", "_v1279_%s.js" % stem)
     if os.path.exists(p):
