@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.133** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.134** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,42 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.134 - the ladder's top rung is the reference price
+
+- **Jason, 2026-12-10:** *"why are their two lines under gross margin when
+  only one channel has been added?"*
+
+The second line was never a channel - the ladder is a list of PRICES to
+compare, seeded from every route's price, then the reference price, then
+anything typed into `+ Price`. But v12.129 moved the row's base to MAP and
+**left this seeding the MSRP**, so on his own product:
+
+| | was | is |
+|---|---|---|
+| top rung | `$15.99 MSRP` | **`$14.99 MAP`** |
+| his route | `$7.20 Chewy (1P)` | unchanged |
+
+A rung at $15.99 is a price nobody sells at once a MAP of $14.99 exists -
+and it is the row he was looking at and could not account for.
+
+- **`costingBaseOf` is the one resolver** (v12.131) and its `from` is what
+  labels the rung, so the ladder cannot name one price and walk another.
+- /!\ **AND WITH NO MAP NOTHING MOVES.** Driven: `$15.99 MSRP` over
+  `$7.20 Chewy (1P)`, exactly as before.
+
+### Verification
+- `node --check` clean - the costing suites green.
+- **Driven in the live page** on his own figures: MSRP 15.99 / MAP 14.99 /
+  Chewy typed at 7.20 reading **`14.99 MAP`** over **`7.20 Chewy (1P)`**, and
+  the same product with the MAP cleared reading **`15.99 MSRP`**.
+- G4/G4b/G4c pin the seed, its label, and that the bare MSRP seed is gone.
+
+### Still open
+- /!\ **A ROUTELESS RUNG STILL FALLS THROUGH TO THE STANDARD COST-OUT**, so
+  the MAP rung shows a `Selling cost` of **$0.0000** while his standard rates
+  are zeroed - a margin nobody earns, flagged to him rather than changed. The
+  rates are his to restore (`\u21ba Reset rates`).
+- Everything on the v12.133 list.
 ## v12.133 - the quote is not the established cost
 
 - **Jason, 2026-12-10:** *"i don't want the costing tab to write to the COGS

@@ -534,6 +534,16 @@ eq("G2b no second spelling of the fallback",
 # derives the SAME figure the moment a MAP is set.
 ok("map: null" in fn_flat("costingLadderCalc"),
    "G3  the ladder clears the base its rung replaces")
+# v12.134 - /!\ AND THE RUNG IT SEEDS IS THE REFERENCE PRICE, not the MSRP.
+# v12.129 moved the row's base to MAP and left this on MSRP, so a product
+# with a MAP got a rung at a price nobody sells at - and a second row on a
+# product carrying one route, which is what Jason saw.
+LP = fn_flat("costingLadderPrices")
+ok("costingBaseOf(inp)" in LP, "G4  the ladder seeds the resolved base")
+ok("put(bse.v, bse.from)" in LP,
+   "G4b and the rung is labelled with which of the two it is")
+eq("G4c the MSRP is no longer seeded on its own",
+   LP.count("put(inp.msrp"), 0)
 
 # ======================================================================
 print("\nH. v12.132 - the workbook declares what each cell is")
