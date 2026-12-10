@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.131** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.132** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,65 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.132 - the workbook declares what each cell is
+
+- **Jason, 2026-12-10:** *"this isn't very readable. refer to the catnip
+  costing excel and try to match. no currency formatting, or formats to make
+  this understandable"*
+
+### /!\ THE WRITER WAS READING ITS OWN OUTPUT BACK AND GUESSING
+`costingXlsxCell` sniffed the model's pre-formatted text, counted the decimal
+places and wrote `#,##0.0000`. A decimal count is not a kind, so money, a
+rate and a carton count all arrived looking identical - and a rate column
+carried `1.1` ($/unit) beside `10` (% of goods) meaning different things.
+
+    was:  Retailer margin  0.5300    Fees & deductions  0.2200   GM %  47.83
+    is:   Retailer margin   53.0%    Fees & deductions   22.0%   GM %  51.4%
+
+`Cat_Treat_Costing.xlsx` - which this export's own header says it is laid out
+like - declares all three, and these are **its** formats, not new ones:
+
+| | |
+|---|---|
+| per-unit money | `$#,##0.000;($#,##0.000);"-"` |
+| a price | `$#,##0.00;($#,##0.00);"-"` |
+| a rate | `0.0%;(0.0%);"-"`, **stored as a fraction** |
+
+- /!\ **THE MODEL SAYS WHAT EACH CELL IS; THE WRITER FORMATS IT.** Every
+  `row()` carries a kinds array beside its values, so the file cannot be
+  derived from a second reading of its own text (the v12.38 rule). **H3b
+  pins one row push against one kinds push**, because a section drifting a
+  row out would format money as a percent all the way down.
+- /!\ **AND A PERCENT NUMBER IS NOT A FRACTION.** `pf` is already one
+  (`pc()`'s output); `pn` is divided at the cell. Without that split `47.83`
+  and `0.4783` both reach a cell meaning 47.8%.
+- /!\ **A COST LINE'S RATE IS FORMATTED ON ITS OWN BASIS** - `$/unit`,
+  `$/size` or `% of goods` - rather than all three as one thing.
+- **Widths are the reference's own**: 5 / 42 / 11 / 13.
+- /!\ **AND THE CSV IS BYTE-IDENTICAL.** The kinds ride beside the rows
+  rather than inside them, so nothing the CSV writer emits moved - no
+  assertion in any suite that reads the file had to be touched.
+
+### Verification
+- `node --check` clean - the eleven costing suites green.
+- /!\ **AND THE WORKBOOK WAS READ BACK OUT OF ITS OWN BUFFER**, not reasoned
+  about: widths **5 / 42 / 11 / 13**; `MSRP` at **15.99** under
+  `$#,##0.00`; `Retailer margin` at **0.53** and `Target GM %` at **0.4**
+  under `0.0%`; `Our price`, `Unit cost`, `Selling cost` and
+  `Contribution $/u` under `$#,##0.000`; and **`GM %` at 0.5141 under
+  `0.0%`** where it was a bare `51.41` beside money before.
+- Section H pins the three formats, the fraction/number split, the one-push
+  invariant and the per-basis rate.
+
+### Still open
+- /!\ **THE SUBTOTAL ROWS ARE NOT SHADED.** The reference greys `FG`,
+  `Selling cost` and the GM rows at `F2F2F2` bold; this writer still zebra-
+  bands every other row instead. The model has no "this row is a total" flag
+  and adding one is a row-by-row pass, so it is written down rather than
+  ridden in behind a formatting fix (the v12.55 rule).
+- /!\ **AND NOTHING IS A FORMULA.** Every cell is a value, so the workbook
+  does not recalculate when a rate in it is changed, unlike the reference.
+- Everything on the v12.131 list.
 ## v12.131 - one reference price, read by all three surfaces
 
 - **Jason, 2026-12-10:** *"the retailer % is being derived from MSRP and not

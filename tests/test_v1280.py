@@ -535,6 +535,38 @@ eq("G2b no second spelling of the fallback",
 ok("map: null" in fn_flat("costingLadderCalc"),
    "G3  the ladder clears the base its rung replaces")
 
+# ======================================================================
+print("\nH. v12.132 - the workbook declares what each cell is")
+# ======================================================================
+# /!\ THE WRITER WAS READING ITS OWN OUTPUT BACK. It sniffed "3.6520"
+# and wrote #,##0.0000 - a decimal count, not a kind - so money, a rate
+# and a carton count all arrived looking the same. Cat_Treat_Costing.xlsx
+# declares all three and this matches it.
+for _k, _f in [("m3", "$#,##0.000"), ("m2", "$#,##0.00"), ("pct", "0.0%")]:
+    ok(_f in js, "H1  the %s format is the reference workbook's" % _k)
+eq("H1b spelled once", js.count("const COSTING_XLSX_FMT = {"), 1)
+# /!\ A PERCENT IS STORED AS A FRACTION, which is what 0.0% formats. A
+# percent NUMBER is divided here, so 47.83 and 0.4783 cannot both land
+# in a cell meaning 47.8%.
+KIND = fn_flat("costingXlsxKind")
+ok("num / 100" in KIND, "H2  a percent number is divided to a fraction")
+ok("'pf'" in KIND and "'pn'" in KIND,
+   "H2b and the two are told apart rather than guessed")
+# /!\ EVERY ROW CARRIES ITS KINDS, or a section drifts one row out and
+# formats money as a percent all the way down.
+MOD = fn_flat("costingExportModel")
+ok("cur.fmts.push(kinds || KD)" in MOD, "H3  one kinds push per row")
+eq("H3b and one row push", MOD.count("cur.rows.push("), 1)
+ok("fmts: []" in MOD, "H3c a section starts with both empty")
+# /!\ AND A COST LINE'S RATE IS IN ITS OWN BASIS - a $/unit and a
+# % of goods in one column meaning different things is what 1.10 beside
+# 10 looked like.
+eq("H4  a line rate is formatted on its basis",
+   MOD.count("o.basis === 'pct' ? 'pn' : 'm'"), 2)
+# the reference workbook's own widths
+ok("{ width: 5 }, { width: 42 }, { width: 11 }, { width: 13 }"
+   in fn_flat("costingWriteXlsx"), "H5  the reference widths")
+
 ok(chip is not None, "F3  the version chip carries a real middot in markup")
 doc = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8", newline="").read()
 docv = re.search(r"current version \*\*v(\d+\.\d+)\*\*", doc)
