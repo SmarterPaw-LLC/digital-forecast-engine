@@ -545,6 +545,47 @@ ok("put(bse.v, bse.from)" in LP,
 eq("G4c the MSRP is no longer seeded on its own",
    LP.count("put(inp.msrp"), 0)
 
+# ---------------------------------------------------------------- v12.135
+# Jason: "it would be useful to see GM% here" and "the contribution on msrp
+# is not meaningful, as the selling costs are per channel".
+# /!\ A ROUTELESS RUNG HAS NO SELLING COST. v12.105 fell it through to the
+# standard cost-out, charging a wholesale trade stack against the price a
+# SHOPPER pays - so the rung read $0.0000 selling cost and a contribution
+# nobody earns. The GM half IS true of it: price less unit cost needs no
+# route at all.
+LR = fn_flat("costingLadderRender")
+ok("th('GM $/u'" in LR, "I1  the ladder shows GM $/u")
+ok("th('GM %'" in LR, "I1b and GM %")
+# nine columns: a raw <th> for Our price, seven th() and the x column;
+# nine <td>: the price cell, seven sty cells and the x cell.
+eq("I1c nine columns, head and body",
+   [LR.count("th('") + 1, LR.count("<td style=\"' + sty") + 2], [9, 9])
+ok('colspan="9"' in LR, "I1d and the empty state spans all nine")
+ok("const noCh = !o.ch;" in LR, "I2  a rung knows whether it has a route")
+eq("I2b and all four selling-cost cells gap on it", LR.count("noCh ? dash"), 4)
+# /!\ AND THE GM CELLS MUST NOT. They are the half that is still true.
+for _c in ("(r.gm == null ? gap : m4(r.gm))",
+           "(r.gmPct == null ? gap : r.gmPct.toFixed(1)"):
+    ok(_c in LR, "I2c the GM cell is not gapped by the route test")
+ok("noCh ? dash : (r.gm" not in LR, "I2d neither of them")
+# /!\ ONE SENTENCE, read by the tooltip and the file (rule 3a).
+eq("I3  the reason is spelled once",
+   js.count("const COSTING_LADDER_NOCH = "), 1)
+ok("esc2(COSTING_LADDER_NOCH)" in LR, "I3b the tooltip reads it")
+EM = fn_flat("costingExportModel")
+ok("noCh ? COSTING_LADDER_NOCH : null" in EM, "I3c and so does the export")
+# /!\ AND THE FILE IS IN THE SCREEN'S ORDER (RULES.md #12) - GM beside the
+# unit cost it comes off, the selling half after it.
+_lad = EM[EM.index("sect('ladder'"):]
+_i = [_lad.index("'%s'" % _l) for _l in
+      ("GM $/u", "GM %", "Selling cost", "Contribution $/u")]
+eq("I4  GM rows precede the selling half in the export", _i, sorted(_i))
+ok("na || (lr.dedDol" in EM, "I4b and a routeless rung exports the reason")
+# /!\ A REASON IS NOT A NUMBER, so it cannot carry a money format (v12.132).
+ok("na ? TXT : undefined" in EM, "I4c carried as text, not as money")
+ok(len("no route on this rung, so no fees or deductions apply") < 60,
+   "I5  and the sentence is short enough to sit in a cell")
+
 # ======================================================================
 print("\nH. v12.132 - the workbook declares what each cell is")
 # ======================================================================

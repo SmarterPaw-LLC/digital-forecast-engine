@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.134** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.135** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,72 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.135 - the ladder shows GM, and a routeless rung has no selling cost
+
+- **Jason, 2026-12-10:** *"it would be useful to see GM% here"*
+- **Jason, 2026-12-10:** *"and the contribution on msrp is not meaningful, as
+  the selling costs are per channel"*
+
+### /!\ TWO ASKS, ONE DEFECT - v12.105 CHARGED A TRADE STACK AT THE SHELF PRICE
+A rung with no route behind it fell through to the standard cost-out, which
+is what a WHOLESALE route inherits. Charging it against the price a SHOPPER
+pays is nobody's arithmetic, and with his standard rates zeroed it read as a
+margin nobody earns:
+
+| the MAP rung | was | is |
+|---|---|---|
+| `Selling cost` | `$0.0000` | **a gap, with its reason** |
+| `Contribution %` | **`82.1%`** | **a gap** |
+| `GM %` | not shown | **`80.9%`** |
+
+**The GM half IS true of that rung** - price less unit cost needs no route at
+all - which is why the answer to both of his sentences is the same change:
+show the margin that holds without a channel, gap the one that does not.
+
+    OUR PRICE         UNIT COST  GM $/U     GM %   SELLING COST  TOTAL COST  CONTRIB $/U  CONTRIB %
+    $14.99 MAP        $2.8600    $12.1300   80.9%  -             -           -            -
+    $7.20 Chewy (1P)  $2.8600    $4.3400    60.3%  $1.5840       $4.4440     $2.7560      38.3%
+
+- **`GM $/u` and `GM %` sit after `Unit cost`**, which is where the channel
+  table above and the waterfall panel both put them (hard rule #4). Nine
+  columns, head and body.
+- /!\ **A GAP IS A DASH WITH ITS REASON, NOT `not set`** (RULES.md #11).
+  `not set` means nobody typed a figure; this one is not a figure that
+  exists.
+- /!\ **AND A TYPED PRICE IS ROUTELESS TOO.** `+ Price` adds a rung with no
+  channel behind it, so the same sentence is true of it - which is the honest
+  answer to *which route would charge this?* rather than attributing it to
+  whichever route happens to be first.
+
+### The file says what the screen says (RULES.md #12), in the same order
+`GM $/u` / `GM %` moved above the selling half in the export too, and a
+routeless rung carries the reason in the value column rather than a figure
+the screen refuses to show.
+
+- /!\ **AND A REASON IS NOT A NUMBER**, so it rides as text rather than
+  under a money format (the v12.132 rule).
+- /!\ **THE SENTENCE WAS 110 CHARS AND THE FILE REPEATED IT FOUR TIMES PER
+  RUNG.** That is the UI-bloat rule in a spreadsheet, caught by reading the
+  generated section rather than the code. One **53-char** sentence, declared
+  once and read by the tooltip and the file both (rule 3a).
+
+### Verification
+- `node --check` clean - the costing suites green, `test_v1280` at **158**.
+- **Driven in the live page** on his own figures - MAP 14.99, Chewy at 7.20,
+  unit cost 2.86: the head and body both at **9** cells, the MAP rung at
+  `$12.1300 / 80.9%` over **four dashes**, and the Chewy rung complete at
+  `$4.3400 / 60.3% / $1.5840 / $4.4440 / $2.7560 / 38.3%` - hand-checked,
+  `7.20 x 0.22 = 1.584` and `7.20 - 4.444 = 2.756`.
+- **And it was looked at**, not only measured.
+- Section I pins the two columns, the four gapped cells, that the GM pair is
+  **not** gapped by the route test, the single sentence, and the export's row
+  order.
+
+### Still open
+- /!\ **HIS STANDARD RATES ARE STILL ZEROED**, so a wholesale route that
+  inherits them charges nothing. `\u21ba Reset rates` puts back 2 / 1 / 3 /
+  1 / 4, and that is his click.
+- Everything on the v12.134 list.
 ## v12.134 - the ladder's top rung is the reference price
 
 - **Jason, 2026-12-10:** *"why are their two lines under gross margin when
