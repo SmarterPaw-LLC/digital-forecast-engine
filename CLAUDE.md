@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.128** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.129** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,60 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.129 - the retailer margin is taken off MAP, not MSRP
+
+- **Jason, 2026-12-10:** *"i need another two additional dimensions on the
+  gross margin table - MSRP (filled in from above) and MAP. for discount
+  retailers, they will sell well below MSRP, and Chewy will often sell at the
+  minimum price. the retailer % needs to be based on MAP, not MSRP, but i need
+  to see both"*
+
+### /!\ THE MARGIN CHAIN WAS RUN OFF A PRICE NOBODY SELLS AT
+Chewy sells at the minimum advertised price daily and Amazon matches it, so a
+retailer margin taken off the MSRP overstates what we can invoice by the whole
+gap between the two. Driven, MSRP $25.99 / MAP $19.99 / Chewy at 53%:
+
+| | derived price | retailer % act at our $12.15 |
+|---|---|---|
+| off MSRP | $12.2153 | **53.25%** |
+| off MAP | **$9.3953** | **39.22%** |
+
+Fourteen points of retailer margin that was never there.
+
+- /!\ **MAP IS ONE FIGURE FOR THE PRODUCT, NOT A BOX PER ROUTE.** It is a
+  company policy price, so a second copy per route would be a second answer to
+  a question that has one. It is typed on card 1 beside MSRP and stored in
+  **`products.map_price`** - the column already existed, so there is no
+  migration.
+- /!\ **AND MSRP IS THE FALLBACK, NOT A GAP.** 0 of 551 active products carry
+  a MAP today, so gapping without one would empty the table on every product
+  in the catalog. `baseFrom` names which of the two the row used.
+- /!\ **A MARKETPLACE PRICES AT MAP TOO.** We are the seller on Amazon (3P)
+  and Shopify DTC, so our price IS the shelf price - which is MAP where one is
+  set. Driven: $19.99, not $25.99.
+- /!\ **AND BOTH COLUMNS ARE A GAP WHEN UNSET** (RULES.md #11). A product with
+  no MAP reads the dash and its reason, never `$0.00`.
+- /!\ **BOTH RETURN PATHS CARRY THE FIGURES**, the priced one and the gap one,
+  so the columns cannot be taken from a second reading (the v12.38 rule).
+
+### Verification
+- `node --check` clean - the thirteen costing suites green.
+- **Driven in the live page**: the header reading
+  `Channel | Basis | MSRP | MAP | Retailer % tgt | ...` at **17** cells with
+  the body row at **17**; `$25.99 / $19.99` on the row and the MAP cell going
+  to the **dash** with `MAP` as its reason when cleared; the marketplace route
+  pricing at **$19.99**; a product with neither reading `price: null` and
+  gapping on **MSRP**; and card 1 rendering four fields across.
+- **G1c re-pointed, not loosened** - 15 -> 17, plus **G1c2**, which pins MSRP
+  and MAP at columns 3 and 4 so the constant cannot be bumped without the
+  header moving with it.
+
+### Still open
+- /!\ **NO PRODUCT HAS A MAP YET.** The column is empty across all 551 active
+  products, so every row falls back to MSRP until one is typed.
+- /!\ **AND MAP IS NOT IN THE EXPORT.** The CSV carries the price the row
+  used; it does not say whether that price came off MAP or MSRP.
+- Everything on the v12.128 list.
 ## v12.128 - the exported waterfall is the route's own
 
 - **Jason, 2026-12-09:** *"on the export, costs are exporting even if they are

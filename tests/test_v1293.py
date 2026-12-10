@@ -479,7 +479,11 @@ print("\nG. The table the panel spans, and the cell the caret lives in")
 CHAN_COLS = int(re.search(r"const COSTING_CHAN_COLS = ([0-9]+);", js).group(1))
 eq("G1  the channel table declares its column count once",
    js.count("const COSTING_CHAN_COLS = %d;" % CHAN_COLS), 1)
-eq("G1c and it is 15 since v12.121", CHAN_COLS, 15)
+# v12.129 - /!\ MSRP AND MAP ARE THE REFERENCE PRICES THE ROW IS
+# DERIVED FROM, so they sit left of the retailer margins that are taken
+# off them. 15 -> 17, and G2/G3 require the header and the body to have
+# moved with it rather than the constant alone.
+eq("G1c and it is 17 since v12.129", CHAN_COLS, 17)
 eq("G1b and the defaults panel its own", js.count("const COSTING_DEF_COLS  = 7;"), 1)
 # /!\ ANCHORED INSIDE costingRenderRows, because the Unit cost card one panel
 # up builds its header the same way and would be counted instead.
@@ -487,6 +491,9 @@ rrh = fn_flat("costingRenderRows")
 rrh = rrh[rrh.index("head.innerHTML = '<tr>'"):]
 rrh = rrh[:rrh.index("</tr>';")]
 eq("G2  /!\\ the header really has that many cells", rrh.count("+ th("), CHAN_COLS)
+rrh_cols = [m.group(1) for m in re.finditer(r"\+ th\('([^']+)'", rrh)]
+eq("G1c2 MSRP and MAP are columns 3 and 4",
+   rrh_cols[2:4], ["MSRP", "MAP"])
 dfl = fn_flat("costingDefaultsHtml")
 eq("G2b and so does the defaults header", dfl.count("+ th("), 7)
 # /!\ SCOPED TO THE PANEL. Six other tables in the app legitimately span 12.
