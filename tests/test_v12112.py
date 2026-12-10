@@ -251,10 +251,28 @@ eq("D2b the box carries a datalist", ADD.count("list=\"cst-line-lib\""), 1)
 eq("D2c holding the WHOLE library", ADD.count("free.map("), 1)
 eq("D2d while the chips are its head", ADD.count("COSTING_LINE_LIB_CHIPS"), 1)
 # /!\ A CHIP FOR A LINE ALREADY IN THE LIST IS AN ADD THAT DOES NOTHING.
-ok("have.has(x.e.label.toLowerCase())" in ADD,
+# v12.130 - /!\ THE FILTER MOVED INTO costingLineOffer. Same guarantee,
+# named where it now lives - the renderer asks, it does not decide.
+OFFER = fn_flat("costingLineOffer")
+ok("have.has(k)" in OFFER,
    "D3  a line already in the list is not offered")
-ok("costingLines().map(l => l.label.toLowerCase())" in ADD,
+ok("costingLines().map(l => l.label.toLowerCase())" in OFFER,
    "D3b compared folded, so a capital cannot double it")
+# /!\ AND WHAT IS OFFERED IS THE CATALOG THIS PRODUCT IS NOT CARRYING.
+# v12.120 made the membership per product and left this control reading
+# v12.112's library, so a catalog line nobody had re-typed - FOB cost,
+# Jar/bottle, Label, Out Box, Material on his own SP-0683 - was offered
+# by nothing and could not be put back from this card.
+ok("costingLineCatalog().forEach" in OFFER,
+   "D3c the catalog is offered, not just the library")
+ok("costingLineLib().forEach" in OFFER,
+   "D3c2 and a name remembered after a company-wide removal still is")
+eq("D3d one way in", js.count("function costingLineAddOffer("), 1)
+eq("D3e and the library-only entry point is gone",
+   js.count("costingLineAddFromLib"), 0)
+# /!\ A FORGET IS DRAWN ONLY WHERE THERE IS SOMETHING TO FORGET
+# (RULES.md #10): a catalog line off this product has no library entry.
+ok("x.lib < 0 ?" in ADD, "D3f no dead forget on a catalog line")
 # it is `+ Add channel`'s own strip, not a second pattern (hard rule #1)
 CHAN = fn_flat("costingChanAddRender")
 for bit in ("display:flex;align-items:center;gap:6px;flex-wrap:wrap;",

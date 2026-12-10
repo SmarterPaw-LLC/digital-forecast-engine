@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.129** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.130** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,61 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.130 - the add strip offers the catalog, not the library
+
+- **Jason, 2026-12-10:** *"these other lines that have been added and should
+  be saved to the backend are not appearing when i add a line to the unit
+  cost"*
+
+### /!\ v12.120 SPLIT THE MEMBERSHIP OFF AND LEFT THIS CONTROL ON THE OLD HALF
+`costingLineAddRender` offered `costingLineLib()` - v12.112's memory of names
+that have been TYPED or REMOVED - minus `costingLines()`, which since v12.120
+is the catalog filtered by this product's keys. So a catalog line the product
+was not carrying appeared only if its name also happened to sit in the
+library. On his own SP-0683:
+
+| | |
+|---|---|
+| on the product | Labor, Freight |
+| in the catalog, off the product | FOB cost, Jar/bottle, Label, Out Box, Material, Estimate, Pack, Discount |
+| **actually offered** | **MDF Accrual, Discount, Pack, Estimate** |
+
+Five lines that exist, are stored, and had **no way back onto the product
+from this card**. That is hard rule #5 - v12.120 converted the readers and
+not the one control that re-adds a member.
+
+- **`costingLineOffer()` is the catalog this product is not carrying**, then
+  the library names that are in no catalog at all - a company-wide removal is
+  remembered nowhere else. Folded case-insensitively, so a name in both is
+  offered **once** (the v12.120 rule).
+- /!\ **AND ADDING ONE BACK REUSES THE CATALOG KEY.** `costingLinePush`
+  already finds an existing entry by label, so the catalog stays at its own
+  length and the line comes back **in catalog order** rather than appended.
+  Driven: 10 entries before, 10 after, `FOB cost` at the head of the product.
+- /!\ **A FORGET IS DRAWN ONLY WHERE THERE IS SOMETHING TO FORGET**
+  (RULES.md #10). A catalog line off this product has no library entry, and
+  taking it out of the CATALOG is the company-wide removal on the table row.
+  Driven: nine chips, **one** `x`.
+- /!\ **AND `costingLineAddFromLib` IS DELETED, NOT LEFT BESIDE IT** - a
+  second way in reading the other half is how the two drift (hard rule #1).
+
+### Verification
+- `node --check` clean - the twelve costing suites green.
+- **Driven in the live page on his own shape**: a product carrying Labor and
+  Freight against a ten-line catalog and a four-name library offering all
+  **nine** missing lines, eight from the catalog and `MDF Accrual` from the
+  library, with **no duplicate** for the three in both; the datalist carrying
+  the same nine; and `costingLineAddOffer(0)` putting `FOB cost` back with the
+  catalog **unchanged at 10**.
+- **D3/D3b re-pointed, not loosened** - the fold is asserted on
+  `costingLineOffer`, where it now lives - plus **D3c/D3c2**, which pin that
+  both halves are read, and **D3e**, that the old entry point is gone.
+
+### Still open
+- /!\ **THE CHIPS ARE STILL CAPPED AT 12** and the catalog now fills them
+  first, so a library-only name can fall off the head on a product carrying
+  few lines. The datalist beside them is the whole offer and is searchable.
+- Everything on the v12.129 list.
 ## v12.129 - the retailer margin is taken off MAP, not MSRP
 
 - **Jason, 2026-12-10:** *"i need another two additional dimensions on the
