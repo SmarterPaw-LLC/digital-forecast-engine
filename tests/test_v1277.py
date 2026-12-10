@@ -826,6 +826,23 @@ ok("add column if not exists fob_cost" in mig, "H5c product_cogs.fob_cost")
 ok("units_per_carton" not in mig, "H5d and no second units-per-carton column")
 ok("drop column" in mig, "H5e with a rollback beside it")
 
+
+# ---------------------------------------------------------------- v12.135b
+# Jason, 2026-12-10: "i have to scroll over to remove these channels. just
+# make the center pane wider here"
+# /!\ v7.12 TOOK THIS CAP OFF THE P&L PAGE AND PRICING KEPT ITS OWN COPY.
+# It was the only one of the six sub-views still capped, and it carries the
+# widest table in the app - seventeen columns whose last one is the remove x.
+_views = ("amazon", "shopify", "walmart", "chewy", "cogs", "pricing")
+for _v in _views:
+    _i = s.index('id="pnl-view-%s"' % _v)
+    _seg = s[_i:_i + 400]
+    ok("max-width:1" not in _seg,
+       "W1  the %s P&L view is not width-capped" % _v)
+eq("W1b and no px cap survives anywhere on the P&L page",
+   s[s.index('id="page-pnl"'):s.index('id="page-pnl"') + 200000]
+   .count("max-width:1200px"), 0)
+
 for stem in "bcdef":
     p = os.path.join(ROOT, "tests", "_v1277_%s.js" % stem)
     if os.path.exists(p):

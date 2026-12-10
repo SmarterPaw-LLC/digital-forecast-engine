@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.135** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.136** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,42 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.136 - the Costing view uses the viewport, like the rest of the P&L
+
+- **Jason, 2026-12-10:** *"i have to scroll over to remove these channels.
+  just make the center pane wider here"*
+
+### /!\ v7.12 TOOK THIS CAP OFF THE P&L PAGE AND THIS SUB-VIEW KEPT ITS OWN
+    <div id="pnl-view-pricing" ...>
+      <div style="max-width:1200px;margin:0 auto;padding:8px 0">
+
+Pricing was the **only one of the six** P&L sub-views still carrying a width
+cap - Amazon, Shopify, Walmart, Chewy and COGS have none - and it is the one
+holding the widest table in the app. v7.12's own note says why it went:
+*"the cap was leaving ~500px of unused whitespace on the right"*. A copy left
+behind by a sweep is hard rule #1 in its plainest form.
+
+| at his window | was | is |
+|---|---|---|
+| table wrap | **945px** | **1521px** at 1600 |
+| the remove `x` | off-screen | **on-screen**, no horizontal scroll |
+
+### Verification
+- `node --check` clean - the costing suites green, `test_v1277` at **186**.
+- **Driven in the live page at two widths**: at 1600 the table measures
+  `scrollWidth 1521` against a `1521` wrap - **no scroll at all** - with the
+  row's `x` ending at **1558**, inside the window.
+- **W1 walks all six sub-views** and requires none of them to carry a cap, so
+  the next one cannot arrive capped on its own.
+
+### Still open
+- /!\ **AT 1343px IT IS STILL ~80px SHORT.** The table needs **1346** against
+  a **1264** wrap there, so a narrower window still scrolls to reach the `x`.
+  The seventeenth column arrived with MSRP and MAP in v12.129. Making the `x`
+  column **sticky to the right** - the treatment the expanded panel already
+  has on the left (v12.127) - would put the control in reach at any width,
+  and that is his call rather than a silent second change.
+- Everything on the v12.135 list.
 ## v12.135 - the ladder shows GM, and a routeless rung has no selling cost
 
 - **Jason, 2026-12-10:** *"it would be useful to see GM% here"*
