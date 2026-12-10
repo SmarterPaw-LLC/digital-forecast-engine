@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.130** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.131** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,50 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.131 - one reference price, read by all three surfaces
+
+- **Jason, 2026-12-10:** *"the retailer % is being derived from MSRP and not
+  MAP"*
+
+### /!\ v12.129 SPELLED THE BASE INSIDE `costingRowCalc` AND TWO CALLERS MISSED IT
+The channel table was right - driven on MSRP $25.99 / MAP $19.99 / 60%
+retailer, it prices at **$7.996** off MAP, not $10.396 off MSRP. The two
+surfaces beside it were not:
+
+| | was | is |
+|---|---|---|
+| the price ladder, rungs at $5 / $10 / $25 | **$7.996 / $7.996 / $7.996** | **$2 / $4 / $10** |
+| the sensitivity strip at 55% | off MSRP | **$5.3973**, off MAP |
+
+- /!\ **AND THE LADDER WAS THE WORSE HALF.** `costingLadderCalc` forces its
+  rung in as the base - `Object.assign({}, i, { msrp: price })` - so a MAP
+  left on the clone **outranked the rung** and every rung derived the same
+  figure. A ladder whose rows are all identical is a control that answers
+  nothing. It clears `map` with the same assign (the v12.105 price-neutral
+  rule, one field over).
+- **`costingBaseOf(inp)` is the one resolver** - MAP where there is one, MSRP
+  otherwise, `{ v, from }` - and the row calc and the sensitivity strip both
+  ask it. A second spelling of *which price we work back from* is how three
+  figures on one card come from two bases (hard rule #1), and **G2b pins that
+  the inline walk appears zero times**.
+
+### Verification
+- `node --check` clean - the thirteen costing suites green.
+- /!\ **AND SEVEN OF THEM THREW `ReferenceError: costingBaseOf`** -
+  RULES.md #24. One edit to `tests/_costingcore.py`, lifting the shipped
+  function beside the row calc rather than a stand-in.
+- **Driven in the live page**: `costingBaseOf` reading `19.99 / MAP`; the row
+  at **$7.996**; the ladder at **three distinct** rungs; and the strip's 55%
+  cell at **$5.3973**, hand-checked against `19.99 x 0.45 x 0.60`.
+- New **section G** pins the single resolver, both readers, the absent second
+  spelling, and the ladder clearing the base its rung replaces.
+
+### Still open
+- /!\ **NO PRODUCT HAS A MAP YET**, so every row falls back to MSRP until one
+  is typed - and `Retailer % act` reads identical to `Retailer % tgt` on any
+  route with no typed or measured price, whichever base is used. That is the
+  v12.121 round-trip identity, not a fallback.
+- Everything on the v12.130 list.
 ## v12.130 - the add strip offers the catalog, not the library
 
 - **Jason, 2026-12-10:** *"these other lines that have been added and should

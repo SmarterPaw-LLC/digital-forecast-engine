@@ -513,6 +513,28 @@ for name in ("costingLineOut", "costingRenderLines", "costingPerSizeRender",
     ok(js.count(name + "(") >= 2, "F2b and something calls it: %s" % name)
 
 chip = re.search(r"v(\d+\.\d+) " + MDOT + r" (\d{4}-\d{2}-\d{2})", s)
+# ======================================================================
+print("\nG. v12.131 - one base, read by all three surfaces")
+# ======================================================================
+# /!\ v12.129 SPELLED THE MAP-THEN-MSRP WALK INSIDE costingRowCalc AND
+# THE TWO SURFACES THAT WALK A PRICE NEVER GOT IT. The ladder and the
+# sensitivity strip went on deriving off MSRP while the row beside them
+# derived off MAP - three figures on one card from two reference prices.
+BASE = fn_flat("costingBaseOf")
+eq("G1  the base is resolved once", js.count("function costingBaseOf("), 1)
+ok("'MAP'" in BASE and "'MSRP'" in BASE,
+   "G1b and it is MAP first, MSRP as the fallback")
+ok(BASE.index("map") < BASE.index("msrp"), "G1c in that order")
+for _f in ("costingRowCalc", "costingSensCalc"):
+    ok("costingBaseOf(" in fn_flat(_f), "G2  %s asks it" % _f)
+# /!\ AND NEITHER RE-SPELLS THE WALK (hard rule #1).
+eq("G2b no second spelling of the fallback",
+   js.count("haveMap ? map : msrp"), 0)
+# /!\ A RUNG OUTRANKS THE REFERENCE PRICE, or every rung on the ladder
+# derives the SAME figure the moment a MAP is set.
+ok("map: null" in fn_flat("costingLadderCalc"),
+   "G3  the ladder clears the base its rung replaces")
+
 ok(chip is not None, "F3  the version chip carries a real middot in markup")
 doc = io.open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8", newline="").read()
 docv = re.search(r"current version \*\*v(\d+\.\d+)\*\*", doc)

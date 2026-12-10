@@ -160,7 +160,10 @@ PICKER = NL.join([
 ])
 
 # ── the row: one calc behind all three costing surfaces ───────────────
-ROW = fns("costingCostFor", "costingTargetFor", "costingRowCalc")
+# v12.131 - costingBaseOf is the ONE resolver of which reference price the
+# row works back from (MAP, else MSRP). Lifted beside the row calc, not
+# stubbed - a stand-in would pass while the real one threw (RULES.md #24).
+ROW = fns("costingBaseOf", "costingCostFor", "costingTargetFor", "costingRowCalc")
 
 # ── the write, because costingSaveQuoteFields reads both (v12.108) ────
 # /!\ SEVEN SUITES LIFT THAT WRITER AND test_v1277 DRIVES IT. v12.108 gave it
