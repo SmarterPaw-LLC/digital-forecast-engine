@@ -131,7 +131,10 @@ eq("A5  /!\\ every onchange handler survived", len(re.findall(r'onchange="', VIE
 # v12.15 - 50: the Chewy Ads card gained its report link, which carries a
 # tooltip of its own. The guarantee is that nothing was LOST in the v11.81
 # move, so a deliberate addition is bumped rather than the check loosened.
-eq("A6  /!\\ every tooltip survived", len(re.findall(r'title="', VIEW)), 50)
+# v12.144 - 51: the Walmart Campaign x Day card gained its own Ad Center
+# link, same shape, same reason. Jason, 2026-12-11: "i don't have links for
+# these reports".
+eq("A6  /!\\ every tooltip survived", len(re.findall(r'title="', VIEW)), 51)
 eq("A7  /!\\ every status / last element survived",
    len(re.findall(r'id="(?:st|last)-[a-z0-9-]+"', VIEW)), 59)
 ok('id="f-newsku"' in VIEW,

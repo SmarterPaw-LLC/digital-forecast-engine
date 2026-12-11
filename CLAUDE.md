@@ -44,14 +44,14 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
-## v12.144 / v12.145 - the Campaign x Day card links its report, and says which one
+## v12.145 - the Campaign x Day card links its report, and says which one
 
 - **Jason, 2026-12-11:** *"i don't have links for these reports"*
 - then, with Ad Center open: the URL
 - then, with the export in hand: *"i don't think it is giving the correct
   dimensionality"*
 
-### The link (v12.144)
+### The link itself shipped as v12.144
 `advertising.walmart.com/sp/view/report/custom/advertiser/569516`, cloned off
 the Keywords card's own anchor rather than restyled - there are already
 nineteen hand-spelled source links on that page in **five styles and two
