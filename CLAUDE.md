@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.145** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.146** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,78 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.146 - the Ecom Sales card names Scintilla, which is where the export comes from
+
+- **Jason, 2026-12-11:** *"that is through scintilla, remember? we still need
+  to rebuild that one becasue it disappeared"*
+
+### /!\ THE CARD NAMED A SYSTEM THE EXPORT DOES NOT COME FROM
+    was:  Walmart Retail Link / Luminate -> Ecom Sales export (.csv)
+          Weekly . 1P / Retail Link  Cols: ...
+    is:   Walmart Luminate Scintilla -> Ecom Sales export (.csv)
+          Weekly . 1P / Scintilla    Cols: ...
+
+**The Walmart P&L tooltip two screens over already said Scintilla** - *"the
+Scintilla / Luminate Ecom Sales export"* - and so does the reconciliation
+tool's own comment, *"Walmart's Scintilla"*. One source, three names, with the
+wrong one on the card somebody stands in front of when they go looking for the
+file (rule 3a). Four sites on the card, two spellings each.
+
+### /!\ AND THE REPORT ITSELF IS GONE, SO THERE IS STILL NO URL
+This is why the link half of the ask cannot be closed: the Scintilla report
+has to be rebuilt before there is anything to point at. **The spec it has to
+be rebuilt to is `parseWalmartCSV`'s own column matcher**, read off the
+shipped function rather than off the card:
+
+| | matched on | |
+|---|---|---|
+| week | `calendar_week` / `calendar week` / `week` | **required** |
+| quantity | `quantity` / `qty` / `units` | **required** |
+| item | `walmart_item_number` / `item_number` / `item number`, **or** `item_name` / `item name` | **one of the two required** |
+| net sales | `net_sales` and the basis prefix | the basis is read off the header |
+| week start date | `week begin date` / `week start date` / `week ending date` / ... | optional, and **preferred** |
+| also kept | `product_name`, `vendor_number`, `item_description_2` | optional |
+
+- /!\ **ONE BASIS, NEVER BOTH.** `shipped_based_*` is what we SHIPPED IN and
+  `pos_*` / `sell_thru_*` is what customers bought OUT, and the matcher uses
+  `includes()`, so a file carrying both lands them in one column and nothing
+  downstream can tell them apart. Over one 13-week window they differ by
+  **2.2x on units**. The loaded 935 rows are one basis; a rebuild on the other
+  would be a different series under the same name.
+- /!\ **AND A REAL DATE COLUMN BEATS THE WEEK CODE** (v6.57).
+  `walmart_calendar_week` is an opaque `YYYYWW`, and `week_start` is computed
+  from it by convention when no date column is in the file.
+
+### /!\ AND THE LOADED DATA IS FIVE WEEKS STALE, WHICH FITS
+Read off the live table, no writes:
+
+| | |
+|---|---|
+| rows | **935** |
+| weeks | 2025-12-13 -> **2026-11-07** |
+| last uploaded | **2026-11-09** |
+
+Today is 2026-12-11, so the Walmart Ecom Sales series stops **five weeks**
+back - the gap the missing report leaves, visible in the data rather than
+inferred.
+
+### Verification
+- `node --check` clean - `test_v12144` at **26**, with C2b/C2c/C2d pinning
+  both spellings and requiring **zero** `Retail Link` left on that card.
+- The Walmart P&L tooltip is asserted **unchanged**, because it was already
+  right and this is the card converging on it (hard rule #4).
+
+### Still open
+- /!\ **THE SCINTILLA REPORT HAS TO BE REBUILT BEFORE IT CAN BE LINKED.**
+  The card names the system now and there is no URL until the report exists.
+- /!\ **AND THE SAVED CAMPAIGN x DAY REPORT SHARES ITS PAGE'S URL** - Jason
+  confirmed the address bar does not change when it is opened from the Saved
+  Reports rail, so v12.145's instructional label is as exact as that link
+  gets.
+- /!\ **SIX MORE CARDS CARRY NO SOURCE LINK**: FBA Shipments list CSV, both
+  Chewy sales cards, Shopify Inventory (legacy), the Digital Sales Tracker and
+  the Walmart Items Sold ledger.
+- Everything on the v12.145 list.
 ## v12.145 - the Campaign x Day card links its report, and says which one
 
 - **Jason, 2026-12-11:** *"i don't have links for these reports"*
