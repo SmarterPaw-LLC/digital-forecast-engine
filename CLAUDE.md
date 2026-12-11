@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.140** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.141** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,119 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.141 - the chart chooser is a descriptor, not a test for one tab
+
+- **Jason, 2026-12-11:** *"on pages with graphs and tables, i should have the
+  option to include them as we did on the units sold page"*
+
+### /!\ "AS WE DID ON THE UNITS SOLD PAGE" WAS REACHABLE ONLY BY BEING THAT PAGE
+Three hardcoded equality tests against one tab name decided the whole thing:
+
+    const showFormat  = tab === 'inventory' || tab === 'sales';
+    const xlsxTip     = tab === 'sales' ? '...' : '...';
+    const salesPicks  = tab === 'sales' ? salesExportPicks() : [];
+    ... else if (tab === 'sales') salesExportRun(mode, secScope(), fmtScope());
+
+A tab declares what it offers in **`EXPORT_TABS`** now and the dialog renders
+it, which is the same shape v12.139 put one level up on `exportCSV` - and for
+the same reason: **an if/else cannot be asked what it is missing.**
+
+| | |
+|---|---|
+| `label` | what the dialog calls the tab |
+| `xlsxTip` | declared means the Format box is offered, **and** is its Excel line |
+| `picks` | declared means the Sections box, from this tab's own list |
+| `rows` | declared means the row counts come from here, not from a branch |
+| `run` | declared means the dispatch; absent, it is `doExportCSV` |
+
+- /!\ **ONE TEST DECIDES THE FORMAT BOX, not a list beside a ternary.** A tab
+  that declares the Excel line is a tab that offers Excel, so the control and
+  the sentence describing it cannot drift apart.
+
+### The three writers lost Units Sold's names, because every tab needs them
+`salesWriteCsv` / `salesWriteXlsx` / `salesPickedSecs` are
+**`exportWriteCsv` / `exportWriteXlsx` / `exportPickedSecs`**, plus
+`exportRun(model, picks, fmt)` - the format fork, which was Units Sold's own
+three lines. `salesChartPng()` is **`exportChartPng(chart)`**: it read
+`salesLiveChart()` itself, so every other canvas in the app was out of reach
+of the one helper that knows a Chart.js canvas is **transparent** and has to
+be redrawn on the page's own `--surface`.
+
+### /!\ AND v12.140 SHIPPED `exportSimpleCsv` AS AN ELEVENTH ANCHOR
+`exportWriteCsv` had been spelling `csvEsc` + the BOM + `promptCsvName` + the
+anchor since v12.113. **The release whose whole point was to stop the copying
+added one copy**, because it looked for hand-rolled anchors and not for the
+writer that already existed. `exportSimpleCsv` is a one-section model now and
+there is a single anchor; `model.notes` is what carries the context line that
+fold would otherwise have dropped.
+
+### `exportChartSection(chart, what)` is a chart's numbers, off the chart
+- /!\ **IT READS WHAT IS DRAWN.** A series switched off from the legend is
+  not on the chart, so `isDatasetVisible` decides. Driven: a three-series
+  chart with one hidden exports **two** rows.
+- /!\ **AND A `{x, y}` POINT IS NOT A NUMBER.** Scatter and time-series
+  datasets carry objects; the `y` is taken, and a null `y` is a **gap**, not
+  a 0 (RULES.md #11).
+- **`_salesGrid` is NOT replaced by it.** Units Sold's grid is built from the
+  datasets the chart was handed and carries its own totals column and Total
+  row, which a generic reader cannot know about. This is for the thirteen
+  other canvases that have no grid of their own.
+
+### SEO Traffic is the first view through it, and it had three defects
+- /!\ **ITS OWN ESCAPER** - `const esc = (v) => ... /[",\n]/ ...`, the
+  eleventh copy of `csvEsc`, and the same regex-after-a-return shape that
+  broke the brace slicer in v12.138.
+- /!\ **NO BOM**, so a landing page carrying anything but ASCII arrived
+  mangled in Excel (the v12.87 rule).
+- /!\ **AND ITS OWN ROLL-UP LOOP, BYTE-IDENTICAL TO THE TABLE'S.** Ten lines,
+  written twice - `seoTrRenderPages` and the exporter beside it. Two roll-ups
+  of one table is how the file and the screen come to disagree about which
+  page earns the visit. **`seoTrPageRoll` is one, and the table was converted
+  in the same commit** (rule #5).
+
+It also gains an **Everything** option it never had: the old exporter wrote
+the filtered set and called it the file. `Filtered results (2 rows)` against
+`Every page (3 rows)`, and the context line names which of the two it is.
+
+### Verification
+- `node --check` clean - `test_v12140` at **118**, `test_v1141` at **49**.
+- **Driven in the live page**: the chart section reading **2 of 3 series**
+  with the hidden one gone, `{x, y}` points unwrapped and a null `y` **empty**;
+  the file's context lines leading, then `# Landing pages`, the table, a blank
+  line and `# Traffic chart data`; the pages table **alone with no banner** -
+  the file it always wrote - and the BOM read as bytes, **`EF BB BF`**;
+  `/pages/meowijuana` at **1000 / 760 / 595 / 13 / 1334.57** hand-checked
+  across two channels, and at **900 / ... / 1234.57** under the Organic
+  filter; a page carrying a comma **and** quotes surviving; a blank landing
+  page reading `(blank)`; nothing picked writing **nothing**.
+- **And the dialog, which is the ask**: `Tab: SEO Traffic` over three section
+  ticks and the Format box, the image tick **dead on CSV carrying its reason**,
+  alive on Excel, and an **unticked choice surviving a CSV/Excel round trip**.
+- **One section still writes `h1,h2` over `1,2`** - no banner, no blank line,
+  so nothing moved for Units Sold. Console clean.
+
+### /!\ AND FIVE SUITES PINNED THE OLD NAMES AND THE OLD GATES
+`test_v12113` E4/E4b/E5/E6/E6b asserted the three hardcoded tab tests as
+guarantees. **They read `EXPORT_TABS` now** - Units Sold offers Excel because
+it declares the line - plus **E4b2**, that one test decides it, and **E5b**,
+that the dispatch is the tab's own rather than an if/else on its name.
+`test_v1141` D4b moved onto `seoTrafficExportModel`, with **D4d** pinning
+that it groups through the table's roll-up and **D4e** that it builds a model
+rather than writing a file.
+
+### Still open
+- /!\ **TWELVE OTHER CANVASES STILL HAVE NO CHART OPTION.** The machinery is
+  general now and each is one `EXPORT_TABS` entry plus a model: the Amazon,
+  Shopify, Walmart and Chewy P&Ls, both Digital Sales views, Seasonality,
+  Inventory Planning, Chewy Forecasts and the ads strips.
+- /!\ **AND THE P&L VIEWS GO THROUGH `pnlExportScopeDialog`, NOT THIS ONE.**
+  Two dialogs for one act is hard rule #1, and folding them is its own
+  release rather than something ridden in behind a chart option.
+- /!\ **TEN VIEWS STILL HAVE NO EXPORTER AT ALL** - unchanged from v12.140.
+- /!\ **THE NINE REMAINING HAND-ROLLED WRITERS ARE NOT CONVERTED.**
+- /!\ **THE PICKS ARE STILL NOT REMEMBERED** (v12.87, v12.113, v12.114). The
+  dialog opens with everything ticked each time, on this tab too.
+- Everything on the v12.140 list.
 ## v12.140 - three of the thirteen gaps close, through one writer
 
 - **Jason, 2026-12-11:** *"every page and subpage should have an exporter. on
