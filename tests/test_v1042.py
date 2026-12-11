@@ -185,11 +185,14 @@ let e = chewyBreakevenEcon({
   wholesale: W, cogs: 1.00, standingPct: 24.5, listPrice: 8.99,
   spend: 4517.15, directSales: 19397.10, autoshipSales: 3289.12, directUnits: 2129 });
 near('contribution per unit', e.contribution, 2.60);
-near('BE ROAS = list / contribution', e.beRoas, 345.77, 0.5);
+near('BE ROAS = list / contribution', e.beRoas, 3.4577, 0.005);
 // ⚠ ACOS is the reciprocal of ROAS. Asserted as an identity, not a formula
 // copy — if either drifts this fails.
-near('BE ACOS is the reciprocal of BE ROAS', e.beAcos, 10000 / e.beRoas, 0.01);
-near('Actual ACOS is the reciprocal of Realised ROAS', e.actualAcos, 10000 / e.realisedRoas, 0.01);
+// v12.148 - the reciprocal identity is unchanged; only the ROAS side's scale
+// moved, so the bridging constant goes 10000 -> 100. BE ACOS itself is still
+// a percent and its asserted VALUE has not moved.
+near('BE ACOS is the reciprocal of BE ROAS', e.beAcos, 100 / e.beRoas, 0.01);
+near('Actual ACOS is the reciprocal of Realised ROAS', e.actualAcos, 100 / e.realisedRoas, 0.01);
 near('  and reads ~19.9% on this row', e.actualAcos, 19.91, 0.05);
 // The sign convention has to agree between the two tabs: clear of break-even
 // means headroom POSITIVE and actual ACOS BELOW break-even ACOS.

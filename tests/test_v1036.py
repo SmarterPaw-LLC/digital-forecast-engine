@@ -155,7 +155,7 @@ exp = fn('_writeChewyBreakevenCSV')   # v10.79 - writer split from the scope dia
 # by index rather than regex so no escape can be mangled.
 _i = js.index('const CHEWY_BE_COLUMNS = [')
 exp = exp + js[_i: js.index(chr(10) + '];', _i)]
-for col in ['break_even_roas_pct', 'contribution_per_unit', 'realised_roas_pct',
+for col in ['break_even_roas', 'contribution_per_unit', 'realised_roas',
             'autoship_actualized_sales', 'wholesale_per_each', 'data_gap']:
     ok(col in exp, '  CSV exports %s' % col)
 ok('RETAIL' in exp, '  CSV context line names direct_sales as RETAIL')
@@ -234,18 +234,23 @@ ECON
 //   net to us     = 4.50 x 0.77           = 3.465
 //   contribution  = 3.465 - 1.00          = 2.465
 //   list price    = 9.99
-//   BE ROAS       = 9.99 / 2.465          = 405.3%
+//   BE ROAS       = 9.99 / 2.465          = 4.053x
 const base = { wholesale: 4.50, cogs: 1.00, standingPct: 23, listPrice: 9.99 };
 let e = chewyBreakevenEcon(Object.assign({}, base, { spend: 100, directSales: 500, autoshipSales: 0 }));
 near('net to us = wholesale x (1 - allowances)', e.net, 3.465);
 near('contribution = net - cogs', e.contribution, 2.465);
-near('BE ROAS = list / contribution', e.beRoas, 405.274, 0.01);
-near('direct ROAS = direct / spend', e.directRoas, 500);
+// v12.148 - /!\ ROAS IS A MULTIPLE NOW, NOT A PERCENT. The Chewy panel was
+// the one surface in the app multiplying by 100, so Chewy Ads read 4.56x
+// while Chewy Break-Even read 456% one click apart. Every expectation below
+// is the SAME arithmetic divided by 100 - re-pointed onto the new basis, not
+// loosened. The ACOS figures are untouched: an ACOS is a percent.
+near('BE ROAS = list / contribution', e.beRoas, 4.05274, 0.0001);
+near('direct ROAS = direct / spend', e.directRoas, 5);
 // 500% is +94.7 pts over the 405.3% break-even, but that is only 1.23x BE —
 // inside the 1.25x "tight" band. Worth asserting: a 94-point cushion LOOKS
 // comfortable and the band deliberately says otherwise.
-t('500% vs a 405% break-even reads TIGHT, not clear', e.verdict, 'tight');
-near('headroom = realised - BE, in points', e.headroom, 94.726, 0.01);
+t('5.00x vs a 4.05x break-even reads TIGHT, not clear', e.verdict, 'tight');
+near('headroom = realised - BE, as a multiple', e.headroom, 0.94726, 0.0001);
 e = chewyBreakevenEcon(Object.assign({}, base, { spend: 100, directSales: 900, autoshipSales: 0 }));
 t('900% is comfortably clear', e.verdict, 'clear');
 
@@ -260,9 +265,9 @@ t('  and reads as tight, not clear', e.verdict, 'tight');
 
 // Autoship is what keeps a subscription-heavy SKU from being condemned.
 e = chewyBreakevenEcon(Object.assign({}, base, { spend: 100, directSales: 300, autoshipSales: 250 }));
-near('realised ROAS folds in autoship', e.realisedRoas, 550);
-near('  while direct ROAS does not', e.directRoas, 300);
-t('direct alone would read as losing', 300 < e.beRoas, true);
+near('realised ROAS folds in autoship', e.realisedRoas, 5.5);
+near('  while direct ROAS does not', e.directRoas, 3);
+t('direct alone would read as losing', 3 < e.beRoas, true);
 t('  but realised clears it', e.verdict, 'clear');
 
 // Verdict boundaries: < BE losing, < 1.25x BE tight, else clear.
@@ -279,7 +284,7 @@ e = chewyBreakevenEcon({ wholesale: 1.20, cogs: 1.00, standingPct: 23, listPrice
                          spend: 100, directSales: 5000, autoshipSales: 0 });
 t('contribution <= 0 -> verdict never', e.verdict, 'never');
 t('  and BE ROAS is null, not a giant number', e.beRoas, null);
-t('  even on an enormous realised ROAS', e.realisedRoas > 4000, true);
+t('  even on an enormous realised ROAS', e.realisedRoas > 40, true);
 
 // Degenerate shapes must not fabricate a verdict.
 e = chewyBreakevenEcon({ wholesale: 4.5, cogs: 1, standingPct: 23, listPrice: 9.99,
@@ -290,7 +295,7 @@ e = chewyBreakevenEcon({ wholesale: null, cogs: 1, standingPct: 23, listPrice: 9
                          spend: 100, directSales: 500 });
 t('no wholesale -> null contribution', e.contribution, null);
 t('  and null BE ROAS', e.beRoas, null);
-t('  but realised ROAS still computes', e.realisedRoas, 500);
+t('  but realised ROAS still computes', e.realisedRoas, 5);
 e = chewyBreakevenEcon({ wholesale: 4.5, cogs: null, standingPct: 23, listPrice: 9.99,
                          spend: 100, directSales: 500 });
 t('no COGS -> null contribution', e.contribution, null);

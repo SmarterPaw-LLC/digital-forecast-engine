@@ -87,8 +87,9 @@ LTV_COLS = [
     ('attachPct',       'Autoship Attach %', 'autoship_attach_pct'),
     ('ltvMult',         'LTV mult',          'ltv_multiplier'),
     ('ltvContribution', 'LTV GM $/u',        'ltv_contribution_per_unit'),
-    ('beRoasLtv',       'BE ROAS (LTV)',     'break_even_roas_ltv_pct'),
-    ('headroomLtv',     'LTV Headroom',      'headroom_ltv_pts'),
+    # v12.148 - both on the multiple basis now.
+    ('beRoasLtv',       'BE ROAS (LTV)',     'break_even_roas_ltv'),
+    ('headroomLtv',     'LTV Headroom',      'headroom_ltv_roas_x'),
 ]
 for key, label, csvname in LTV_COLS:
     ok("{ key: '%s'" % key in BE, 'A  %s is a registry column' % key)
@@ -212,7 +213,7 @@ ECON
 //   attach 0.12, ltvOrders 1.17, unitsPerOrder 1.14
 //   multiplier   = 1 + 0.12 x 0.17 x 1.14  = 1.023256
 //   LTV GM/u     = 2.3075 x 1.023256       = 2.36117
-//   BE ROAS LTV  = 9.99 / 2.36117          = 423.1%
+//   BE ROAS LTV  = 9.99 / 2.36117          = 4.231x
 const base = {
   wholesale: 4.50, cogs: 1.00, standingPct: 26.5, listPrice: 9.99,
   spend: 100, directSales: 500, autoshipSales: 0,
@@ -225,15 +226,17 @@ near('contribution (first purchase) = net - cogs', e.contribution, 2.3075);
 near('attach rate = signups / ad units', e.attachRate, 0.12);
 near('ltv multiplier = 1 + attach x (orders-1) x units/order', e.ltvMult, 1.023256, 1e-5);
 near('LTV contribution = contribution x multiplier', e.ltvContribution, 2.36117, 1e-4);
-near('BE ROAS (first purchase)', e.beRoas, 432.94, 0.05);
-near('BE ROAS (LTV)', e.beRoasLtv, 423.10, 0.05);
+// v12.148 - /!\ ROAS IS A MULTIPLE NOW. The same arithmetic, divided by
+// 100 - re-pointed onto the new basis, not loosened.
+near('BE ROAS (first purchase)', e.beRoas, 4.3294, 0.0005);
+near('BE ROAS (LTV)', e.beRoasLtv, 4.2310, 0.0005);
 t('BE ROAS (LTV) is at or below the first-purchase BE ROAS', e.beRoasLtv <= e.beRoas, true);
 
 // ⚠ THE INVARIANT: the multiplier moves the BAR, never the realised side.
-near('realised ROAS is NOT multiplied', e.realisedRoas, 500);
+near('realised ROAS is NOT multiplied', e.realisedRoas, 5);
 t('realised sales are NOT multiplied', e.realisedSales, 500);
-near('LTV headroom = realised - BE(LTV)', e.headroomLtv, 500 - 423.10, 0.05);
-near('first-purchase headroom is unchanged', e.headroom, 500 - 432.94, 0.05);
+near('LTV headroom = realised - BE(LTV)', e.headroomLtv, 5 - 4.2310, 0.0005);
+near('first-purchase headroom is unchanged', e.headroom, 5 - 4.3294, 0.0005);
 
 // ── ltvOrders = 1 means "no recurring", so the lens is OFF by identity.
 e = chewyBreakevenEcon(Object.assign({}, base, { ltvOrders: 1 }));

@@ -277,7 +277,8 @@ for label, val, src in [
 
 ok('$3.0000' in h, 'net-to-us is shown ($4.00 x (1 - 25%))')
 ok('$2.0000' in h, 'GM $/u is shown (net - COGS)')
-ok('449.5%' in h,  'BE ROAS is shown')
+# v12.148 - the same bar, as a multiple.
+ok('4.49x' in h or '4.50x' in h, 'BE ROAS is shown', h if ('4.49x' not in h and '4.50x' not in h) else None)
 ok('wholesale x (1 - allowances)' in h, 'the net-to-us formula is named')
 ok('net to us - COGS' in h, 'the contribution formula is named')
 ok('BE ROAS = list' in h, 'the BE ROAS formula is named')

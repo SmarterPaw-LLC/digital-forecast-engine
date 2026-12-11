@@ -423,8 +423,10 @@ ok(be_cols == len(be_csv),
 for _k, _csvname in [('attachPct', 'autoship_attach_pct'),
                      ('ltvMult', 'ltv_multiplier'),
                      ('ltvContribution', 'ltv_contribution_per_unit'),
-                     ('beRoasLtv', 'break_even_roas_ltv_pct'),
-                     ('headroomLtv', 'headroom_ltv_pts')]:
+                     # v12.148 - a ROAS is a multiple, so neither column is
+                     # named a percent and the headroom is not in points.
+                     ('beRoasLtv', 'break_even_roas_ltv'),
+                     ('headroomLtv', 'headroom_ltv_roas_x')]:
     ok("{ key: '%s'" % _k in _be_body, 'B3-ltv  %s is a registry column' % _k)
     ok(_csvname in be_csv, 'B3-ltv  %s exports as %s' % (_k, _csvname))
 
