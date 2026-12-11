@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.139** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.140** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,110 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.140 - three of the thirteen gaps close, through one writer
+
+- **Jason, 2026-12-11:** *"every page and subpage should have an exporter. on
+  pages with graphs and tables, i should have the option to include them as we
+  did on the units sold page"*
+
+v12.139 gave every view a registry entry and left thirteen naming themselves
+as a gap. This release closes **SEO Keywords, FBA Shipments and Upload
+History**, and the registry's own count is what says so: **37 run, 10 gap.**
+
+### /!\ THE FILE ALREADY HELD TEN HAND-ROLLED BLOB ANCHORS
+Each one spells `csvEsc`, the BOM, `promptCsvName` and an anchor. Three more
+is hard rule #1 in its exact shape - and v12.138 is the receipt for what a
+hand-rolled copy costs, where an inline escaper's regex literal after `return`
+broke the brace slicer every Walmart suite uses. `exportSimpleCsv` spells the
+four **once** and the new exporters supply a header, rows and the line that
+says what the file is of.
+
+- /!\ **A CANCELLED NAME WRITES NOTHING.** `promptCsvName` returns `null` on
+  cancel, so the test is `=== null` - a falsy test would also swallow the
+  empty string.
+- **A3 forbids all four** in each new exporter, so an eleventh anchor cannot
+  arrive beside the writer.
+
+### /!\ AND THE SEO COLUMN LIST LIVED INSIDE THE RENDERER
+`renderSeoKeywords` declared its own `COLS`, so the exporter below it would
+have been a **second list free to drift from the one on screen**.
+`SEO_KW_COLUMNS` is declared once, the table reads it, and the file's header
+is built from its `csv` names.
+
+    keyword, impressions, clicks, ctr_pct, avg_position, pos_change,
+    impr_change, is_new
+
+- /!\ **THE FILE CARRIES EVERY ROW, NOT THE 500 THE TABLE DRAWS.** The cap is
+  a display cap and a file that silently stopped at it is a different answer to
+  the same question. Driven: **505 rows in, 500 drawn, 505 in the file**, and
+  the header line says so.
+- /!\ **AND `new` IS ITS OWN COLUMN.** The screen prints it in the Pos change
+  cell; a column holding both a number and the word `new` is not a numeric
+  column, so the gap stays a gap and the fact rides beside it (RULES.md #11).
+- /!\ **WITH NO COMPARISON SNAPSHOT NOTHING IS NEW** - `!!(seoCompareMap &&
+  !prev)`, the shipped expression. The first node stand-in wrote `!prev`,
+  which called every row new on an uncompared pull; it passed until the
+  expectation was checked against the page.
+- `pos_change` is **positive when the query moved UP**, which the header line
+  states because the sign is flipped on purpose.
+
+### FBA Shipments is the shipment grain, and its brand is the screen's
+- /!\ **`shipGroupBrand` IS THE SHIPPED PREDICATE.** Deriving the brand again
+  in the exporter is how a file reads `Meowijuana` under a row the screen calls
+  `MIXED`. Driven on all four shapes - one brand, MIXED, a manual summary tag,
+  and untagged - the file and `shipGroupBrand` agreeing on every one.
+- /!\ **A SHIPMENT WITH NO LIST-CSV SUMMARY LEAVES BOTH COUNTS EMPTY.** A `0`
+  there would say Amazon located nothing (RULES.md #11).
+- /!\ **THE LINE ITEMS ARE NOT IN IT.** The table's rows are shipments and its
+  expanded panel is the per-SKU detail; one file holding both would be two
+  tables under one header. `sku_count` is what is behind each row.
+
+### Upload History names the source it is of
+The view is one source at a time, so the header line carries the label **and**
+the table name, what the date range is of (it differs per source), and whether
+the 5,000-row scan hit its cap - a file that did not say which source it was
+of is unreadable a week later.
+
+### Each export reads what was DRAWN
+`fbaShipExportRows` is set inside `renderFbaShipmentsTbl` **after the sort**,
+beside the untagged list the bulk-brand button already keeps;
+`uhExportSessions` is set in `loadUploadHistory` from the grouped sessions.
+Never a second filter pass (the v12.38 rule), and an empty cache **refuses by
+name** rather than writing an empty file.
+
+### Verification
+- `node --check` clean - new `tests/test_v12140.py` (**113**).
+- **Driven in the live page**: the SEO head still reading its seven labels off
+  the hoisted list; `9.9 - 8.42` arriving as **`1.5`** with `impr_change`
+  **2000**; a query carrying a comma **and** embedded quotes surviving as
+  `"Unpriced ""Comma, Query"""`; a null position gapping its two change cells;
+  **505 rows in the file against 500 drawn** and the count line reading
+  `505 queries (showing top 500)`; the FBA brand column agreeing with
+  `shipGroupBrand` on four shapes; the no-summary row's three cells **empty**;
+  the BOM read as bytes, **`EF BB BF`**; and all three empty caches refusing
+  by name with **zero** blobs written. Console clean.
+- /!\ **AND THE SUITE'S FIRST RUN DECODED THE BOM AS THREE LATIN-1
+  CHARACTERS.** `subprocess.run(text=True)` uses the Windows locale codepage,
+  so node's UTF-8 came back as three characters. `encoding='utf-8'` - the
+  harness was wrong, not the file.
+- **C2d names all ten remaining gaps**, so one closed quietly in the wrong
+  place cannot keep the total right.
+
+### Still open
+- /!\ **TEN VIEWS STILL HAVE NO EXPORTER**: Data Uploads, both Digital Sales
+  views, Settings, Amazon Diagnostics, Amazon Opportunities, Amazon Ads
+  Uploads, and the three Costing modes (New Product Launch, Bulk-Pack,
+  Chewy 1P).
+- /!\ **AND THE CHART-SECTION CHOOSER IS STILL UNITS SOLD'S ALONE.** Fourteen
+  views carry a canvas; nothing in this release touches that half of his
+  sentence.
+- /!\ **THE TEN EXISTING HAND-ROLLED WRITERS ARE NOT CONVERTED.**
+  `exportSimpleCsv` is used by the three new exporters only. Converting the
+  ten is a per-view read against the file each one currently writes, and it is
+  not ridden in behind closing gaps he is waiting on (the v12.55 rule).
+- /!\ **FBA SHIPMENTS CANNOT EXPORT ITS LINE ITEMS**, which is the natural
+  second section once the chooser is general.
+- Everything on the v12.139 list.
 ## v12.139 - one registry of every view the export button can be pressed on
 
 - **Jason, 2026-12-11:** *"every page and subpage should have an exporter. on
@@ -70,10 +174,14 @@ times** - v10.11 (Chewy), v12.64 (Seasonality), v12.74 (Costing), v12.138
     'pnl/walmart/cost': { label: '... Cost to Walmart', run: () => downloadWalmartCostCSV() },
     'seo/keywords':     { label: '... SEO Keywords',    gap: 1 },
 
-- **36 views run a real exporter, 11 name themselves as a gap.** Five of the
-  36 had a working exporter sitting on a local button and no way to reach it
+- **34 views run a real exporter, 13 name themselves as a gap.** Five of the
+  34 had a working exporter sitting on a local button and no way to reach it
   from the top bar: **Amazon Reorder, Break-Even, Fees, Growth Model and Ad
   Activity**.
+  - /!\ **THIS ENTRY SHIPPED SAYING 36 / 11, COUNTED BY HAND.** The registry
+    held 34 / 13 - `settings` and `pnl/pricing/chewy` were left off the gap
+    list. `test_v12140` C2/C2b/C2c read both counts off the file and C2d names
+    every remaining gap, so the two cannot drift again.
 - /!\ **AN UNREGISTERED VIEW NAMES ITSELF** rather than writing a file. A
   silent fall-through is the one outcome nobody can tell from a correct
   export until they open it.
@@ -112,12 +220,10 @@ view's writer - plus, where the old spelling could come back, a count of zero.
   a key of their own, and that none of those entries names the Amazon writer.
 
 ### Still open
-- /!\ **ELEVEN VIEWS STILL HAVE NO EXPORTER**, which is the half of his
-  sentence this release does not close: FBA Shipments, Data Uploads, Upload
-  History, SEO Keywords, both Digital Sales views, Amazon Diagnostics,
-  Amazon Opportunities, Amazon Ads Uploads, and the three Costing modes
-  (New Product Launch, Bulk-Pack, Chewy 1P). They say so now instead of
-  writing another page's file; each needs its own row shape.
+- /!\ **THIRTEEN VIEWS STILL HAVE NO EXPORTER**, which is the half of his
+  sentence this release does not close. They say so now instead of writing
+  another page's file; each needs its own row shape. **v12.140 closes three
+  and ten are left.**
 - /!\ **AND THE CHART-SECTION CHOOSER IS STILL UNITS SOLD'S ALONE.** Fourteen
   other views carry a canvas. `salesExportModel` / `salesWriteCsv` /
   `salesWriteXlsx` are already generic over `{ sections, png }`, and
