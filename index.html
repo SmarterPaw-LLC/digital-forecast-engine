@@ -51025,7 +51025,11 @@ function downloadWalmartCostCSV() {
 function _writeWalmartCostCSV(rows) {
   if (!rows || !rows.length) { alert('No Cost to Walmart rows to export.'); return; }
   const x = walmartCostExport || {};
-  const esc = v => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  // /!\ csvEsc, not a fourth hand-written copy of it (hard rule #1). It is
+  // the same conditional quote-and-double rule, and spelling it inline here
+  // put a regex literal after `return`, which the brace slicer every Walmart
+  // suite uses reads as division - fn()'s own documented trap.
+  const esc = csvEsc;
   const n = (v, d) => v == null ? '' : Number(v).toFixed(d);
   const COLS = [
     ['brand',            r => r.brand || ''],

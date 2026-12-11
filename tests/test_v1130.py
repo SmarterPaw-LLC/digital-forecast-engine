@@ -123,7 +123,8 @@ const esc2 = (v) => String(v == null ? '' : v)
 
 // The ledger as v11.08 stores it: CASE grain, a fee line, an unmatched SKU,
 // and one product deliberately left WITHOUT a COGS row.
-const walmartCatalogData = [
+// v12.138 - `let`, so the empty-ledger path can be driven (C3b).
+let walmartCatalogData = [
   { walmart_case_sku: 'KC211',    master_id: 'SP-0353', pack: 24, qty_cases: 100, amount: 7426.00 },
   { walmart_case_sku: 'KC211-01', master_id: 'SP-0353', pack: 6,  qty_cases: 50,  amount: 933.00  },
   { walmart_case_sku: 'MC003',    master_id: 'SP-0101', pack: 12, qty_cases: 80,  amount: 2400.00 },
@@ -143,6 +144,9 @@ const cogsByMaster = {
 };
 
 let BRAND = '', CARDS = [];
+// v12.138 - the shipped renderer writes the export cache. Declared here
+// rather than stubbed away: the point of section C is what it holds.
+let walmartCostExport = { rows: [], all: [], brand: '', snapDate: null, caseSkus: 0, unmapped: 0 };
 function pnlCard(c) { CARDS.push(c); return '<card/>'; }
 
 const EL = {
@@ -168,6 +172,7 @@ function run(brand) {
     strip: EL['wmpnl-cost-scorecards'].innerHTML,
     cards: CARDS.map(c => ({ label: c.label, val: c.val, sub: c.sub, src: c.src, tip: c.tip })),
     rows : (body.match(/<tr>/g) || []).length,
+    exp  : JSON.parse(JSON.stringify(walmartCostExport)),
   };
 }
 
@@ -195,9 +200,13 @@ const all    = run('');
 const meowi  = run('Meowijuana');
 const dog    = run('Doggijuana');
 const nobody = run('Nonexistent Brand');
+const _LEDGER = walmartCatalogData;
+walmartCatalogData = [];
+const empty = run('');
+walmartCatalogData = _LEDGER;
 
 console.log(JSON.stringify({
-  all, meowi, dog, nobody,
+  all, meowi, dog, nobody, empty,
   naive: naiveBlendedGm(),
 }));
 """
@@ -358,6 +367,93 @@ ok('Wholesale price per each, and the one-time ledger it came from' in nocom,
 ok('one-time cost mapping' in s,
    'B12 and the reason is recorded in his own words, so the old framing is '
    'not restored from the old reasoning')
+
+print('\n== C. v12.138 - the export carries THIS tab (RULES.md #12) ==')
+
+# /!\ The cache is what the renderer DREW, never a second roll-up of the
+# ledger (the v12.38 rule). Driven, not read.
+EXP = ALL['exp']
+eq('C1 the cache holds the rows that were rendered', len(EXP['rows']), ALL['rows'])
+eq('C1b and the unfiltered set beside them', len(EXP['all']), 3)
+eq('C1c with the ledger context the file has to state',
+   [EXP['caseSkus'], EXP['unmapped']], [6, 1])
+ok(EXP['rows'][0]['mid'] == 'SP-0353' and EXP['rows'][0]['gm'] is not None,
+   'C1d and every figure the row rendered, not just its ids')
+
+# /!\ THE BRAND CONTROL IS A REAL ROW CHOICE, so both sets are kept and the
+# scope dialog has something to ask. A cache holding only the filtered set
+# would make "All brands" a button that re-exported the filter.
+DEXP = R['dog']['exp']
+eq('C2 a brand filter narrows the rows', len(DEXP['rows']), 1)
+eq('C2b and leaves the unfiltered set whole', len(DEXP['all']), 3)
+eq('C2c naming which brand it was scoped to', DEXP['brand'], 'Doggijuana')
+
+# /!\ A CACHE MUST NOT OUTLIVE THE LOAD IT DESCRIBES - the v11.30 scorecard
+# rule, one cache over. A brand that excludes everything still has a ledger
+# behind it, so that is NOT the empty case: an empty LEDGER is.
+NEXP = R['nobody']['exp']
+eq('C3 a filter that excludes everything still carries the ledger',
+   [len(NEXP['rows']), len(NEXP['all'])], [0, 3])
+eq('C3b an empty ledger clears the cache entirely',
+   [len(R['empty']['exp']['rows']), len(R['empty']['exp']['all']),
+    R['empty']['exp']['caseSkus']], [0, 0, 0])
+
+# ── the routing ────────────────────────────────────────────────────────────
+EXPORT = fn('exportCSV')
+ok("if (wv === 'cost') return downloadWalmartCostCSV();" in EXPORT,
+   'C4 the top-bar button routes the Cost sub-tab to its own exporter. It '
+   'routed on the PAGE until v12.138, so all three Walmart tabs wrote the '
+   'SALES file - the v10.11 Chewy defect and the v12.64 Costing one, a third '
+   'time')
+ok("downloadAdsCampaignsCSV('walmart'" in EXPORT,
+   'C4b and Ads to its own, which was reachable only from the button inside '
+   'that strip')
+_wal = EXPORT[EXPORT.index("pnlView === 'walmart'"):]
+_wal = _wal[:_wal.index('\n    }') + 1]
+eq('C4c and Sales is the fallback, not the catch-all it was',
+   _wal.count('downloadWalmartPnlCSV()'), 1)
+ok(_wal.index('downloadWalmartCostCSV') < _wal.index('downloadWalmartPnlCSV'),
+   'C4d the sub-tab tests come BEFORE the fallback, or the fallback eats them')
+
+# ── the columns ────────────────────────────────────────────────────────────
+WRITER = fn('_writeWalmartCostCSV')
+COLS = re.findall(r"\['([a-z_]+)',\s*r =>", WRITER)
+eq('C5 every column on screen is in the file, in the screen\'s order, with '
+   'the Product cell split into the two fields it is built from', COLS,
+   ['brand', 'product', 'master_id', 'case_skus', 'cases', 'eaches',
+    'invoiced_dollars', 'cost_per_each', 'cogs_per_unit', 'cogs_total',
+    'gm_dollars', 'gm_pct'])
+eq('C5b eleven screen columns, twelve in the file - brand and product are '
+   'one cell on screen', len(COLS), len(heads) + 1)
+
+# /!\ ONE LABEL, ONE MEASURE across the Walmart page group (rule 3a). The
+# Sales tab is RETAIL and this one is WHOLESALE, so the two top lines and the
+# two per-unit prices must NOT share a name - while the COGS pair, which is
+# the same figure off the same resolver, must.
+SALES = fn('_writeWalmartPnlCSV')
+for m in ['net_sales', 'avg_price', 'net_proceeds', 'contribution_pct']:
+    ok(m in SALES and m not in WRITER,
+       'C6 "%s" is the Sales tab\'s RETAIL measure and is not reused here' % m)
+for m in ['cogs_per_unit', 'cogs_total']:
+    ok(m in SALES and m in WRITER,
+       'C6b "%s" IS the same figure off the same resolver, so it keeps the '
+       'same name' % m)
+
+ok("'\\ufeff'" in WRITER,
+   'C7 BOM-led, or Excel reads a product title as the system codepage '
+   '(the v12.87 rule)')
+ok('not a zero cost' in WRITER,
+   'C7b and the header line says what an empty cogs_per_unit means. A blank '
+   'cell is a GAP and the file has no colour to say so (RULES.md #11)')
+ok('const esc = csvEsc;' in WRITER,
+   'C7d ONE escaper (hard rule #1). Spelled inline it put a regex literal '
+   'after `return`, which fn() reads as division - the slice ran past the '
+   'closing brace and C6 compared this writer against half the file')
+ok(WRITER.count('function ') == 1 and len(WRITER) < 3000,
+   'C7d2 and the slice is the function, not a runaway', len(WRITER))
+ok('cumulative, NOT scoped by Period' in WRITER,
+   'C7c and that this tab ignores the Period control, which the note on '
+   'screen has said since v11.30')
 
 print('\n%d passed, %d failed' % (passed, failed))
 sys.exit(1 if failed else 0)

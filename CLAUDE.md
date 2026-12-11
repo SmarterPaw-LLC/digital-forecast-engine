@@ -107,6 +107,16 @@ never did, so all three of its tabs fell through to one exporter - RULES.md
 - **And the empty path**: an emptied ledger clearing the cache and the button
   saying so rather than writing the last load. Console clean.
 
+- /!\ **AND C6 COMPARED THIS WRITER AGAINST HALF THE FILE.** `_writeWalmartCostCSV`
+  shipped with its own escaper, whose `/[",\n]/` sits after `return` - which
+  the brace slicer every Walmart suite uses reads as DIVISION, so the `"`
+  opened a string and the slice ran past the closing brace. That is the trap
+  written in `fn()`'s own docstring since v11.30. **`csvEsc` is the one
+  escaper** (hard rule #1) and the inline copy is deleted; the file it writes
+  is byte-identical, re-driven. C7d/C7d2 pin both.
+- /!\ **AND TWO SUITES THREW `ReferenceError: walmartCostExport`** - RULES.md
+  #24, caught by the sweep. Declared in both harnesses, not stubbed away.
+
 ### Still open
 - /!\ **THE SALES AND ADS TABS WERE NOT RE-EXAMINED.** This release gave
   Walmart the sub-tab routing it never had; whether `downloadWalmartPnlCSV`

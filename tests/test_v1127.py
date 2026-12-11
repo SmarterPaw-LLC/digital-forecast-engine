@@ -208,6 +208,9 @@ const allProducts = [
 ];
 
 let BRAND = '';
+// v12.138 - the shipped renderer writes the export cache. Declared, not
+// stubbed away: test_v1130 section C is what asserts on it.
+let walmartCostExport = { rows: [], all: [], brand: '', snapDate: null, caseSkus: 0, unmapped: 0 };
 const EL = {
   'wmpnl-cost-thead': { innerHTML: '' },
   'wmpnl-cost-tbody': { innerHTML: '' },
