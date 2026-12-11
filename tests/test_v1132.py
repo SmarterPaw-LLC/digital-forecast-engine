@@ -100,7 +100,14 @@ def fn(name):
 
 print('== A. the real renderWalmartPnl, driven ==')
 
-CORE = '\n\n'.join(fn(x) for x in
+# v12.143 - /!\ walmartPnlCogs REACHES THE SUMMER AND THE LIST NOW, and
+# both are lifted SHIPPED rather than stood in: a stand-in that gated or
+# rounded differently would pass here while the page disagreed. RULES.md
+# #24, caught by the sweep.
+WMSUM = (re.search(r'const WALMART_COGS_INPUTS = \[.*?\];', js, re.S).group(0)
+         + '\n' + re.search(r'const COGS_DERIVED_INPUTS = \{.*?\n\};', js, re.S).group(0)
+         + '\n' + fn('cogsDerived'))
+CORE = WMSUM + '\n\n' + '\n\n'.join(fn(x) for x in
                    ['renderWalmartPnl', 'walmartPnlCogs', 'walmartLedgerByMaster'])
 
 HARNESS = r"""
@@ -238,8 +245,11 @@ eq('A3f six scorecards now', len(ALL['cards']), 6)
 # the bare label unambiguous: the basis is still named, one line down.
 eq('A3g and they are these', sorted(cards),
    ['Contribution %', 'GM %', 'Net Proceeds', 'Net Sales', 'Our Rev', 'Total COGS'])
+# v12.143 - and the basis is spelled in the COGS page's OWN column headings
+# rather than in prose, so the sentence under the card and the grid it is
+# derived from cannot drift into two vocabularies (rule 3a).
 eq('A3g2 /!\\ with the basis in the SUB-LINE, where Chewy puts it',
-   cards['Total COGS']['sub'], 'landed + Walmart fulfilment')
+   cards['Total COGS']['sub'], 'Landed + Fulfill WM + Prod Labor')
 eq('A3h Net Sales still reports RETAIL, unchanged', cards['Net Sales']['val'], '$7,600.00')
 eq('A3i Our Rev reports what Walmart pays us (3,000 + 625)',
    cards['Our Rev']['val'], '$3,625.00')

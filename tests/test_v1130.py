@@ -112,7 +112,14 @@ print('== A. the real renderWalmartCost, driven ==')
 # v11.32 - the ledger roll-up moved into a shared helper, so the slice has to
 # take it too. That it is now ONE function both Walmart tabs call is asserted
 # in B, not worked around here.
-CORE = (fn('renderWalmartCost') + '\n\n' + fn('walmartPnlCogs')
+# v12.143 - /!\ walmartPnlCogs REACHES THE SUMMER AND THE LIST NOW, and
+# both are lifted SHIPPED rather than stood in: a stand-in that gated or
+# rounded differently would pass here while the page disagreed. RULES.md
+# #24, caught by the sweep.
+WMSUM = (re.search(r'const WALMART_COGS_INPUTS = \[.*?\];', js, re.S).group(0)
+         + '\n' + re.search(r'const COGS_DERIVED_INPUTS = \{.*?\n\};', js, re.S).group(0)
+         + '\n' + fn('cogsDerived'))
+CORE = (WMSUM + '\n\n' + fn('renderWalmartCost') + '\n\n' + fn('walmartPnlCogs')
         + '\n\n' + fn('walmartLedgerByMaster'))
 
 HARNESS = r"""
