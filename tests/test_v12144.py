@@ -109,7 +109,19 @@ eq('C1b and these are they', missing,
 # half of what he asked for is in; the Ecom Sales URL is still owed.
 ok('sales-walmart' in missing,
    'C2  /!\\ Walmart Ecom Sales is STILL ONE OF THEM - the second half of '
-   'the ask, waiting on the Retail Link / Luminate URL')
+   'the ask. Jason, 2026-12-11: "that is through scintilla, remember? we '
+   'still need to rebuild that one becasue it disappeared" - so there is no '
+   'URL to point at until the report exists again')
+# v12.146 - /!\ AND THE CARD NAMED THE WRONG SYSTEM. It said Retail Link /
+# Luminate while the Walmart P&L tooltip two screens over said Scintilla -
+# one source, two names (rule 3a), on the card someone stands in front of
+# when they go looking for the export.
+eq('C2b the card names Scintilla',
+   body.count('Walmart Luminate Scintilla \u2192 Ecom Sales export (.csv)'), 2)
+eq('C2c and its column line agrees',
+   body.count('Weekly \u00b7 1P / Scintilla Cols:'), 2)
+eq('C2d with no Retail Link spelling left on it',
+   CARDS['sales-walmart']['blk'].count('Retail Link'), 0)
 
 # /!\ AND THE BUTTON IS STILL SPELLED BY HAND EVERY TIME. Nineteen anchors
 # in five styles and two colours before this one, twenty now. This is not
