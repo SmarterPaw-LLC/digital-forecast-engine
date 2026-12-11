@@ -140,8 +140,14 @@ ok("key: 'pnl_chewy_be'" in js and "selectId: 'chpnl-be-cat'" in js,
    'category visibility registered')
 ok("renderChewyBreakeven()" in fn('catVisPageDef') or "renderChewyBreakeven" in js,
    '  with a real re-render')
-ok("return downloadChewyBreakevenCSV()" in fn('exportCSV'),
+# v12.139 - the routing left the if/else for EXPORT_VIEWS, the registry the
+# top-bar button looks the active view up in. Same guarantee, re-pointed on
+# to where it lives: the pattern ties the KEY to its exporter on one line, so
+# an entry cannot be pointed at another view's writer.
+ok(bool(re.search(r"'pnl/chewy/breakeven':[^\n]*downloadChewyBreakevenCSV\(\)", js)),
    'top-bar CSV routes to the break-even exporter')
+ok("return downloadChewyBreakevenCSV()" not in fn('exportCSV'),
+   'and exportCSV holds no routing of its own')
 # feedback_always_csv_export — every data-bearing sub-view is exportable.
 exp = fn('_writeChewyBreakevenCSV')   # v10.79 - writer split from the scope dialog
 # v10.80 - the CSV header + body are derived from CHEWY_BE_COLUMNS now, so the

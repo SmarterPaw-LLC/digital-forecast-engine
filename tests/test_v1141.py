@@ -252,8 +252,15 @@ ok("seo_keywords:  { id: 'seo-search' }" in js, 'D3 the Keywords search is mappe
 ok("seo_traffic:   { id: 'seo-tr-search' }" in js, 'D3b and the Traffic search separately')
 ok('return `seo_${' in js, 'D3c globalSearchCurrentKey resolves the sub-view')
 
-_csv = fn('exportCSV')
-ok("seoView === 'traffic'" in _csv, 'D4 the top-bar CSV reaches the Traffic table')
+# v12.139 - the routing left the if/else for EXPORT_VIEWS, the registry the
+# top-bar button looks the active view up in. Same guarantee, re-pointed on
+# to where it lives: the pattern ties the KEY to its exporter on one line, so
+# an entry cannot be pointed at another view's writer.
+ok(bool(re.search(r"'seo/traffic':[^\n]*downloadSeoTrafficCSV\(\)", js)),
+   'D4 the top-bar CSV reaches the Traffic table')
+ok("'seo/keywords':" in js,
+   'D4b and the Keywords sub-view is registered too, so it can no longer fall '
+   'through to the Demand Forecast file (v12.139)')
 _dl = fn('downloadSeoTrafficCSV')
 for bit in ('w.label', 'chanPick', 'RANKING'):
     ok(bit in _dl, 'D4b the export states its %s' % bit)

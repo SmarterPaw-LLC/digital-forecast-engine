@@ -388,7 +388,11 @@ ok(APPLY.index("const applyScope") < APPLY.index("seaUpdateChecked"),
 # ===========================================================================
 print("\nF. the export, which this page did not have")
 # ===========================================================================
-ok("if (activeTab === 'forecast' && forecastView === 'seasonality') return downloadSeasonalityCSV();" in js,
+# v12.139 - the routing left the if/else for EXPORT_VIEWS, the registry the
+# top-bar button looks the active view up in. Same guarantee, re-pointed on
+# to where it lives: the pattern ties the KEY to its exporter on one line, so
+# an entry cannot be pointed at another view's writer.
+ok(bool(re.search(r"'forecast/seasonality':[^\n]*downloadSeasonalityCSV\(\)", js)),
    "F1  /!\\ THE TOP-BAR BUTTON USED TO WRITE THE DEMAND FORECAST TABLE here - "
    "another page's rows under this page's button (RULES.md #10, #12)")
 eq("F2  one exporter", js.count("function downloadSeasonalityCSV("), 1)

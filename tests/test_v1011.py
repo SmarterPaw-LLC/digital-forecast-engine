@@ -483,8 +483,13 @@ sok("from('chewy_catalog').update({ master_id })" in src,
 # CSV export routing per sub-tab (the standing always-exportable rule).
 sok('downloadChewyPnlCostCSV' in src, 'cost exporter exists')
 sok('downloadChewyPnlSalesCSV' in src, 'sales exporter exists (was missing since v8.38)')
-sok("if (cv === 'cost')  return downloadChewyPnlCostCSV();" in src, 'cost export routed')
-sok("if (cv === 'sales') return downloadChewyPnlSalesCSV();" in src, 'sales export routed')
+# v12.139 - the routing left the if/else for EXPORT_VIEWS, the registry the
+# top-bar button looks the active view up in. Same guarantee, re-pointed on
+# to where it lives: the pattern ties the KEY to its exporter on one line, so
+# an entry cannot be pointed at another view's writer.
+sok(bool(re.search(r"'pnl/chewy/cost':[^\n]*downloadChewyPnlCostCSV\(\)", src)), 'cost export routed')
+sok(bool(re.search(r"'pnl/chewy/sales':[^\n]*downloadChewyPnlSalesCSV\(\)", src)), 'sales export routed')
+sok(src.count("if (cv === 'cost')") == 0, 'and the if/else it replaced is gone, not left beside it')
 
 # Sales tab vendor columns + widened colspans.
 sok("label: 'Our Rev'" in src, 'Sales tab has Our Rev column')

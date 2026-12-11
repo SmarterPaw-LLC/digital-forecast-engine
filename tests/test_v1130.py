@@ -400,20 +400,22 @@ eq('C3b an empty ledger clears the cache entirely',
 
 # ── the routing ────────────────────────────────────────────────────────────
 EXPORT = fn('exportCSV')
-ok("if (wv === 'cost') return downloadWalmartCostCSV();" in EXPORT,
+# v12.139 - the routing left the if/else for EXPORT_VIEWS, the registry the
+# top-bar button looks the active view up in. Same guarantee, re-pointed on
+# to where it lives: the pattern ties the KEY to its exporter on one line, so
+# an entry cannot be pointed at another view's writer.
+ok(bool(re.search(r"'pnl/walmart/cost':[^\n]*downloadWalmartCostCSV\(\)", js)),
    'C4 the top-bar button routes the Cost sub-tab to its own exporter. It '
    'routed on the PAGE until v12.138, so all three Walmart tabs wrote the '
    'SALES file - the v10.11 Chewy defect and the v12.64 Costing one, a third '
    'time')
-ok("downloadAdsCampaignsCSV('walmart'" in EXPORT,
+ok(bool(re.search(r"'pnl/walmart/ads/campaigns':[^\n]*downloadAdsCampaignsCSV\('walmart'\)", js)),
    'C4b and Ads to its own, which was reachable only from the button inside '
    'that strip')
-_wal = EXPORT[EXPORT.index("pnlView === 'walmart'"):]
-_wal = _wal[:_wal.index('\n    }') + 1]
-eq('C4c and Sales is the fallback, not the catch-all it was',
-   _wal.count('downloadWalmartPnlCSV()'), 1)
-ok(_wal.index('downloadWalmartCostCSV') < _wal.index('downloadWalmartPnlCSV'),
-   'C4d the sub-tab tests come BEFORE the fallback, or the fallback eats them')
+ok(bool(re.search(r"'pnl/walmart/sales':[^\n]*downloadWalmartPnlCSV\(\)", js)),
+   'C4c and Sales keeps its own key rather than being the catch-all it was')
+eq('C4d /!\\ and NOTHING is a fallback any more - the Sales writer is named '
+   'once, by the one view it writes', js.count('run: () => downloadWalmartPnlCSV()'), 1)
 
 # ── the columns ────────────────────────────────────────────────────────────
 WRITER = fn('_writeWalmartCostCSV')

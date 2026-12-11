@@ -532,11 +532,18 @@ eq("G5e costingPrimaryPrice is declared once and read by two display callers",
 # ══════════════════════════════════════════════════════════════════════
 print("\nH. The CSV, and the top-bar button that used to write another page")
 # ══════════════════════════════════════════════════════════════════════
+# v12.139 - the routing left the if/else for EXPORT_VIEWS, the registry the
+# top-bar button looks the active view up in. Same guarantee, re-pointed on
+# to where it lives: the pattern ties the KEY to its exporter on one line, so
+# an entry cannot be pointed at another view's writer.
 exp = fn_flat("exportCSV")
-ok("pnlView === 'pricing'" in exp, "H1  the top-bar button routes Costing")
+ok(bool(re.search(r"'pnl/pricing/costing':[^\n]*costingExportDialog\(\)", js)),
+   "H1  the top-bar button routes Costing")
 # v12.87 - the top-bar button opens this tab's export DIALOG, which asks
 # for a format and which sections. It still reaches one exporter.
-ok("costingExportDialog()" in exp, "H1b to this tab's own exporter")
+ok("EXPORT_VIEWS[key]" in exp,
+   "H1b to this tab's own exporter, through the one registry every view is "
+   "looked up in")
 dlg = fn_flat("costingExportDialog")
 ok("costingExportModel()" in dlg, "H1b2 and the dialog reads the one model")
 ok("costingWriteCsv(" in dlg and "costingWriteXlsx(" in dlg,
@@ -544,9 +551,18 @@ ok("costingWriteCsv(" in dlg and "costingWriteXlsx(" in dlg,
 # /!\ IT HAD NO BRANCH AT ALL, so every Costing sub-tab fell through
 # to doDownloadPnlAmazonCSV - another page's rows under this page's button,
 # which is the v12.64 defect (RULES.md #12).
-i_pricing = exp.index("pnlView === 'pricing'")
-i_amazon  = exp.index("doDownloadPnlAmazonCSV")
-ok(i_pricing < i_amazon, "H1c ahead of the Amazon fall-through it used to reach")
+# v12.139 - there is no ORDER left to assert: the button is a registry
+# lookup, so a view cannot be reached by falling PAST another one. What has
+# to hold is that all four Costing modes carry a key of their own and that
+# none of those entries names the Amazon writer.
+_i = js.index("const EXPORT_VIEWS = {")
+REG = js[_i:js.index("\n};", _i)]
+for _m in ["costing", "new", "existing", "chewy"]:
+    ok("'pnl/pricing/%s':" % _m in REG,
+       "H1c the %s mode has an entry of its own, so it cannot be reached by "
+       "falling past one - it used to reach doDownloadPnlAmazonCSV" % _m)
+ok("doDownloadPnlAmazonCSV" not in REG[REG.index("'pnl/pricing/costing'"):],
+   "H1c2 and no Costing entry names the Amazon writer")
 
 # v12.87 split the exporter: costingExportModel builds the rows,
 # costingWriteCsv writes them. The question is unchanged.

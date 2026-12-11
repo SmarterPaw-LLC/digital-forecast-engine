@@ -97,7 +97,11 @@ ok(src.count('⚖') == 1, 'A  the scales glyph is used exactly once in the file'
 
 # Every data-bearing view must be exportable from the top-bar button.
 ok('function downloadChewyProgramCSV' in js, 'A  has a CSV exporter')
-ok("if (cv === 'program') return downloadChewyProgramCSV();" in js,
+# v12.139 - the routing left the if/else for EXPORT_VIEWS, the registry the
+# top-bar button looks the active view up in. Same guarantee, re-pointed on
+# to where it lives: the pattern ties the KEY to its exporter on one line, so
+# an entry cannot be pointed at another view's writer.
+ok(bool(re.search(r"'pnl/chewy/program':[^\n]*downloadChewyProgramCSV\(\)", js)),
    'A  and the top-bar CSV button routes to it')
 
 # Reuses the two caches the Sales and Break-Even tabs already fill rather than

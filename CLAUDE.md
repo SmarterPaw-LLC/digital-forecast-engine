@@ -97,6 +97,20 @@ times** - v10.11 (Chewy), v12.64 (Seasonality), v12.74 (Costing), v12.138
 - D drives `exportActiveView` over every combination and requires every key it
   can PRODUCE to be registered.
 
+### /!\ AND EIGHT SUITES PINNED THE if/else TEXT. ALL NINE ASSERTIONS WERE RE-POINTED.
+`test_v1011`, `test_v1036`, `test_v1101`, `test_v1122`, `test_v1130`,
+`test_v1141`, `test_v1264` and `test_v1274` each asserted *"the top-bar CSV
+routes this view to that exporter"* by matching the branch text. **The
+guarantee is unchanged and now reads the registry**, with a pattern that ties
+the KEY to its exporter on one line - so an entry cannot be pointed at another
+view's writer - plus, where the old spelling could come back, a count of zero.
+
+- /!\ **AND `test_v1274` H1c ASSERTED AN ORDERING.** It required the Costing
+  branch to sit ahead of the Amazon fall-through, which is a guarantee about
+  an if/else and not about the app. **There is no order to assert any more**:
+  a lookup cannot be fallen past. It requires all four Costing modes to carry
+  a key of their own, and that none of those entries names the Amazon writer.
+
 ### Still open
 - /!\ **ELEVEN VIEWS STILL HAVE NO EXPORTER**, which is the half of his
   sentence this release does not close: FBA Shipments, Data Uploads, Upload

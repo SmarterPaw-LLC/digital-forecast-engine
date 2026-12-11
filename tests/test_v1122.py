@@ -208,8 +208,14 @@ ok('id="pnl-amzn-ads-tab-keywords"' in s and 'id="amzkw-host"' in s,
    'D3  the tab and its host exist')
 ok("return 'adskeywords'" in js, 'D4  it names itself in the URL')
 ok("view === 'adskeywords'" in js, 'D5  and is accepted back')
-ok("pnlAdsView === 'keywords' ? 'keywords' : ''" in js,
+# v12.139 - the routing left the if/else for EXPORT_VIEWS, the registry the
+# top-bar button looks the active view up in. Same guarantee, re-pointed on
+# to where it lives: the pattern ties the KEY to its exporter on one line, so
+# an entry cannot be pointed at another view's writer.
+ok(bool(re.search(r"'pnl/amazon/ads/keywords':[^\n]*downloadAdsCampaignsCSV\('amazon', 'keywords'\)", js)),
    'D6  the top-bar CSV follows the active area')
+ok(bool(re.search(r"'pnl/amazon/ads/campaigns':[^\n]*downloadAdsCampaignsCSV\('amazon'\)", js)),
+   'D6b  and Campaigns is its own key rather than the ternary\'s empty string')
 rp = js[js.index('function renderPnl('):js.index('function renderPnlReport(')]
 ok("renderAdsCampaigns('amazon', 'keywords')" in rp,
    'D7  and so does the filter-bar repaint - repainting only Campaigns would '
