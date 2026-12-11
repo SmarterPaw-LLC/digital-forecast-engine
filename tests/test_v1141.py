@@ -261,9 +261,19 @@ ok(bool(re.search(r"'seo/traffic':[^\n]*downloadSeoTrafficCSV\(\)", js)),
 ok("'seo/keywords':" in js,
    'D4b and the Keywords sub-view is registered too, so it can no longer fall '
    'through to the Demand Forecast file (v12.139)')
-_dl = fn('downloadSeoTrafficCSV')
+# v12.141 - downloadSeoTrafficCSV is the DOOR now; the file is built by
+# seoTrafficExportModel, which the dialog's Sections and Format boxes run.
+# Same three sentences, asserted where they are written.
+_dl = fn('seoTrafficExportModel')
 for bit in ('w.label', 'chanPick', 'RANKING'):
-    ok(bit in _dl, 'D4b the export states its %s' % bit)
+    ok(bit in _dl, 'D4c the export states its %s' % bit)
+ok('seoTrPageRoll(' in _dl,
+   'D4d /!\\ AND IT GROUPS THROUGH THE TABLE\'S OWN ROLL-UP. The exporter '
+   'carried a byte-identical copy of seoTrRenderPages\'s loop, which is how '
+   'the file and the screen come to disagree about which page earns the visit')
+ok('exportWriteCsv' not in _dl and 'new Blob(' not in _dl,
+   'D4e and it builds a MODEL rather than writing a file, so the one writer '
+   'puts the BOM on it - this export had none (the v12.87 rule)')
 
 # THE HONESTY LINE. Landing-page sessions run ~7% over sitewide and ~18% land
 # in (not set); the table has to say so where it is read, not only in the SQL.

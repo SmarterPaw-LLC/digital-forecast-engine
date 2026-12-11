@@ -66,7 +66,7 @@ print("\nA. /!\\ ONE ExcelJS LOADER, NOT FOUR")
 eq("A1  /!\\ the CDN url is spelled ONCE", js.count("exceljs.min.js"), 1)
 eq("A1b the url is a declared const", js.count("const EXCELJS_CDN ="), 1)
 eq("A2  getExcelJS: one declaration + four callers", js.count("getExcelJS("), 5)
-for site in ("costingWriteXlsx", "pnlGrowthExportXlsx", "downloadInventoryXlsx", "salesWriteXlsx"):
+for site in ("costingWriteXlsx", "pnlGrowthExportXlsx", "downloadInventoryXlsx", "exportWriteXlsx"):
     body = fn_flat(site)
     ok("getExcelJS(" in body, "A3  %s goes through the loader" % site)
     ok("document.createElement('script')" not in body,
@@ -195,6 +195,7 @@ function salesBucketLabel(b) { return b; }
 function salesCatRow(p) { return { category: 'Cat Toys', subcategory: 'Bubbles' }; }
 function getSalesPeriodDates() { return { from: 'a', to: 'b' }; }
 function sumUnits(rows, f, t, c, m) { return m === 'revenue' ? 12.5 : 9824; }
+function exportChartPng() { return PNG; }
 function salesChartPng() { return PNG; }
 let PNG = null;
 let FILES = [];
@@ -208,7 +209,7 @@ global.URL = { createObjectURL: b => b._t, revokeObjectURL() {} };
 global.setTimeout = () => {};
 function promptCsvName(d) { return d; }
 """ + fn_flat("csvEsc") + fn_flat("salesBucketUnit") + fn_flat("salesGridSecLabel") \
-    + fn_flat("salesExportModel") + fn_flat("salesPickedSecs") + fn_flat("salesWriteCsv")
+    + fn_flat("salesExportModel") + fn_flat("exportPickedSecs") + fn_flat("exportWriteCsv")
 
 C = run_node(os.path.join(SP, "_v12113_c.js"), CORE + r"""
 const out = {};
@@ -252,11 +253,11 @@ salesVisibleRows = [];
 // ---- the writer
 FILES = [];
 m = salesExportModel('all');
-salesWriteCsv(m, null);
-salesWriteCsv(m, ['products']);
-salesWriteCsv(m, ['chart']);
+exportWriteCsv(m, null);
+exportWriteCsv(m, ['products']);
+exportWriteCsv(m, ['chart']);
 out.beforeEmpty = FILES.length;
-salesWriteCsv(m, []);
+exportWriteCsv(m, []);
 out.afterEmpty = FILES.length;
 out.files = FILES.map(f => f.name);
 out.both = FILES[0].body;
@@ -266,13 +267,13 @@ out.bom = FILES[0].body.charCodeAt(0);
 
 // an image pick on its own writes no csv at all
 FILES = [];
-salesWriteCsv(m, ['image']);
+exportWriteCsv(m, ['image']);
 out.imageAlone = FILES.length;
 
 // /!\ ESCAPING IS csvEsc's, not a second escaper
 allProducts = [{ master_id: 'SP-3', brand: 'A, Inc', title: 'He said "hi"', short_name: '', asin: '', sp_sku: '', is_bundle: false }];
 FILES = [];
-salesWriteCsv(salesExportModel('all'), ['products']);
+exportWriteCsv(salesExportModel('all'), ['products']);
 out.escaped = FILES[0].body.split('\n')[1];
 console.log(JSON.stringify(out));
 """)
@@ -339,20 +340,20 @@ global.document = {
     toDataURL: () => 'data:image/png;base64,QUJD',
   }),
 };
-""" + fn_flat("salesChartPng") + r"""
+""" + fn_flat("exportChartPng") + r"""
 const out = {};
-out.noChart = salesChartPng();
+out.noChart = exportChartPng(CHART);
 CHART = { canvas: null };
-out.noCanvas = salesChartPng();
+out.noCanvas = exportChartPng(CHART);
 CHART = { canvas: { width: 0, height: 0 } };
-out.unsized = salesChartPng();
+out.unsized = exportChartPng(CHART);
 CHART = { canvas: { width: 800, height: 300, clientWidth: 400, clientHeight: 150 } };
 calls.length = 0;
-out.png = salesChartPng();
+out.png = exportChartPng(CHART);
 out.calls = calls.slice();
 SURFACE = '';
 calls.length = 0;
-salesChartPng();
+exportChartPng(CHART);
 out.noVar = calls[0];
 console.log(JSON.stringify(out));
 """)
@@ -384,14 +385,33 @@ ok("A CSV file holds text" in js, "E1c it says why rather than just refusing")
 ok("c.disabled = !xl;" in dlg, "E2  the tick is disabled, not removed")
 ok("lab.title = xl ? '' : EXPORT_IMG_NEEDS_XLSX" in dlg, "E2b carrying the reason")
 ok("c.dataset.want" in dlg, "E3  /!\\ it remembers what it was last set to")
-ok("tab === 'inventory' || tab === 'sales'" in dlg, "E4  Units Sold gets the Format chooser")
-ok("const xlsxTip = tab === 'sales'" in dlg, "E4b with the line that names ITS workbook")
-ok("Report info sheet" in dlg, "E4c and Inventory's own line is untouched")
-ok("else if (tab === 'sales') salesExportRun(mode, secScope(), fmtScope());" in dlg,
+# v12.141 - the writers left Units Sold's names for shared ones, because
+# every tab that offers the Format chooser needs the same three. Same
+# guarantee, re-pointed on to where it lives.
+# /!\ AND THE THREE HARDCODED TAB TESTS BECAME A DESCRIPTOR (v12.141).
+# "as we did on the units sold page" was reachable only BY BEING that page.
+# The guarantees are unchanged and read EXPORT_TABS: Units Sold offers the
+# Format chooser because it declares the Excel line, and one test decides
+# both so they cannot drift.
+TABS = js[js.index('const EXPORT_TABS = {'):]
+TABS = TABS[:TABS.index('\n};')]
+SALESTAB = TABS[TABS.index('  sales: {'):]
+SALESTAB = SALESTAB[:SALESTAB.index('\n  },')]
+ok('xlsxTip:' in SALESTAB, "E4  Units Sold gets the Format chooser")
+ok('the product table and the chart table' in SALESTAB,
+   "E4b with the line that names ITS workbook")
+ok("const showFormat = !!T.xlsxTip;" in dlg,
+   "E4b2 /!\\ ONE TEST, not a showFormat list beside an xlsxTip ternary - two "
+   "that can disagree about whether a tab offers Excel")
+ok('Report info sheet' in TABS, "E4c and Inventory's own line is untouched")
+ok('salesExportRun(mode, picks, fmt)' in SALESTAB,
    "E5  /!\\ the dialog dispatches straight to the sales writers")
-ok("salesPicks.length > 1" in dlg,
+ok("if (T.run) return T.run(" in dlg,
+   "E5b through the tab's own dispatch rather than an if/else on its name - "
+   "the shape v12.139 deleted from exportCSV one level up")
+ok("secPicks.length > 1" in dlg,
    "E6  /!\\ a Sections box with ONE tick in it is not offered")
-eq("E6b the picks come from the one builder", dlg.count("salesExportPicks()"), 1)
+eq("E6b the picks come from the one builder", TABS.count("salesExportPicks()"), 1)
 # v7.36 - the radio state is read while the dialog is still mounted.
 i_dis = dlg.index("const dispatch = (mode)")
 i_cle = dlg.index("dispatch('all'); cleanup()")
@@ -400,7 +420,7 @@ ok(i_dis < i_cle, "E7  the dispatch still reads the dialog before it is removed 
 # ===========================================================================
 print("\nF. THE WORKBOOK IS THE INVENTORY ONE'S CONVENTIONS")
 # ===========================================================================
-xw = fn_flat("salesWriteXlsx")
+xw = fn_flat("exportWriteXlsx")
 ok("COSTING_XLSX_C" in xw, "F1  the palette is the shared one, not a second look")
 ok("costingXlsxCell(" in xw, "F1b and so is the number-or-text cell writer")
 ok("state: 'frozen', xSplit: 1, ySplit: 2" in xw, "F2  header and first column frozen")
@@ -432,7 +452,7 @@ ok("salesHideBundlesExp" not in js,
    "G1b /!\\ and its hand-built row set is GONE from the file")
 eq("G2  the product header is spelled once", js.count("'Master_ID', 'Brand', 'Category'"), 1)
 eq("G3  one model builder", js.count("function salesExportModel("), 1)
-eq("G3b one section picker", js.count("function salesPickedSecs("), 1)
+eq("G3b one section picker", js.count("function exportPickedSecs("), 1)
 eq("G4  the grid's own CSV still exists, beside the page export",
    js.count("function downloadSalesGridCSV("), 1)
 ok("_salesGrid" in fn_flat("salesExportModel"),

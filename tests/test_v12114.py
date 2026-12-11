@@ -293,7 +293,7 @@ eq("E3b and the picks and the section read the same one",
 # ===========================================================================
 print("\nF. A KEY/VALUE SHEET IS NOT A GRID")
 # ===========================================================================
-xw = fn_flat("salesWriteXlsx")
+xw = fn_flat("exportWriteXlsx")
 ok("sec.widths ||" in xw, "F1  a section can carry its own column widths")
 ok("if (!sec.plain) ws.autoFilter" in xw,
    "F2  /!\\ no auto-filter on Field / Value - a control that sorts nothing")

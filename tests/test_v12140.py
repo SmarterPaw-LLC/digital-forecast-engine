@@ -80,8 +80,18 @@ NEW = ['downloadSeoKeywordsCSV', 'downloadFbaShipmentsCSV', 'downloadUploadHisto
 print('== A. one writer, not an eleventh hand-rolled anchor ==')
 # ══════════════════════════════════════════════════════════════════════════
 eq('A1 exportSimpleCsv is declared once', js.count('function exportSimpleCsv('), 1)
-W = fn('exportSimpleCsv')
-ok(len(W) < 1500, 'A1b and the slice is the function, not half the file', len(W))
+# /!\ AND v12.140 SHIPPED IT AS AN ELEVENTH ANCHOR. `exportWriteCsv` had been
+# spelling the same four things since v12.113, so the release that was meant
+# to stop the copying added one. v12.141 folds it: `exportSimpleCsv` is a
+# ONE-SECTION model and the four are spelled in the writer below it.
+eq('A1a exportWriteCsv is declared once', js.count('function exportWriteCsv('), 1)
+ok('exportWriteCsv({' in fn('exportSimpleCsv'),
+   'A1a2 and the wrapper delegates to it rather than writing its own file')
+for bad in ('new Blob(', "createElement('a')", 'promptCsvName('):
+    ok(bad not in fn('exportSimpleCsv'),
+       'A1a3 exportSimpleCsv spells no %s of its own' % bad)
+W = fn('exportWriteCsv')
+ok(len(W) < 2200, 'A1b and the slice is the function, not half the file', len(W))
 for bit, what in [('csvEsc', 'the one escaper'),
                   ("'\\ufeff'", 'the BOM'),
                   ('promptCsvName(', 'the name prompt'),
@@ -217,6 +227,8 @@ print('\n== E. driven in node ==')
 HARNESS = r"""
 'use strict';
 %(csvEsc)s
+%(picked)s
+%(realwriter)s
 %(writer)s
 %(stamp)s
 %(seocols)s
@@ -238,7 +250,7 @@ global.document = {
   createElement: () => ({ click() { CAP.push({ name: this && this.download }); },
                           set download(v) { this._d = v; }, get download() { return this._d; },
                           remove() {} }),
-  body: { appendChild() {} },
+  body: { appendChild() {}, removeChild() {} },
 };
 global.URL = { createObjectURL: (b) => { CAP.push(b); return 'blob:x'; },
                revokeObjectURL() {} };
@@ -317,6 +329,7 @@ console.log(JSON.stringify({ seo, seoBig: { lines: seoBig.text.split('\n').lengt
   first: seoBig.text.split('\n')[2], last: seoBig.text.split('\n').pop(), head: seoBig.text.split('\n')[0] },
   seoEmpty, fba, screenBrand, fbaEmpty, uh, uhEmpty }));
 """ % dict(csvEsc=fn('csvEsc'), writer=fn('exportSimpleCsv'), stamp=fn('exportStamp'),
+           picked=fn('exportPickedSecs'), realwriter=fn('exportWriteCsv'),
            seocols='const SEO_KW_COLUMNS = [' + DECL.split('[', 1)[1] + '\n];',
            seo=fn('downloadSeoKeywordsCSV'), fba=fn('downloadFbaShipmentsCSV'),
            uh=fn('downloadUploadHistoryCSV'), brand=fn('shipGroupBrand'))
@@ -407,7 +420,8 @@ for f in NEW + ['exportSimpleCsv']:
                                      'sort', 'toFixed', 'getElementById', 'text',
                                      'createElement', 'appendChild', 'remove',
                                      'click', 'concat', 'createObjectURL',
-                                     'revokeObjectURL', 'toISOString'):
+                                     'revokeObjectURL', 'toISOString',
+                                     'replace', 'test', 'indexOf'):
             continue
         ok(sym in DECLARED,
            'F1 %s reaches %s, which is declared - a name that is not throws at '
