@@ -229,8 +229,17 @@ ok(byMid['SP-A']['marginPct'] - byMid['SP-A']['gmPct'] > 15,
 
 cards = {c['label']: c for c in ALL['cards']}
 eq('A3f six scorecards now', len(ALL['cards']), 6)
+# v12.142 - /!\ `Total COGS (landed)` LOST ITS SUFFIX, and that is the fix.
+# The label is the MEASURE and the sub-line is the BASIS, which is what the
+# Chewy strip beside it has always done (`Total COGS` over `chewy -> landed
+# -> dtc`). This card put the basis in BOTH, so when the basis stopped being
+# landed-only the label was a second place for it to go stale - and it is a
+# basis the operator cannot act on from the label anyway. A3g2 is what makes
+# the bare label unambiguous: the basis is still named, one line down.
 eq('A3g and they are these', sorted(cards),
-   ['Contribution %', 'GM %', 'Net Proceeds', 'Net Sales', 'Our Rev', 'Total COGS (landed)'])
+   ['Contribution %', 'GM %', 'Net Proceeds', 'Net Sales', 'Our Rev', 'Total COGS'])
+eq('A3g2 /!\\ with the basis in the SUB-LINE, where Chewy puts it',
+   cards['Total COGS']['sub'], 'landed + Walmart fulfilment')
 eq('A3h Net Sales still reports RETAIL, unchanged', cards['Net Sales']['val'], '$7,600.00')
 eq('A3i Our Rev reports what Walmart pays us (3,000 + 625)',
    cards['Our Rev']['val'], '$3,625.00')
