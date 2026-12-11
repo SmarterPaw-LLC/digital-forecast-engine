@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.137** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.138** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,74 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.138 - the Cost to Walmart tab exports its own columns
+
+- **Jason, 2026-12-11:** *"not all columns export on the csv on the cost to
+  walmart tab under walmart p&L"*
+
+### /!\ THE TAB HAS NEVER HAD AN EXPORTER. THE BUTTON WROTE THE SALES TAB'S FILE.
+`exportCSV` routed on the PAGE and not on the sub-tab:
+
+    if (pnlView === 'walmart') return downloadWalmartPnlCSV();
+
+`downloadWalmartPnlCSV` reads `walmartPnlExportRows`, which is written in one
+place - `renderWalmartPnl`, the **Sales** tab. So the top-bar button on Cost
+to Walmart handed back the Sales tab's eleven headers against the Sales tab's
+rows, and the seven columns that are this tab's own were not in the file at
+all:
+
+| on screen | in the file |
+|---|---|
+| Product, Master ID, COGS/u, COGS | **there**, under the Sales tab's names |
+| **Case SKUs, Cases, Eaches, Invoiced $, Cost/each, GM $, GM %** | **absent** |
+
+**Chewy has routed by sub-tab since v10.11 and Amazon since v8.00.** Walmart
+never did, so all three of its tabs fell through to one exporter - RULES.md
+#12 and the v12.64 defect, a third time.
+
+    brand, product, master_id, case_skus, cases, eaches, invoiced_dollars,
+    cost_per_each, cogs_per_unit, cogs_total, gm_dollars, gm_pct
+
+- /!\ **THE FILE IS THE SCREEN'S ORDER**, with the Product cell split into
+  the brand and the title it is concatenated from - the two fields the Sales
+  exporter beside it already carries under those names (rule 3a).
+- /!\ **AND THE MEASURES THAT DIFFER ARE NAMED APART.** `invoiced_dollars` is
+  WHOLESALE and the Sales tab's `net_sales` is RETAIL; `cost_per_each` is what
+  Walmart pays us and `avg_price` is what the shopper paid Walmart.
+  `cogs_per_unit` / `cogs_total` keep the Sales tab's spelling because they are
+  the same figure off the same resolver.
+- /!\ **A PRODUCT WITH NO COGS IS A GAP, NOT A ZERO** (RULES.md #11). The
+  screen reads `\u26a0 missing`; the file leaves the three dependent cells
+  empty and the header line says what an empty one means.
+- /!\ **AND THE EXPORT READS WHAT WAS DRAWN.** `walmartCostExport` is set
+  inside `renderWalmartCost` from the rows it rendered, never from a second
+  roll-up of the ledger (the v12.38 rule), and it is **cleared** when the
+  ledger goes, so the button cannot write a load that is no longer on screen.
+- **The brand control is a real row choice**, so both sets are kept and the
+  shared scope dialog offers them - `Brand: Doggijuana (2 rows)` against
+  `All brands (4 rows)` - and skips itself when no brand is picked. The
+  context line names which of the two the file actually is.
+- **Ads routes too**, to its own `downloadAdsCampaignsCSV('walmart', ...)`,
+  which until now was reachable only from the button inside that strip.
+
+### Verification
+- `node --check` clean.
+- **Driven in the live page** on a seeded ledger: the cache at **4 rows /
+  6 case SKUs / 1 unmapped / snapshot 2026-10-28**; the file's twelve headers
+  with `2196.00 / 152 = 14.4474`, `1.17 x 152 = 177.84` and
+  `2196 - 177.84 = 2018.16` at **91.9%**, hand-checked; a title carrying a
+  comma **and** embedded quotes surviving intact; the unpriced row's last
+  three cells **empty**; the BOM read as bytes, **`EF BB BF`**.
+- **All six sub-tab / ads-area combinations routed**: sales to the Sales
+  writer, cost to the new one, ads to `walmart/` and `walmart/keywords`.
+- **And the empty path**: an emptied ledger clearing the cache and the button
+  saying so rather than writing the last load. Console clean.
+
+### Still open
+- /!\ **THE SALES AND ADS TABS WERE NOT RE-EXAMINED.** This release gave
+  Walmart the sub-tab routing it never had; whether `downloadWalmartPnlCSV`
+  carries every column the Sales table now shows is a separate read.
+- Everything on the v12.137 list.
 ## v12.137 - the labels name the price the row actually used
 
 - **Jason, 2026-12-10:** *"the retailer % does not appear to be basing on
