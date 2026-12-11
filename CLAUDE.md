@@ -109,12 +109,39 @@ still on its own.
 The Costing tab's `COGS on file` section needed **no edit at all** - it has
 mapped the same registry since v12.133, so the twelfth field just appeared.
 
+### The migration is RUN, and the tab moved 4.1 points
+Jason ran `supabase_v12_142_fulfillment_walmart.sql` on 2026-12-11. Read back
+off `information_schema` and the table itself - **do not ask him to run it
+again**:
+
+| | |
+|---|---|
+| `product_cogs.fulfillment_walmart` | **numeric, default `0.10`** |
+| rows carrying it | **647 of 647**, none null |
+| min / max | **0.1 / 0.1** - the backfill, untouched so far |
+| rows that also carry a landed cost | **313**, the ones whose COGS/u moved |
+
+**The Cost to Walmart tab, computed off the live ledger** - 33 products,
+429,708 eaches, $1,047,045.45 invoiced, **0 unpriced**:
+
+| | was | is |
+|---|---|---|
+| Total COGS | $461,460.60 | **$504,431.40** |
+| GM $ | $585,584.85 | **$542,614.05** |
+| GM % | **55.9%** | **51.8%** |
+
+The difference is **$42,970.80**, which is 429,708 x $0.10 exactly - the
+whole of it, and nothing else, which is the check that the block is charged
+once per each and not once per case.
+
+- /!\ **AND A `numeric` ARRIVES FROM PostgREST AS A STRING.** That is the
+  v12.108 trap, so the resolver coerces both sides. Driven on the real rows
+  and on the quoted shape: `1.21 + 0.1` and `'1.21' + '0.1000'` both read
+  **1.31**.
+- `loadProductCogs` selects `*`, so the new column arrived with no change to
+  the read at all.
+
 ### Still open
-- /!\ **`supabase_v12_142_fulfillment_walmart.sql` HAS TO BE RUN.** Until it
-  is, the column does not exist: the grid renders and every COGS save is
-  refused on an unknown column. Read off the live database before shipping -
-  **647 `product_cogs` rows, 313 carrying a landed cost, 0 carrying this
-  column.** The `DEFAULT 0.10` backfills all 647 on `ADD COLUMN`.
 - /!\ **THE SALES TAB MOVES TOO, NOT ONLY COST TO WALMART.** One resolver,
   three readers - the Sales table, the weekly chart roll-up and the Cost tab -
   which is what keeps two Walmart tabs from disagreeing about COGS/u (rule
