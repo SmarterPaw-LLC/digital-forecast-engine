@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.142** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.143** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,81 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.143 - production labour is part of the cost wherever it exists
+
+- **Jason, 2026-12-11:** *"yes, production labor should always be a part of
+  the cogs cost if it exists for that item"*
+
+v12.142 added `fulfillment_walmart` and asked whether labour belonged in the
+Walmart sum, where Amazon and Chewy both carry it. It does.
+
+    WALMART_COGS_INPUTS = ['landed_cost', 'fulfillment_walmart', 'production_labor']
+
+**Which is `chewy_cogs`' own shape, one channel over** - both are a 1P pallet
+to a retailer's DC - so the two can no longer differ without a reason.
+
+### /!\ AND THE FALLBACKS ALREADY CARRY THE LABOUR
+`dtc_cogs` and `amazon_cogs` are each landed + their own fulfilment +
+`production_labor` (`COGS_DERIVED_INPUTS`). Adding it again on a product
+costed without a landed figure would charge **the same labour twice**:
+
+| a product on the DTC fallback | |
+|---|---|
+| naive `base + wm + labour` | $4.46 |
+| **correct** | **$4.21** |
+
+So the labour rides on the LANDED path only, and the fallback branch says
+why. Driven on both fallbacks: **4.21, not 4.46**, and **1.46, not 1.71**.
+
+- /!\ **ONE SUMMER, ONE GATE.** `cogsDerived` takes a LIST as well as a
+  stored total's name now, so the read-time sum re-spells neither the
+  no-landed-cost gate nor the 4-place rounding.
+- /!\ **AND IT IS STILL NOT IN `COGS_DERIVED_INPUTS`** (v12.142's B2). That
+  registry is what `costingCogsEdit` walks and WRITES, so a key in it with no
+  column behind it refuses every COGS save.
+- /!\ **THE `Prod Labor` TOOLTIP NAMED TWO OF ITS FOUR READERS.** It had read
+  *"Feeds BOTH Amazon COGS and DTC COGS"* since before `chewy_cogs` existed -
+  stale for a whole channel before this release and two after it. It names
+  all four now.
+
+### The basis line is the COGS page's own column headings
+`Landed + Fulfill WM + Prod Labor`, which is what the grid calls them, rather
+than prose about fulfilment (rule 3a). Both Walmart scorecards and the
+`COGS/u` tooltip.
+
+### Verification
+- `node --check` clean - `test_v12142` at **74**, and **its node drive lifts
+  the shipped `cogsDerived` and the shipped list** rather than standing them
+  in (RULES.md #24, which is what the first run threw on).
+- **Driven in the live page over eight shapes**: all three terms at
+  **$1.5600**; labour charged with no Walmart fulfilment set (**1.46**);
+  neither fallback double-charging; fulfilment and labour with **no goods**
+  still a **gap**; and the quoted-numeric shape PostgREST sends summing the
+  same as bare numbers.
+- **And the table**: `COGS/u $1.5600` over `$123,439.68` and
+  `$121,527.00 / 49.6%`, hand-checked on 79,128 eaches. Console clean.
+
+### /!\ AND ON THE LIVE LEDGER IT IS $76.96
+Read off the database afterwards: **2 of the 33** Walmart products carry a
+production labour figure at all.
+
+| | landed + WM | + labour | eaches | added |
+|---|---|---|---|---|
+| SP-0135 Juananip Refill Tub | $1.27 | **$1.62** | 152 | $53.20 |
+| SP-0134 Juananip Refill Bottle | $0.90 | **$1.23** | 72 | $23.76 |
+
+Tab total **$504,431.40 → $504,508.36**, GM% **51.8% → 51.8%**. The rule is
+right and the dollars are small *today*; they move the moment a labour figure
+is typed on a Walmart SKU, which is the point of fixing it before then.
+
+- /!\ **ALL 33 WALMART PRODUCTS SIT ON A LANDED COST**, so the double-charge
+  branch is not exercised by production data. It is driven in the suite
+  instead, which is where it will stay correct.
+
+### Still open
+- /!\ **THE WALMART ADS / ECOM SALES UPLOAD CARDS STILL HAVE NO SOURCE
+  LINK** (v12.142). Still waiting on the two URLs.
+- Everything on the v12.142 list.
 ## v12.142 - the Walmart unit cost carries its fulfilment
 
 - **Jason, 2026-12-11:** *"walmart cogs/u on the walmart costing is only
