@@ -184,10 +184,10 @@ const row = {
   master_id: 'SP-1', chewy_sku: '1365718', title: 'Test Product',
   wholesale: 4.0, uom: 'CS', caseQty: 12, rawCost: 48.0,
   cogs: 1.0, net: 3.0, contribution: 2.0,
-  listPrice: 8.99, beRoas: 449.5, beAcos: 22.2, gmPct: 50.0,
+  listPrice: 8.99, beRoas: 4.495, beAcos: 22.2, gmPct: 50.0,
   spend: 100.0, direct_units: 40, direct_sales: 359.6,
-  autoship_recurring: 90.0, directRoas: 359.6, realisedRoas: 449.6,
-  headroom: 0.1, cpu: 2.5,
+  autoship_recurring: 90.0, directRoas: 3.596, realisedRoas: 4.496,
+  headroom: 0.001, cpu: 2.5,
   cogsSrc: { value: 1.0, field: 'dtc_cogs', label: 'product_cogs.dtc_cogs',
              note: 'WRONG BASIS - carries DTC shipping.', warn: true },
 };
@@ -278,7 +278,9 @@ for label, val, src in [
 ok('$3.0000' in h, 'net-to-us is shown ($4.00 x (1 - 25%))')
 ok('$2.0000' in h, 'GM $/u is shown (net - COGS)')
 # v12.148 - the same bar, as a multiple.
-ok('4.49x' in h or '4.50x' in h, 'BE ROAS is shown', h if ('4.49x' not in h and '4.50x' not in h) else None)
+# v12.148 - $8.99 over a $2.00 GM/u is 4.495, which toFixed(2) renders 4.50x.
+ok('4.50x' in h, 'BE ROAS is shown ($8.99 / $2.0000)')
+ok('449.50x' not in h, '  /!\\ and not the old percent wearing an x')
 ok('wholesale x (1 - allowances)' in h, 'the net-to-us formula is named')
 ok('net to us - COGS' in h, 'the contribution formula is named')
 ok('BE ROAS = list' in h, 'the BE ROAS formula is named')
