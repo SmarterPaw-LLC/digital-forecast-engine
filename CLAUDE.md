@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.138** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.139** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,79 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.139 - one registry of every view the export button can be pressed on
+
+- **Jason, 2026-12-11:** *"every page and subpage should have an exporter. on
+  pages with graphs and tables, i should have the option to include them as we
+  did on the units sold page"*
+
+### /!\ THE BUTTON'S LAST LINE WROTE THE DEMAND FORECAST FILE FOR ANY VIEW IT DID NOT KNOW
+`exportCSV` routed by if/else and ended by handing the PAGE NAME to
+`showExportDialog`, which falls through `doExportCSV` to its first branch.
+**Measured on v12.138, by driving all 47 views:**
+
+| view | what the top-bar button wrote |
+|---|---|
+| SEO Keywords, Digital Sales Grid, Digital Sales Reports, Settings, FBA Shipments, Data Uploads, Upload History | `smarterpaw-forecast-demand-filtered-<date>.csv` |
+| Amazon Diagnostics, Opportunities, Break-Even, Fees | the Amazon **Summary** rows |
+| Amazon Ads Growth Model, Ad Activity, Uploads | the Ads **Campaigns** rows |
+| Inventory / Amazon Reorder | the **Planning** table |
+
+Seventeen views. **That same defect has been fixed one view at a time five
+times** - v10.11 (Chewy), v12.64 (Seasonality), v12.74 (Costing), v12.138
+(Walmart) - because **an if/else cannot be asked what it is MISSING**.
+
+### `EXPORT_VIEWS` is one registry, and the suite walks the markup against it
+    'pnl/walmart/cost': { label: '... Cost to Walmart', run: () => downloadWalmartCostCSV() },
+    'seo/keywords':     { label: '... SEO Keywords',    gap: 1 },
+
+- **36 views run a real exporter, 11 name themselves as a gap.** Five of the
+  36 had a working exporter sitting on a local button and no way to reach it
+  from the top bar: **Amazon Reorder, Break-Even, Fees, Growth Model and Ad
+  Activity**.
+- /!\ **AN UNREGISTERED VIEW NAMES ITSELF** rather than writing a file. A
+  silent fall-through is the one outcome nobody can tell from a correct
+  export until they open it.
+- /!\ **AND A GAP IS A NAMED REFUSAL, NOT A QUIETER WRONG FILE**
+  (RULES.md #10). The entry carries the label, so the sentence says which
+  view it is.
+- /!\ **EITHER `run` OR `gap`, NEVER BOTH AND NEVER NEITHER.** Both is a dead
+  branch; neither is the fall-through this release deletes. A2b is that split.
+- **The key is built from the same state the PANELS are shown from**, so a
+  view cannot be on screen under one key and exported under another.
+
+### Verification
+- `node --check` clean - new `tests/test_v12139.py` (**160**).
+- **Driven in the live page over all 47 views**: every one resolving to a key,
+  36 reaching their exporter by name and 11 refusing by name - and not one of
+  them reaching `showExportDialog` with a bare page name.
+- **B3 is the enforcement**: every view-switcher call in the MARKUP is walked
+  and its key required, so a new sub-tab cannot ship without an entry. **B1
+  asserts the set of STRIPS too**, so a new strip cannot be silently skipped -
+  the silent-zero shape that let `test_v1199` D91 pass vacuously.
+- D drives `exportActiveView` over every combination and requires every key it
+  can PRODUCE to be registered.
+
+### Still open
+- /!\ **ELEVEN VIEWS STILL HAVE NO EXPORTER**, which is the half of his
+  sentence this release does not close: FBA Shipments, Data Uploads, Upload
+  History, SEO Keywords, both Digital Sales views, Amazon Diagnostics,
+  Amazon Opportunities, Amazon Ads Uploads, and the three Costing modes
+  (New Product Launch, Bulk-Pack, Chewy 1P). They say so now instead of
+  writing another page's file; each needs its own row shape.
+- /!\ **AND THE CHART-SECTION CHOOSER IS STILL UNITS SOLD'S ALONE.** Fourteen
+  other views carry a canvas. `salesExportModel` / `salesWriteCsv` /
+  `salesWriteXlsx` are already generic over `{ sections, png }`, and
+  `showExportDialog` already renders the Sections and Format boxes - both are
+  gated on `tab === 'sales'`. Generalising that gate onto the registry is the
+  next release.
+- /!\ **AND TWO DEEP-LINK LISTS ARE SHORT, FOUND WHILE BUILDING THIS.**
+  `ROUTE_SUBS.data` lists `['uploads','query']` and the page has three tabs,
+  so `#data/history` is dropped on load; `routeApply`'s `validPages` lists
+  seven and the app has nine, so **`#seo` and `#digital-sales` have never
+  been bookmarkable**. Written down rather than ridden in behind an export
+  fix (the v12.55 rule).
+- Everything on the v12.138 list.
 ## v12.138 - the Cost to Walmart tab exports its own columns
 
 - **Jason, 2026-12-11:** *"not all columns export on the csv on the cost to
