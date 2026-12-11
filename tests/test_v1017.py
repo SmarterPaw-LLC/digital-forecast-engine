@@ -107,7 +107,10 @@ STRIPS = {
     # 20 -> 21 and v11.01's 22 -> 23.
     # v11.25 - Walmart gets an Ads tab, and that tab carries a nested strip
     # of its own. Census 30 -> 33; this going red is the test working.
-    'Walmart P&L':        ['wmpnl-tab-sales', 'wmpnl-tab-cost', 'wmpnl-tab-ads'],
+    # v12.147 - the Walmart Break-Even tab. Census 39 -> 40; this going red
+    # is the test doing its job, same as v11.64's 35 -> 36.
+    'Walmart P&L':        ['wmpnl-tab-sales', 'wmpnl-tab-cost',
+                           'wmpnl-tab-breakeven', 'wmpnl-tab-ads'],
     # v12.03 - the Daily area leads the strip and is the default: it is the
     # only Walmart ads view that can answer 'how are we doing this week'.
     # v12.07 - back to two. The Advertiser daily export and the monthly

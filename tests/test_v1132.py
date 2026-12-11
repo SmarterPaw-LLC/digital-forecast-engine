@@ -107,8 +107,15 @@ print('== A. the real renderWalmartPnl, driven ==')
 WMSUM = (re.search(r'const WALMART_COGS_INPUTS = \[.*?\];', js, re.S).group(0)
          + '\n' + re.search(r'const COGS_DERIVED_INPUTS = \{.*?\n\};', js, re.S).group(0)
          + '\n' + fn('cogsDerived'))
+# v12.147 - /!\ renderWalmartPnl NO LONGER BUILDS ITS OWN ROWS. The build
+# was lifted into walmartPnlRows so the Break-Even tab reads the same rows,
+# and this harness threw `ReferenceError: walmartPnlRows is not defined` while
+# `node --check` stayed clean - RULES.md #24 in its exact shape. The SHIPPED
+# function is lifted, not a stand-in, or this suite would pass against code
+# that is not the code.
 CORE = WMSUM + '\n\n' + '\n\n'.join(fn(x) for x in
-                   ['renderWalmartPnl', 'walmartPnlCogs', 'walmartLedgerByMaster'])
+                   ['renderWalmartPnl', 'walmartPnlRows', 'walmartPnlCogs',
+                    'walmartLedgerByMaster'])
 
 HARNESS = r"""
 'use strict';
@@ -299,13 +306,23 @@ print('\n== B. one implementation ==')
 eq('B1 ONE ledger roll-up in the whole file (hard rule #1)',
    js.count('a.eaches += (Number(r.qty_cases)'), 1)
 eq('B2 ONE fetch of walmart_catalog', js.count("from('walmart_catalog').select('*')"), 1)
-RP = fn('renderWalmartPnl')
+# v12.147 - the row build moved into walmartPnlRows, which the Sales tab and
+# the Break-Even tab BOTH read. Re-pointed onto where the guarantee lives,
+# not loosened: both lines say exactly what they always said.
+RP = fn('walmartPnlRows')
 ok('walmartLedgerByMaster().by' in RP,
-   'B3 the Sales tab reads the SHARED roll-up rather than re-deriving a price')
+   'B3 the row build reads the SHARED roll-up rather than re-deriving a price')
 ok(RP.count('walmartLedgerByMaster()') == 1,
-   'B4 /!\\ and resolves it ONCE per render, not per row - the helper re-rolls '
+   'B4 /!\\ and resolves it ONCE per build, not per row - the helper re-rolls '
    'the whole ledger on every call, so a per-row read would be quadratic',
    RP.count('walmartLedgerByMaster()'))
+# /!\ AND THERE IS STILL ONLY ONE BUILD. Two would let the Sales tab and the
+# Break-Even tab disagree about a product's units, which is the whole reason
+# v12.147 lifted it instead of copying it (hard rule #1).
+eq('B4b ONE row build in the file',
+   js.count('const agg = {};\n  for (const r of walmartPnlData)'), 1)
+eq('B4c and the Sales tab calls it rather than carrying its own',
+   fn('renderWalmartPnl').count('walmartPnlRows({'), 1)
 ok('walmartWholesalePerEach' in js,
    'B5 the single-product accessor exists for callers that want one price')
 

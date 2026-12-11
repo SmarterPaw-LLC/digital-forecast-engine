@@ -82,9 +82,13 @@ for strip, members in sorted(strips.items()):
 print('\nC. the resolution')
 
 be = {bid: v for bid, v in tabs.items() if 'breakeven' in bid}
-ok(len(be) == 2, 'there are two Break-Even tabs (Amazon + Chewy)', sorted(be))
+# v12.147 - Walmart joins them. THREE tabs now, and the guarantee is
+# unchanged and stronger: a third channel arriving on the SAME glyph is this
+# rule working, not breaking. Counted rather than loosened to a >=, or the
+# check would stop noticing a fourth that arrived on a different one.
+ok(len(be) == 3, 'there are three Break-Even tabs (Amazon + Chewy + Walmart)', sorted(be))
 ok(all(v.startswith(TARGET) for v in be.values()),
-   '  and both use the target glyph', be)
+   '  and all three use the target glyph', be)
 ok(MONEYBAG + ' Break-Even' not in RAW, '  the money-bag Break-Even is gone')
 
 # v11.21 - was pinned to the button id `pnl-amzn-tab-growth`. The Growth

@@ -178,8 +178,17 @@ RUNS = re.findall(r"^\s*'([a-z0-9/-]+)':[^\n]*run:", REG, re.M)
 # gap closed quietly in the wrong place would otherwise keep the total right.
 eq('C2 /!\\ TEN GAPS LEFT. This is the count that has to fall release by '
    'release', len(GAPS), 10)
-eq('C2b and 37 views run a real exporter', len(RUNS), 37)
-eq('C2c every one of the 47 views is one or the other', len(GAPS) + len(RUNS), 47)
+# v12.147 - the Walmart Break-Even tab is a NEW view that shipped WITH its
+# exporter, so it joins RUNS and the total without touching the gap list.
+# 37 -> 38 and 47 -> 48, bumped rather than loosened: a >= here would stop
+# catching a view that arrives with no exporter at all, which is the whole
+# reason this registry exists.
+eq('C2b and 38 views run a real exporter', len(RUNS), 38)
+eq('C2c every one of the 48 views is one or the other', len(GAPS) + len(RUNS), 48)
+# /!\ AND THE GAP LIST DID NOT MOVE. A new view that shipped exportable must
+# not quietly change the number still owed one - C2d names them, and this is
+# the count beside it.
+eq('C2c2 the ten gaps are untouched by it', len(GAPS), 10)
 eq('C2d /!\\ AND THESE ARE THE TEN STILL OWED AN EXPORTER, by name', GAPS,
    ['data/uploads', 'digital-sales/grid', 'digital-sales/reports',
     'pnl/amazon/ads/uploads', 'pnl/amazon/diagnostics',
