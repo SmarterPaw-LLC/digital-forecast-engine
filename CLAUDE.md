@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.141** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.142** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,92 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.142 - the Walmart unit cost carries its fulfilment
+
+- **Jason, 2026-12-11:** *"walmart cogs/u on the walmart costing is only
+  pulling in the landed cost, there is no fulfullment cost, this doesn't
+  existing on the COGS page. i need a Fulfill WM column. default all to
+  .10/unit. The cost to walmart should have this total cost in its cogs/u"*
+
+### /!\ THIS IS v10.44'S CHEWY DEFECT, ONE CHANNEL OVER
+    function walmartPnlCogs(mid) {
+      return (c.landed_cost ?? c.dtc_cogs ?? c.amazon_cogs) ?? null;
+    }
+
+The goods and nothing else. A 1P unit on a pallet to a Walmart DC was costed
+as though it got there free, so **every Walmart margin in the app read better
+than reality** - the same sentence v10.44 wrote about Chewy, which is the
+release that added `fulfillment_chewy` for exactly this reason.
+
+**Driven on his own screenshot row** - SP-0353, 4,368 cases / 79,128 eaches,
+$244,966.68 invoiced:
+
+| | was | is |
+|---|---|---|
+| `COGS/u` | $1.2100 | **$1.3100** |
+| `COGS` | $95,744.88 | **$103,657.68** |
+| `GM $` | $149,221.80 | **$141,309.00** |
+| `GM %` | **60.9%** | **57.7%** |
+
+### /!\ AND IT IS DELIBERATELY NOT A DERIVED TOTAL
+Amazon, DTC and Chewy each store a channel total that can be overridden.
+Walmart does not, and adding one would have **refused every COGS save**:
+`costingCogsEdit` walks `Object.keys(COGS_DERIVED_INPUTS)` on each block
+edit, re-derives every total that reads that block and **upserts it** - so a
+`walmart_cogs` key with no column behind it would make typing a landed cost
+write a column `product_cogs` has not got.
+
+**The block is summed at read time instead**, in the one resolver. Found by
+reading that writer before adding the key, not by the save failing.
+
+- /!\ **THE BLOCK IS ADDED TO WHATEVER BASE RESOLVED**, the two fallbacks
+  included. The fallback is wrong about the GOODS - `dtc_cogs` carries DTC
+  shipping and overhead a pallet never incurs - and it is not wrong about the
+  freight to the DC, which the unit is charged either way.
+- /!\ **FULFILMENT ALONE IS A GAP, NEVER A COST** (RULES.md #11). A product
+  with no goods cost reads the dash, not $0.10, which would render as a ~99%
+  margin - the one wrong answer on this page that looks like good news. The
+  unpriced tooltip says so in as many words.
+- /!\ **AND IT IS FLAT PER BUNDLE.** A bundle ships to a Walmart DC as ONE
+  unit, exactly as it does to Chewy's, so summing it off the BOM would charge
+  the freight once per component (the v10.48 rule).
+
+### /!\ THE GRID'S HEADER READ THE REGISTRY AND ITS BODY HAND-LISTED SEVEN
+    ${blockCell(c.landed_cost,        'landed_cost')}
+    ${blockCell(c.fulfillment_amazon, 'fulfillment_amazon')}
+    ...
+
+v12.133 made `cogsHeadCells` read `COGS_FIELD_META` and **left the body
+spelling all seven blocks out**. Two lists in one table is hard rule #1, and
+a column added to one shifts every cell in the other. The body maps the
+registry now, converted in the same commit (rule #5). Driven: **head 22,
+body 22**, and `Fulfill WM` landing on its own value with every other column
+still on its own.
+
+The Costing tab's `COGS on file` section needed **no edit at all** - it has
+mapped the same registry since v12.133, so the twelfth field just appeared.
+
+### Still open
+- /!\ **`supabase_v12_142_fulfillment_walmart.sql` HAS TO BE RUN.** Until it
+  is, the column does not exist: the grid renders and every COGS save is
+  refused on an unknown column. Read off the live database before shipping -
+  **647 `product_cogs` rows, 313 carrying a landed cost, 0 carrying this
+  column.** The `DEFAULT 0.10` backfills all 647 on `ADD COLUMN`.
+- /!\ **THE SALES TAB MOVES TOO, NOT ONLY COST TO WALMART.** One resolver,
+  three readers - the Sales table, the weekly chart roll-up and the Cost tab -
+  which is what keeps two Walmart tabs from disagreeing about COGS/u (rule
+  3a). Its `Total COGS` scorecard reads **landed + Walmart fulfilment** now.
+- /!\ **`production_labor` IS NOT IN THE WALMART SUM**, where Amazon and
+  Chewy both carry it. He asked for fulfilment and that is what shipped; it
+  is live on **32 of 647** rows, so the figure barely moves either way. One
+  line if he wants it.
+- /!\ **AND THE WALMART ADS / ECOM SALES UPLOAD CARDS STILL HAVE NO SOURCE
+  LINK.** Jason, same day: *"i don't have links for these reports"* - then
+  *"i can't get in to walmart connect right now"*, so the two URLs are still
+  owed. Eight of the twenty-five upload cards carry none; the button is
+  spelled **19 times by hand in five styles and two colours**, which is why
+  there was no obvious way to add one.
+- Everything on the v12.141 list.
 ## v12.141 - the chart chooser is a descriptor, not a test for one tab
 
 - **Jason, 2026-12-11:** *"on pages with graphs and tables, i should have the
