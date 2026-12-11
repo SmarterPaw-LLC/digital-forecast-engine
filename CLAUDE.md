@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.143** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.145** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,79 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.144 / v12.145 - the Campaign x Day card links its report, and says which one
+
+- **Jason, 2026-12-11:** *"i don't have links for these reports"*
+- then, with Ad Center open: the URL
+- then, with the export in hand: *"i don't think it is giving the correct
+  dimensionality"*
+
+### The link (v12.144)
+`advertising.walmart.com/sp/view/report/custom/advertiser/569516`, cloned off
+the Keywords card's own anchor rather than restyled - there are already
+nineteen hand-spelled source links on that page in **five styles and two
+colours**, and a twentieth spelling helps nobody.
+
+- /!\ **THE WHOLE CARD IS A FILE PICKER.** Without `event.stopPropagation()`
+  the click bubbles and opens an Explorer dialog behind the new tab. Driven:
+  the click opens the link and the picker **zero** times.
+- /!\ **AND THE URL PINS AN ADVERTISER** (569516 = Kitty Ka-Zoom / SmarterPaw
+  LLC, 1p - SS), where the Keywords sibling's path carries none and follows
+  whichever account is selected. The tooltip names the account for that
+  reason.
+
+### /!\ AND THE LINK LANDED ONE STEP SHORT, WHICH IS WHAT HE CAUGHT (v12.145)
+It opens a **blank `Untitled Report`**, not the saved one - so exporting
+straight from it gives this:
+
+    "Period Requested: Dec 04, 2026 - Dec 10, 2026"
+    Date,Impressions,Clicks,Ad Spend,CTR
+    04-Dec-26,"60,010",280,$ 190.52,0.47%
+
+**Five columns, seven rows, advertiser-level daily totals.** The card wants
+`Date (Day) x Campaign Type Name x Campaign Name` with the 14-day sales
+measures. His file has no campaign dimension at all and none of the
+conversion half.
+
+- **The importer already refused it**, driven on his actual file:
+  *"This file has no Date and Campaign Name columns. It needs the Custom
+  report with Date (Day) and Campaign Name in Split - the Advertiser export
+  has no campaign dimension and goes in the Daily uploader."* Nothing was
+  corrupted, and the refusal names the fix.
+- **The label leads with the step now** - `Open Ad Center - Saved reports`
+  rather than `Custom reports` - and the tooltip says the URL opens a BLANK
+  report, that the saved one is clicked **FIRST** from the right-hand rail,
+  and what exporting it blank gives instead. A label naming the PAGE when the
+  job is to pick a report is the ambiguity that produced the file.
+
+### Verification
+- `node --check` clean - new `tests/test_v12144.py` (**23**).
+- **Driven in the live page**: the anchor inside `dz-walmart-ad-camp-daily`
+  and nowhere else, `target="_blank"` + `rel="noopener"`, the click opening
+  the link **once** and the file picker **zero** times, and the button
+  measuring the same height as the Keywords one beside it at the same
+  background, border and colour. **Looked at**, not only measured.
+- **And his own CSV driven through the shipped parser**, which refused it by
+  name.
+- **C is the census**: seven of the twenty-five upload cards still carry no
+  source link, named one by one, so one added quietly cannot leave the total
+  wrong. C3 counts the hand-spelled anchors at **20** and C3b forbids a sixth
+  style.
+
+### Still open
+- /!\ **THE SAVED REPORT'S OWN URL IS NOT KNOWN**, so the button cannot open
+  it directly. One click from Jason - open `Campaign x Day - 14d` from the
+  Saved Reports rail and read the address bar - and the link becomes exact
+  rather than instructional.
+- /!\ **WALMART ECOM SALES STILL HAS NO LINK**, which is the other half of
+  the ask. Retail Link / Luminate, URL still owed.
+- /!\ **AND SIX MORE CARDS CARRY NONE**: FBA Shipments list CSV, both Chewy
+  sales cards, Shopify Inventory (legacy), the Digital Sales Tracker and the
+  Walmart Items Sold ledger.
+- /!\ **THE BUTTON IS STILL SPELLED BY HAND, TWENTY TIMES IN FIVE STYLES.**
+  Offered as one helper and Jason scoped it out - *"don't add scope"* - so it
+  is counted rather than consolidated.
+- Everything on the v12.143 list.
 ## v12.143 - production labour is part of the cost wherever it exists
 
 - **Jason, 2026-12-11:** *"yes, production labor should always be a part of
