@@ -144,6 +144,26 @@ that the dispatch is the tab's own rather than an if/else on its name.
 that it groups through the table's roll-up and **D4e** that it builds a model
 rather than writing a file.
 
+### /!\ AND LIFTING THE LOOP LEFT A LIVE ReferenceError ON EVERY RENDER
+`seoTrRenderPages` read `m` - the Map the lifted loop built - twenty-five
+lines below it, for the *"N sessions have no landing page on record"*
+sentence. **`node --check` was clean and the table threw on every paint.**
+RULES.md #24 in its exact shape, caught by `test_v1165`, which drives the
+real renderer. It reads the roll-up's own return now; a second Map there
+would be the copy the lift exists to delete.
+
+- /!\ **AND MY OWN LIVE DRIVE MISSED IT.** I drove the exporter and not the
+  TABLE, so `seoTrRenderPages` was never painted. The sweep is what caught
+  it - RULES.md #17 earning its place.
+- **`test_v1165` E2 re-pointed**: `seoTrPageKey` has **four** readers, not
+  five, because two of the five were the same loop. E2c/E2c2/E2c3 pin that
+  there is exactly one roll-up and that the table and the export both read it.
+- **Driven in the live page afterwards**: the real table at
+  `3 landing pages \u00b7 300 sessions (18%) have no landing page on record`
+  over `/pages/meowijuana | 1,000 | 760 | 60% | 13 | $1,335` - 900 + 100
+  hand-checked - and the sentence **not drawn** once the `(not set)` bucket
+  is gone.
+
 ### Still open
 - /!\ **TWELVE OTHER CANVASES STILL HAVE NO CHART OPTION.** The machinery is
   general now and each is one `EXPORT_TABS` entry plus a model: the Amazon,

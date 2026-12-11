@@ -120,8 +120,13 @@ ok("'day,landing_page,channel,sessions" in js,
 # ===========================================================================
 print("\nB. the REAL seoTrRenderPages, driven")
 # ===========================================================================
+# v12.141 - /!\ THE SHIPPED ROLL-UP IS LIFTED, not stood in for.
+# seoTrRenderPages groups through `seoTrPageRoll` now - it was a
+# byte-identical copy of the exporter's own loop - and a stand-in would pass
+# here while the real pair threw. RULES.md #24, caught by the sweep.
 PAGES = fn("seoTrPageKey") + "\n" + fn("seoTrRowsLocked") + "\n" + fn("seoTrSelNoun") \
-      + "\n" + fn("esc2") + "\n" + fn("seoTrPageUrl") + "\n" + fn("seoTrRenderPages")
+      + "\n" + fn("esc2") + "\n" + fn("seoTrPageUrl") \
+      + "\n" + fn("seoTrPageRoll") + "\n" + fn("seoTrRenderPages")
 SITE = re.search(r"const SEO_TR_SITE = \{[^}]*\};", js).group(0)
 
 HARNESS = SITE + r"""
@@ -480,7 +485,19 @@ for f in ("seoTrPageKey", "seoTrSelNew", "seoTrRowsLocked", "seoTrSelApply"):
 # v12.44 added a fourth reader: seoTrScopeRows, which resolves the SCORECARD
 # population. It keys a page the same way or a ticked row narrows the cards
 # to a page filed under another name.
-eq("E2  seoTrPageKey has four readers", NC.count("seoTrPageKey"), 5)
+# v12.141 - /!\ FOUR NOW, AND THAT IS THE FIX. Two of the five were the
+# SAME ten-line roll-up loop, written once in `seoTrRenderPages` and once
+# in the exporter beside it; `seoTrPageRoll` is the one, read by both. The
+# guarantee here is unchanged - one definition, every reader calling it -
+# so the count moves with the consolidation and E2c pins that there is
+# exactly one roll-up to read.
+eq("E2  seoTrPageKey has four readers", NC.count("seoTrPageKey"), 4)
+eq("E2c and ONE roll-up of the page table", NC.count("function seoTrPageRoll("), 1)
+ok("seoTrPageRoll(" in fn("seoTrRenderPages"),
+   "E2c2 which the table groups through")
+ok("seoTrPageRoll(" in fn("seoTrafficExportModel"),
+   "E2c3 and so does the export, so the file and the screen cannot "
+   "disagree about which page earns the visit")
 ok("seoTrPageKey(r)" in fn("seoTrScopeRows"),
    "E2a /!\\ including the one that narrows the cards")
 eq("E2b and no second spelling of the key survives",

@@ -19621,7 +19621,11 @@ function seoTrRenderPages(chanPick, q) {
   const pTip = pLocked
     ? 'A Device filter is set, and the landing-page feed has no device column, so there is no crossing to draw. Clear it to pick pages.'
     : 'Tick pages to draw one series per page on the chart above. A channel-group selection or a Channel filter scopes them, because this feed is keyed by landing page AND channel.';
-  const notSet = m.get('(not set)');
+  // v12.141 - /!\ OFF THE ROLL-UP'S OWN RETURN. It read `m`, the Map the
+  // lifted loop built, so moving the loop left a live ReferenceError on
+  // every render of this table - clean under node --check (RULES.md #24).
+  // A second Map here would be the copy the lift exists to delete.
+  const notSet = (list.find(([k]) => k === '(not set)') || [])[1];
   const tot = list.reduce((t, [, o]) => t + o.s, 0);
   if (cnt) {
     cnt.innerHTML = `${list.length.toLocaleString()} landing page${list.length === 1 ? '' : 's'}`
