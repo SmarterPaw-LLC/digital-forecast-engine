@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.147** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.148** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,116 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.148 - one ROAS format, and the Walmart row is Chewy's row
+
+- **Jason, 2026-12-11:** *"BE ROAS shows as .x on walmart but a % on chewy.
+  stick with one or the other"*
+- then: *"other columns don't match either. the card link is in different
+  places etc - why build these differently when you have existing patterns?"*
+
+**He is right, and v12.147 is the release that did it.** That entry says
+*"Chewy for the MATH"* and then took none of Chewy's ROW: a fresh eleven
+column table with its own `td()`, its own em-dash helper and an always-on
+Data gap column, built beside a break-even panel that already had the
+pattern. Hard rule #1, broken by the release that quoted it.
+
+### /!\ A ROAS IS A MULTIPLE AND AN ACOS IS A PERCENT
+
+    was:  const beRoas = (lp / contribution) * 100
+    is:   const beRoas = (lp / contribution)
+
+The Chewy panel was **the one surface in the app multiplying a ROAS by 100**,
+so Chewy Ads read `4.56x` while Chewy Break-Even read `456%` **one click
+apart** (rule 3a). Counted before choosing a direction:
+
+| | |
+|---|---|
+| ROAS as a MULTIPLE | **13 render sites**, every ads table (Amazon, Walmart, Chewy) |
+| and `adsRoasFloor` falls back to | **1.0**, which is only a floor in multiples |
+| ROAS as a PERCENT | **this panel's 4 fields**, and nowhere else |
+
+So Walmart was right and Chewy was the outlier - and converting Chewy fixes
+**two** mismatches where converting Walmart would have moved one next door,
+onto the Walmart Ads tab. **Jason picked the direction.**
+
+- /!\ **BOTH HEADROOMS NEEDED NO EDIT.** Each is `realised - breakEven`, so
+  they follow their operands. What they are CALLED did change: a difference
+  of two multiples is **not** percentage points. `headroom_pts` ->
+  `headroom_roas_x`, and both column tips say *as a multiple*.
+- /!\ **AND THE ACOS COLUMNS ARE DELIBERATELY UNTOUCHED.** `beAcos`,
+  `actualAcos` and `gmPct` are percents and stay percents - A2 pins all three,
+  because the release that changes a basis is the release that takes the wrong
+  thing with it.
+- **Two formatters, declared beside each other** - `roasX` / `roasDelta`
+  against `pct` - so a cell cannot be moved onto the wrong one by accident.
+  C2/C3 walk every ROAS cell onto one and every ACOS cell onto the other.
+- /!\ **AND `' pts'` IS SCOPED, NOT FILE-WIDE.** Two other surfaces report a
+  conversion rate that moved `1.4 pts` and are **right to**. The first run
+  counted the string across the file and went red on correct code - the same
+  bare-substring trap as v12.141 / v12.142 / v12.144. Count the anchor.
+
+### The card button moved into the title cell, where Chewy's has always been
+
+    was:  [brand chip + title]  [SP-0135 ↗ card]
+    is:   [brand chip + title ↗ card]  [SP-0135]
+
+Chewy's own markup, not a restyle: one `inline-flex` span, the title
+ellipsised at `max-width:200px` carrying its own tooltip, `pnlCardBtn` last,
+and the Master ID cell left bare at `--text3`. **Moved, not copied** - D1
+requires exactly one.
+
+### /!\ AND THE DATA GAP COLUMN WAS EMPTY ON EVERY ROW
+*"also wtf is data gap"* - and the honest answer is that on the live ledger
+**all 33 Walmart products are costed**, so the column he was looking at said
+nothing on every line of the table. That is the UI-bloat rule in a table.
+
+**`gapTd` is Chewy's `gapCell` one channel over**: an orange mark in the cell
+that has no value, with its reason on hover. Seven cells can gap, each naming
+its own:
+
+| the cell | when it gaps |
+|---|---|
+| Retail $/u | no Walmart sell-through in the window |
+| Price/ea | not on the Items Sold ledger |
+| COGS/u | no COGS on file |
+| GM $/u, GM %, BE ROAS, BE ACOS % | the row's own resolved reason |
+
+- /!\ **AND A NEGATIVE GM IS STILL SHOWN.** `$-1.0000 / -100.0%` is a known
+  figure; it is the BREAK-EVEN that cannot exist. Only the two bar cells mark.
+- /!\ **DROPPING A COLUMN FROM THE TABLE IS NOT DROPPING IT FROM THE FILE.**
+  `data_gap` is still the twelfth CSV column, so the reason is still readable
+  a week later. F5 pins it.
+- /!\ **AND THE DEAD HELPER LEFT WITH ITS LAST CALLER.** `miss` had no reader
+  once every cell could gap; a helper left standing with no caller is the next
+  copy somebody reaches for.
+
+### Verification
+- `node --check` clean - new `tests/test_v12148.py` (**85**), `test_v12147`
+  still **71**.
+- **Driven in node** on a hand-checkable unit - $20 Chewy list, $10 wholesale,
+  $5 COGS: **BE ROAS 4.00x** (and B1b pins *not 400*), **BE ACOS 25%**,
+  GM% 50%, realised **3.00x**, headroom **-1.00x**; an $8 COGS doubling the
+  bar to **10.00x** at **-7.00x**; and no spend at all gapping all three ROAS
+  fields while the **bar is still 4.00x**, because a bar needs no spend.
+- **Driven in the live page**: head **10** and body **10** on four rows; the
+  card button **1 in the title cell, 0 in Master ID** on every row; SP-A
+  complete at `$12.00 / $6.0000 / $2.0000 / $4.0000 / 66.7% / 3.00x / 33.3%`;
+  a no-COGS row marking from COGS/u rightward, a not-on-ledger row marking
+  Price/ea while **still showing its $1.1000 COGS**, and a negative-GM row
+  showing `$-1.0000 / -100.0%` and marking **only** the two bar cells - each
+  reason read off its own hover; the scorecards unmoved at
+  `3.00x / 33.3% / 2.60x / -0.40x`; and the CSV still twelve columns ending
+  `data_gap`.
+- **And it was looked at.** Console clean.
+
+### Still open
+- /!\ **THE WALMART P&L HAS NO COLUMN PICKER.** Chewy's break-even panel
+  declares its 33 columns in a registry and gets *Customize columns* for free;
+  Walmart's three tabs each hand-spell a `COLS` array. That is the rest of his
+  sentence and it is a release of its own, not something ridden in behind a
+  format fix (the v12.55 rule). **Chewy keeps `Data gap` as an opt-in column
+  because it HAS a picker; Walmart cannot, which is why its gap is on hover.**
+- Everything on the v12.147 list.
 ## v12.147 - the Walmart break-even panel
 
 - **Jason, 2026-12-11:** *"i know the roas are in retail figures. we need to
