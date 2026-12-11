@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.146** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.147** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,111 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.147 - the Walmart break-even panel
+
+- **Jason, 2026-12-11:** *"i know the roas are in retail figures. we need to
+  address this in the break-even modeling on the app. we need to build a
+  similar break-even panel like we did for amazon. we have the margin we make
+  in the app already."*
+
+### /!\ THE NUMERATOR IS RETAIL AND THE DENOMINATOR IS WHOLESALE, ON PURPOSE
+
+    GM $/u    = what Walmart pays us per each  -  our COGS per each
+    BE ROAS   = Walmart RETAIL price / GM $/u
+    BE ACOS % = GM $/u / Walmart RETAIL price x 100
+
+Walmart Connect reports ad sales at the **shelf price**. We are 1P and never
+receive that dollar, we receive the invoice - so a bar stated in wholesale
+terms could not be compared against the ROAS the ad platform prints. Stating
+it in retail is what makes the two comparable, and it is why break-even lands
+well above 1.0.
+
+**This is `chewyBeRoas`' own formula one channel over** (rule 3a) - list price
+over contribution per unit - because Chewy and Walmart are the same shape: 1P,
+retail-reported ad sales, an invoice we actually collect. The v11.52 trap in
+its exact form, avoided by reading the Chewy panel before building this one.
+
+- **Amazon for the LAYOUT** (he named it), **Chewy for the MATH**. Amazon is
+  3P: we are the seller, so retail IS our revenue and the two never diverge.
+
+### /!\ THE SALES TAB'S ROW BUILD IS LIFTED, NOT COPIED
+It already joined **both sides of the sum**:
+
+| | |
+|---|---|
+| `avgPrice` | RETAIL - net_sales / units, what the shopper paid Walmart |
+| `wholesalePer` | WHOLESALE - what Walmart pays US, off the Items Sold ledger |
+| `cogsPer` | `walmartPnlCogs`, which v12.142/v12.143 made whole |
+
+So a second roll-up for the new tab would have been two answers to one
+question (hard rule #1). `walmartPnlRows(opt)` is one build and
+`renderWalmartPnl` was converted in the same commit (rule #5).
+
+- /!\ **THE CONTROLS ARE THE CALLER'S, NEVER READ FROM THE DOM IN THERE.**
+  Category and Search live INSIDE the Sales panel; a tab that cannot show
+  them must not be scoped by them. That is the v11.26 defect, and passing
+  them in is what makes it impossible. A5/A6 pin both halves.
+
+### A gap is named, never zeroed - and a losing unit has NO break-even
+- /!\ **A ZERO COGS READS AS A 100% MARGIN AND A BREAK-EVEN OF 1.0**, which
+  is the one wrong answer on this page that looks like good news.
+- /!\ **AND DIVIDING BY A NEGATIVE GM PRINTS A NEGATIVE BAR**, which reads as
+  the easiest target on the page. Four reasons, declared once in
+  `WALMART_BE_GAPS` and named in the row's own Data gap cell.
+- /!\ **"unpriced" NAMED ONE OF THE THREE REASONS.** Driven, it counted a
+  product whose GM/u is NEGATIVE - priced perfectly well, just losing money.
+  The card and the note line both say *"N product(s) have no break-even"* now,
+  which is the thing actually true of all of them.
+
+### The portfolio bar is weighted by retail dollars
+That is the mix the ad dollars actually bought. Driven on two SKUs, 2000 units
+at a 4.00 GM against 2 units at 0.50: an equal weight reads **11.25x** and the
+dollars read **2.50x**.
+
+### Verification
+- `node --check` clean - new `tests/test_v12147.py` (**71**).
+- **Driven in the live page** on a hand-checkable fixture: `$12.00` retail,
+  `$6.0000` price/ea, `$2.0000` COGS -> **`$4.0000` GM/u, 66.7%, BE ROAS
+  3.00x, BE ACOS 33.3%**; a no-COGS row, a not-on-the-ledger row and a
+  NEGATIVE-GM row each gapping with its own reason; realised **2.60x** on
+  $1,000 with the out-of-window day excluded; headroom **-0.40x** carrying
+  its red accent; head 11 and body 11 on every row; the Brand control
+  filtering to one row; an out-of-range Period drawing the empty state and
+  **clearing the strip**; and the CSV BOM-led (`EF BB BF`) with a title
+  carrying a comma **and** embedded quotes surviving intact.
+- **And it was looked at**, not only measured.
+- **The top-bar export routes it by name** - `pnl/walmart/breakeven` ->
+  `downloadWalmartBeCSV`, with the three siblings unmoved.
+- /!\ **FOUR REGISTRIES CARRY THE TAB** and D1-D5 walk all four: the sub-tab
+  strip, `TABS`, `WALMART_PERIOD_RENDERERS` (or the page-level Period and
+  Brand would move every Walmart tab but this one) and `EXPORT_VIEWS`.
+- /!\ **AND cc / bl / money ARE LOCALS IN EVERY RENDERER IN THIS FILE.**
+  `node --check` passed a call to all three and the table would have thrown on
+  its first paint - RULES.md #24. Caught by auditing the free names in the new
+  renderer against the file rather than by running it. `brandChipClass` and
+  `brandAbbr` ARE global and are called directly.
+- /!\ **AND THE EXPORT MODEL WAS WRITTEN FROM MEMORY OF ITS SHAPE.** The
+  section key is `head`, not `header`, and the filename rides on `model.name`
+  - so the first drive threw inside `exportWriteCsv`. Read off the writer,
+  not recalled.
+
+### Still open
+- /!\ **THERE IS NO PER-SKU AD SPEND.** Walmart Connect reports at CAMPAIGN
+  and KEYWORD grain only - there is no item-level feed - so Realised ROAS and
+  Headroom are **account-level**, on the strip, while the per-SKU half is the
+  bar alone. Chewy's panel has both per SKU because Chewy reports per SKU.
+- /!\ **WALMART ALLOWANCES ARE STILL NOT DEDUCTED.** The agreement has never
+  been loaded, so GM $/u is before them and every break-even here reads
+  optimistic. Chewy's equivalent takes a measured 23% standing allowance off
+  the invoice first.
+- /!\ **AND `walmart_cost_per_each` IS NOT IN `runMerge`.** 33 live rows
+  keyed on `master_id`, and merging two products would orphan them -
+  `walmart_sales_weekly`, `walmart_catalog` and `product_cogs` are all
+  covered. Pre-existing, not touched by this release, and written down rather
+  than ridden in behind a panel he is waiting on (the v12.55 rule).
+- /!\ **A 14-DAY ATTRIBUTION WINDOW MEANS THE RECENT TAIL READS LOW.** The
+  Realised ROAS card says so; nothing discounts it.
+- Everything on the v12.146 list.
 ## v12.146 - the Ecom Sales card names Scintilla, which is where the export comes from
 
 - **Jason, 2026-12-11:** *"that is through scintilla, remember? we still need
