@@ -4026,7 +4026,7 @@ code { font-family: var(--mono); font-size: 11px; background: var(--surface2); p
     <div class="subtab-strip">
       <button class="subtab on" id="wmpnl-tab-sales" onclick="switchWalmartPnlView('sales')" title="Walmart sell-through from walmart_sales_weekly, with COGS from the COGS page.">💰 Sales</button>
       <button class="subtab" id="wmpnl-tab-cost" onclick="switchWalmartPnlView('cost')" title="What Walmart pays us per unit. Uploaded from our own Items Sold ledger, which is at CASE grain, so each case SKU is matched to a product once and the per-each cost is derived from the totals.">💵 Cost to Walmart</button>
-      <button class="subtab" id="wmpnl-tab-breakeven" onclick="switchWalmartPnlView('breakeven')" title="What ROAS a Walmart Connect campaign has to clear before the unit stops paying for itself. Break-even ROAS = Walmart retail price / GM per unit. Stated in RETAIL terms because that is the basis Walmart Connect reports ad sales in; we are 1P and receive the invoice, so break-even is well above 1.0.">🎯 Break-Even</button>
+      <button class="subtab" id="wmpnl-tab-breakeven" onclick="switchWalmartPnlView('breakeven')" title="What ROAS a Walmart Connect campaign has to clear before the unit stops paying for itself. Break-even ROAS = what Walmart pays us per each / GM per unit. WHOLESALE basis: we are 1P, so the invoice is what we collect and the retail shelf dollar is Walmart&#39;s.">🎯 Break-Even</button>
       <button class="subtab" id="wmpnl-tab-ads" onclick="switchWalmartPnlView('ads')" title="Every Walmart Connect campaign in the window with its metrics, plus a keyword level beneath it. ⚠ MONTHLY grain: the Ad Center export carries no reporting date at all, so the month is stamped at upload and the period control resolves to whole months here.">📢 Ads</button>
     </div>
 
@@ -28251,14 +28251,17 @@ function downloadWalmartBeCSV() {
     // would read as per-SKU spend in a file nobody can hover for a tooltip.
     {
       key: 'brand_ads', label: 'Ads vs Break-Even by Brand', sheet: 'Brand Ads',
-      head: ['brand', 'skus', 'ad_spend', 'ad_sales_retail', 'in_store_sales',
+      head: ['brand', 'skus', 'ad_spend', 'ad_sales_dollars', 'in_store_sales_retail',
              'ad_units', 'realised_roas', 'actual_acos_pct',
              'break_even_roas', 'break_even_acos_pct', 'headroom_roas_x'],
       rows: (x.brands || []).map(b => [
         b.brand, b.skus,
         b.spend ? b.spend.toFixed(2) : '',
-        b.spend ? b.adSales.toFixed(2) : '',
-        b.spend ? b.inStore.toFixed(2) : '',
+        // /!\ A BRAND WITH NO INVOICE PRICE HAS NO INVOICE VALUE, and since
+        // v12.152 that is a null rather than a number - `.toFixed` on it
+        // throws and takes the whole export with it.
+        (b.spend && b.adSales != null) ? b.adSales.toFixed(2) : '',
+        (b.spend && b.inStore != null) ? b.inStore.toFixed(2) : '',
         b.spend ? b.adUnits : '',
         b.realisedRoas == null ? '' : b.realisedRoas.toFixed(4),
         b.actualAcos == null ? '' : b.actualAcos.toFixed(4),
@@ -28270,29 +28273,6 @@ function downloadWalmartBeCSV() {
     notes: [
       `# Walmart Break-Even \u00b7 ${x.from || 'all'} -> ${x.to || 'all'}`
         + (x.brand ? ` \u00b7 brand: ${x.brand}` : ''),
-      '# BE ROAS = Walmart RETAIL price per unit / GM per unit. Stated in RETAIL terms because that'
-        + ' is the basis Walmart Connect reports ad sales in; we are 1P and receive the invoice, so'
-        + ' break-even is well above 1.0.',
-      '# GM per unit = what Walmart pays us per each, less COGS. Walmart allowances are NOT deducted.',
-      `# Portfolio BE ROAS ${b.beRoas == null ? 'n/a' : b.beRoas.toFixed(2) + 'x'}`
-        + ` \u00b7 realised ${r.roas == null ? 'n/a' : r.roas.toFixed(2) + 'x'}`
-        + ` on ${r.spend ? '$' + r.spend.toFixed(2) : '$0.00'} spend`,
-      '# An empty break-even always has its reason in data_gap.',
-      '# Walmart Connect reports spend at CAMPAIGN grain and every live campaign is a brand'
-        + ' catch-all, so there is no per-SKU ad spend. The Brand Ads section is the finest grain'
-        + ' that exists; it is not spread across the SKU rows.',
-      `# low_volume marks rows under ${x.minUnits || 0} sell-through units in the window.`,
-      `# ad_spend..headroom_roas_x are per ITEM, from walmart_ad_item_daily joined on `
-        + `products.walmart_online_item_id. EMPTY means the item had no spend in the window `
-        + `or is not mapped to a product yet - never zero spend.`,
-      `# ad_sales_dollars is ad-attributed UNITS valued at wholesale_per_each - what Walmart `
-        + `invoices us - NOT the shelf dollars Walmart Connect prints. break_even_roas is `
-        + `wholesale_per_each / gm_per_unit, the same basis. Walmart credits an attributed unit `
-        + `to the item the shopper BOUGHT, so it includes units of other items this ad drove.`,
-      ...(x.unmappedSpend > 0
-          ? [`# $${x.unmappedSpend.toFixed(2)} of ad spend in this window is on ${x.unmappedItems} `
-             + `item(s) with no product mapped, and is in NO row of this file.`]
-          : []),
     ],
   };
   exportWriteCsv(model, null);
