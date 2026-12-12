@@ -219,7 +219,12 @@ ok('const gapTd = (a, why)' in WM, 'E2  gapTd replaces it')
 ok('var(--sp-orange)' in WM, 'E2b on the orange Chewy marks a gap with')
 ok('cursor:help' in WM, 'E2c and it says it is hoverable')
 # every derived cell can gap, and the reason rides with it
-eq('E3  seven cells can gap', WM.count('gapTd('), 7)
+# v12.149 /!\ SCOPED TO THE SKU ROW BUILDER, NOT THE WHOLE RENDERER. The
+# brand ads table added beside it uses the same helper, so a file-wide count
+# of `gapTd(` goes red on correct code - the bare-substring trap again.
+_WMROW = WM[WM.index('body.innerHTML = rows.map'):]
+eq('E3  eight cells can gap on a SKU row', _WMROW.count('gapTd('), 8)
+eq('E3a2 Net Sales is the eighth (v12.149)', _WMROW.count('r.net_sales > 0 ?'), 1)
 for g, what in [
     ('WALMART_BE_GAPS.retail', 'no sell-through'),
     ('WALMART_BE_GAPS.wholesale', 'not on the ledger'),
@@ -255,7 +260,9 @@ ok('as a multiple' in REG, 'F4b they say multiple')
 EX = fn('downloadWalmartBeCSV')
 ok("'data_gap'" in EX, 'F5  /!\\ data_gap survives in the export')
 head = re.search(r'const head = \[(.*?)\];', EX, re.S).group(1)
-eq('F5b twelve columns, unchanged', len(re.findall(r"'[a-z_]+'", head)), 12)
+# v12.149 - net_sales and low_volume joined it when they joined the screen.
+eq('F5b fourteen columns', len(re.findall(r"'[a-z_]+'", head)), 14)
+ok("'low_volume'" in head, 'F5c and the threshold rides in the file too')
 
 print('\n%d passed, %d failed' % (passed, failed))
 sys.exit(1 if failed else 0)

@@ -269,11 +269,14 @@ print('\n== F. the file says what the screen says (RULES.md #12) ==')
 EX = fn('downloadWalmartBeCSV')
 HEAD = re.search(r'const head = \[(.*?)\];', EX, re.S).group(1)
 cols = re.findall(r"'([a-z_]+)'", HEAD)
-eq('F1  twelve columns, the screen\u2019s own', len(cols), 12)
+# v12.149 - net_sales and low_volume joined the file when they joined the
+# screen (RULES.md #12). The guarantee is unchanged: the file IS the screen's
+# column list, in the screen's order.
+eq('F1  fourteen columns, the screen\u2019s own', len(cols), 14)
 eq('F1b and these are they', cols,
-   ['brand', 'product', 'master_id', 'units', 'retail_per_unit',
+   ['brand', 'product', 'master_id', 'units', 'net_sales', 'retail_per_unit',
     'wholesale_per_each', 'cogs_per_unit', 'gm_per_unit', 'gm_pct',
-    'break_even_roas', 'break_even_acos_pct', 'data_gap'])
+    'break_even_roas', 'break_even_acos_pct', 'low_volume', 'data_gap'])
 # /!\ AND THE MEASURES THAT DIFFER ARE NAMED APART. retail_per_unit is what
 # the SHOPPER paid; wholesale_per_each is what Walmart pays US. One column
 # called `price` would be the rule 3a defect in a file nobody can question.
@@ -289,10 +292,12 @@ ok('exportWriteCsv(' in EX, 'F4  it goes through the one writer')
 for bad in ('new Blob(', 'createObjectURL', 'csvEsc('):
     ok(bad not in EX, 'F4b and spells no part of it again (%s)' % bad)
 # v12.138's rule - the export reads what was DRAWN.
-ok('walmartBeExport = { rows, from, to, brand, realised: real, blended }' in BE_R,
+# v12.149 added the brand roll-up and the threshold to the same cache, so the
+# file cannot carry a grain the screen did not draw.
+ok('walmartBeExport = { rows, from, to, brand, realised: real, blended, brands: brandRows, minUnits }' in BE_R,
    'F5  the export cache is set by the render, from the rows it drew')
-ok("walmartBeExport = { rows: [], from, to, brand, realised: null, blended: null }" in BE_R,
-   'F5b and cleared when there is nothing on screen')
+ok('walmartBeExport = { rows: [], from, to, brand, realised: null, blended: null, brands: brandRows, minUnits }' in BE_R,
+   'F5b and the SKU half is cleared when there is nothing on screen')
 
 print('\n%d passed, %d failed' % (passed, failed))
 sys.exit(1 if failed else 0)

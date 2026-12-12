@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.148** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.149** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,137 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.149 - the Walmart break-even tab does the ads analysis, at the grain Walmart reports
+
+- **Jason, 2026-12-12:** *"the break even tab on walmart does not match the
+  columns that exist on amazon. it is not matching the walmart ads spend over
+  the period and doing analysis. i asked you to match."*
+
+**He named Amazon on 2026-12-11 and he named it again here.** v12.147's own
+entry says *"Amazon for the LAYOUT (he named it), Chewy for the MATH"* - and
+then took Chewy's math, Chewy's row (v12.148) and **none of Amazon's ads
+block**. Hard rule #4 says the page he names is canonical. The reference page
+was never read column by column until this release.
+
+### /!\ WHAT AMAZON HAS THAT THIS TAB DID NOT
+
+Read off `BREAKEVEN_SQL_BODY`'s own select list, not from memory:
+
+| Amazon Break-Even | Walmart Break-Even, before |
+|---|---|
+| `Ad Spend SP` / `Ad Spend non-SP` / `Actual Ad Spend window` | **nothing** |
+| `Actual TACoS pct`, **red when above break-even** | **nothing** |
+| row tinted red when actual is past the bar | **nothing** |
+| `Confidence Flag` + min-units threshold | **nothing** |
+| `Net Sales window` | **nothing** |
+| `N spending past break-even` on the count line | **nothing** |
+
+Chewy's panel has the same block per row (`Spend`, `Realised ROAS`,
+`Actual ACOS %`, `Headroom`). Walmart had the bar and nothing to read it
+against except two account-level scorecards.
+
+### /!\ AND THE REALISED ROAS WAS ACCOUNT-WIDE WHILE THE TABLE WAS BRAND-SCOPED
+
+    was:  const real = walmartBeRealised(from, to);
+    is:   const real = walmartBeRealised(from, to, brand);
+
+The Brand control filtered the SKU rows and **not** the spend, so one Headroom
+figure was built from two populations. Driven on a two-brand fixture:
+
+| Brand = Kitty Ka-Zoom | was | is |
+|---|---|---|
+| BE ROAS | 3.00x | 3.00x |
+| Realised ROAS | **5.50x** (both brands) | **10.00x** |
+| Headroom | **+2.50x** | **+7.00x** |
+
+and Doggijuana's loss read **-2.50x** where it is **-7.00x**.
+`advertiser_brand` carries the same strings `products.brand` does
+(`Kitty Ka-Zoom`, `Doggijuana`) - read off both tables, so no mapping stands
+between them.
+
+### /!\ THERE IS NO PER-SKU WALMART AD SPEND, AND IT IS NOT A LOADING GAP
+
+Measured on the live feed before building anything:
+
+| | |
+|---|---|
+| `walmart_ad_campaign_daily` / `_campaign` / `_keyword` / `_daily` | **no item column on any of the four** |
+| live campaigns | **five, all brand catch-alls** |
+| | `SP - AUTO - CATCH ALL - Kitty Ka zoom`, `Kitty Ka Zoom - Manual`, `SBV - KW - Mixed - Kitty Ka Zoom`, and the two Doggijuana equivalents |
+
+So even the campaign NAME carries no item. **And spreading a catch-all across
+a brand's SKUs by sell-through share would be an invented number** - which is
+the rule the Amazon query already states, in its own words, about DSP and
+Sponsored TV: audience-level spend *"stays out of this table by design rather
+than being spread across SKUs on an invented rule"*. Same rule, one channel
+over. The bar stays per SKU where it is real; the spend is reported per brand
+where it is.
+
+### `Ads vs break-even by brand` is Amazon's analysis at that grain
+
+    BRAND        SKUS  AD SPEND   AD SALES $  REALISED  ACTUAL ACOS  BE ROAS  BE ACOS  HEADROOM
+    DOGGIJUANA      1  $1,000.00   $1,000.00     1.00x       100.0%    8.00x    12.5%    -7.00x
+    KKZ             2  $1,000.00  $10,000.00    10.00x        10.0%    3.00x    33.4%    +7.00x
+
+- **Amazon's own row treatment**, not a new one: `rgba(214,63,42,.07)` behind a
+  brand past break-even, and `Actual ACOS %` red or green **against its own
+  row's BE ACOS %**.
+- /!\ **AND IT DRAWS BEFORE THE EMPTY-ROWS RETURN.** `walmart_sales_weekly`
+  stops five weeks behind the ad feed, so any recent Period has spend on one
+  side and nothing on the other - **the window where it is the only thing on
+  the page with anything to say**. Driven on 2026-12-01..11: `$777.00` spend,
+  `2.00x` realised, and the three break-even cells gapped with
+  *"no Walmart sell-through for this brand in the window"*.
+- /!\ **A BRAND FILTERED OUT IS NOT A BRAND WITH NO SELL-THROUGH.** The first
+  cut listed the other brand at 0 SKUs carrying its spend, and the note read
+  *"1 brand(s) spent with no sell-through to compare against"* - **a false
+  sentence** about a brand that has sell-through and was hidden by a control
+  (the v12.52 rule). Found by driving it, not by reading it.
+- **The bar is `walmartBeBlended` per brand** - the shipped weighting, never a
+  second roll-up of the same rows (hard rule #1).
+
+### Per row: Net Sales, and Amazon's min-units threshold
+- `Net Sales` is Amazon's **`Net Sales window`**, and the tip says so. Eleven
+  columns now, head and body.
+- `Min units` defaults to **25**, which is Amazon's `min_units_for_confidence`
+  and Chewy's own box. /!\ **DIMMED AT `opacity:.72`, NEVER HIDDEN** - and
+  **not** a `Confidence` column, because a column that is empty on most rows
+  is exactly what v12.148 deleted.
+- The count line carries Amazon's: `N under 25 units (dimmed...)` and
+  `N of M brand(s) spending past break-even`.
+
+### Verification
+- `node --check` clean - new `tests/test_v12149.py` (**86**), `test_v12147`
+  **71** and `test_v12148` **87** re-pointed.
+- **Driven in node** on a hand-checkable fixture: KK at `12100 / 4040` reading
+  **2.995x** against a realised **10.00x** for **+7.005**; DJ at **8.00x**
+  against **1.00x** for **-7.00**; the December row of spend **excluded** from
+  a November window; an empty window still listing the brand with a **null**
+  bar and a **null** headroom, `over: false`.
+- **Driven in the live page**: head 11 / body 11 on three rows; the brand
+  table at 9 columns with the red tint on the losing brand and `100.0%` in
+  `rgb(214,63,42)` against `10.0%` in `rgb(58,125,44)`; the brand control
+  scoping the SKU rows, the scorecards **and** the brand table; the low-volume
+  row dimmed at 10 units; and the CSV **BOM-led** (`EF BB BF`) with
+  **two sections** - 14 SKU columns ending `low_volume,data_gap` and an
+  `# Ads vs Break-Even by Brand` section of 11.
+- **And it was looked at.** Console clean but for the pane's 401s.
+
+### Still open
+- /!\ **THE SPEND IS PER BRAND AND THERE ARE ONLY TWO.** Meowijuana does not
+  advertise on Walmart at all, so the analysis is two rows. If Jason wants a
+  per-SKU estimate it has to be an **allocation he asks for** and it has to be
+  labelled as one; it is not shipped, for the reason above.
+- /!\ **THE WALMART P&L STILL HAS NO COLUMN PICKER** (v12.148). Chewy's panel
+  declares 33 columns in a registry and gets *Customize columns* free;
+  Walmart's three tabs each hand-spell a `COLS` array. Eleven columns is still
+  readable without one; a twelfth is the point where it stops being.
+- /!\ **MSRP IS NOT A COLUMN**, where Amazon has `MSRP list`. The measured
+  `Retail $/u` is what the ad platform reports against, so a second price
+  column was left out rather than widening a picker-less table.
+- /!\ **AND THE WINDOW IS NOT PER ROW.** Amazon carries `Window Start` /
+  `Window End` per SKU; here the Period is one range stated once, on the note.
+- Everything on the v12.148 list.
 ## v12.148 - one ROAS format, and the Walmart row is Chewy's row
 
 - **Jason, 2026-12-11:** *"BE ROAS shows as .x on walmart but a % on chewy.
