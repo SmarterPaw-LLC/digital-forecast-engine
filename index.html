@@ -11403,10 +11403,10 @@ function promptWalmartItemMap(pending, prods) {
       + '<td style="padding:5px 6px;text-align:center"><input type="checkbox" data-skip></td>'
       + '</tr>').join('');
     dlg.innerHTML = '<div style="background:var(--surface);border:1px solid var(--border2);border-radius:12px;padding:20px 22px;max-width:1420px;width:96%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.5)">'
-      + '<div style="font-family:var(--display);font-weight:800;font-size:15px;color:var(--text);margin-bottom:4px">\U0001f3f7\ufe0f Match Walmart ad items to products</div>'
+      + '<div style="font-family:var(--display);font-weight:800;font-size:15px;color:var(--text);margin-bottom:4px">\ud83c\udff7\ufe0f Match Walmart ad items to products</div>'
       + '<div style="font-size:12px;color:var(--text3);margin-bottom:14px;line-height:1.5">Ad Center reports an 11-digit online item id; the catalog carries the 9-digit supplier number, so the two do not join until this is filled. Saved to the product, once. Tick <strong>Skip</strong> to load the spend without mapping it.</div>'
       + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">'
-      + '<input id="wmi-filter" placeholder="\U0001f50d Filter rows by item id or name\u2026" oninput="wmiFilterRows()" autocomplete="off" style="flex:1;min-width:240px;background:var(--surface2);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-family:var(--mono);font-size:12px;padding:7px 10px;outline:none">'
+      + '<input id="wmi-filter" placeholder="\ud83d\udd0d Filter rows by item id or name\u2026" oninput="wmiFilterRows()" autocomplete="off" style="flex:1;min-width:240px;background:var(--surface2);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-family:var(--mono);font-size:12px;padding:7px 10px;outline:none">'
       + '<span id="wmi-count" style="font-family:var(--mono);font-size:11px;color:var(--text3);white-space:nowrap"></span></div>'
       + '<div style="flex:1;overflow:auto;border:1px solid var(--border2);border-radius:8px">'
       + '<table style="width:100%;border-collapse:collapse"><thead><tr style="position:sticky;top:0;background:var(--surface2);z-index:2">'
@@ -11581,7 +11581,7 @@ async function handleWalmartAdItemDailyUpload(input) {
         + (refused.length ? refused.map(x => x.name + '\n' + x.why).join('\n\n') + '\n\n' : '')
         + (mapFailed.length ? 'Mappings refused:\n' + mapFailed.join('\n') : ''));
     }
-    setLast('\U0001f4c5 ' + from + ' \u2192 ' + to + ' \u00b7 ' + ids.length + ' items (' + meta.account + ')');
+    setLast('\ud83d\udcc5 ' + from + ' \u2192 ' + to + ' \u00b7 ' + ids.length + ' items (' + meta.account + ')');
     walmartAdItemDailyCache = [];
     logAudit('upload.walmart_ad_item_daily', { rows: all.length, from, to, items: ids.length,
              attribution_days: att, account: meta.account, file_count: files.length,
@@ -65865,7 +65865,7 @@ function renderInventoryTbl() {
     // v9.83 — deprecated_product_amazon is an AMAZON-channel flag, so it may
     // only recolour the badge in Amazon FBA mode. getStatusLabelFor() is
     // already mode-scoped the same way; forcing 's-nd' in every mode made a
-    // Warehouse row read "\U0001f534 Place PO" in grey — label and colour disagreeing.
+    // Warehouse row read "\ud83d\udd34 Place PO" in grey — label and colour disagreeing.
     if (r.deprecated_product_amazon && _modeNow === 'amazon') { stBadge = 's-nd'; }
     const stTip       = getStatusTooltipFor(r, _modeNow).replace(/"/g, '&quot;');
     // v5.41 — small stale-data chip next to the status badge in Amazon
