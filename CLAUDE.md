@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.149** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.150** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,147 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.150 - Walmart ad spend at item grain, and the id that joins it
+
+- **Jason, 2026-12-12:** *"we need it to the product level, let's build the
+  report in walmart connect"* - then *"i should have the item id stored on the
+  app for walmart"* - then *"create a new field and i can match on upload"*
+
+**v12.149's Still-open list said there is no per-SKU Walmart ad spend and that
+it could not be built around. That was wrong, and he said so.** Walmart
+Connect's custom report builder offers `Item Id` and `Item Name` as split
+dimensions; nobody had ever built the report.
+
+### /!\ WALMART RUNS TWO ITEM ID NAMESPACES AND ONLY ONE WAS LOADED
+
+| | | |
+|---|---|---|
+| `products.walmart_item_id` | **9 digits** | `678994669` - SUPPLIER item number, off the Scintilla Ecom Sales export, filled on 32 products |
+| Ad Center's `Item Id` | **11 digits** | `16951421014` - the walmart.com ONLINE item id, which every advertising report is keyed on |
+| overlap, measured on the 33 ids in the first export | **zero** | |
+
+So the field he remembered storing **was** stored - it is simply the other
+number. `products.walmart_online_item_id` is the join (hard rule 3a: a
+different identifier is a different measure and gets its own name), and
+`walmart_ad_item_daily` is the feed. **GTIN is not a dimension in the report
+builder**, so there is no automatic bridge.
+
+### /!\ AND IT IS NOT BACKFILLED BY MATCHING THE NAMES
+
+Driven on the real export before offering it: a token match of the report's
+`Item Name` against our titles collapsed **33 ad item ids onto 23 products**.
+Shark Kicker, Lizard, Jellyfish and Spider Wand all landed on **SP-0207**,
+because they share the words *"Refillable Catnip Plush"*. A mapping that
+silently charges one product's ad spend to another is worse than none, so the
+picker opens **empty** and the operator confirms every row.
+
+- **The dialog is the ask, verbatim**: *"i need the name for both and a
+  searchable lookup."* Walmart's own item name and the item's spend on the
+  left, **v11.09's `productPickerDatalist` / `productPickerIndex`** on the
+  right - not a second copy (hard rule #1). Sorted by spend, filterable.
+- /!\ **A DATALIST ACCEPTS FREE TEXT.** An unrecognised string is named back
+  rather than written as if it were a master id. Driven: `"not a real
+  product"` refused, the dialog **staying open**.
+- /!\ **AND REFUSING THE MAPPING STILL LOADS.** The spend is real either way;
+  the join is what is optional. A dialog that threw the file away on cancel
+  would make him choose between mapping 33 items now and having no data.
+- /!\ **ITEM 1001 IS NOT A PRODUCT** - it is the Sponsored Video player-click
+  / Sponsored Brands logo bucket - so it loads and is never asked about.
+
+### /!\ ONE ROW PER ITEM PER DAY, SUMMED ON THE WAY IN
+
+Walmart emits whatever the listing title was at the time. Measured on the
+month-grain pull: **33 of 34 item ids under more than one name, one under
+five** (including the literal string `null`), **36 rows named `null`**, and
+**50 (item, date) pairs split across up to three rows**. Those fragments are
+the same measurement, so they are summed and the longest real name is kept.
+
+- /!\ **A SUM OF TWO NULLS IS STILL A NULL** (RULES.md #11). A column absent
+  from the file must not become 0 because two rows of it were added.
+- /!\ **ADVERTISED AND OTHER ARE KEPT APART.** Walmart credits an attributed
+  sale to the item the shopper BOUGHT, routinely not the one whose ad they
+  clicked. Only the advertised half belongs to that item's break-even.
+
+### /!\ A WIDE DATE RANGE COMES BACK TRUNCATED AND LOOKS LIKE A GOOD FILE
+
+His first day-grain pull - Mar 1 to Dec 10, 4,798 rows - reconciled to **58%**
+of the campaign feed. Nothing in the file says it was cut; the rows it carries
+are correct.
+
+| month | item feed | campaign feed | cover | items |
+|---|---|---|---|---|
+| Mar-Jun | | | **100%** | 30-33 |
+| Aug | $313 | $1,327 | 24% | 19 |
+| **Sep** | $795 | $3,648 | **22%** | **6** |
+| **Oct** | $1,438 | $4,749 | **30%** | **3** |
+| Nov | $3,597 | $4,778 | 75% | 34 |
+
+**October pulled on its own: 34 items, $4,748.98 - the campaign feed's October
+total to the cent.** So the range is the cause, and it drops the MIDDLE rather
+than truncating the end, which is why a row count tells you nothing.
+
+**The card weighs every month against `walmart_ad_campaign_daily`** - the same
+dollars at two breakdowns (the v12.05 rule) - and names any month under 95%:
+
+    ⚠ short against the campaign feed: 2026-10 30% — re-pull those
+      months ONE AT A TIME, a wide range truncates
+
+- /!\ **NAMED PER MONTH, NOT COUNTED.** *"coverage is low"* sends nobody
+  anywhere; `2026-10 30%` names the month to re-pull.
+- /!\ **AND A SHORT MONTH IS NOT A CLEAN LOAD** - the card goes `dz-err`.
+
+### /!\ THE MIGRATION SHIPPED A UNIQUE INDEX PostgREST CANNOT UPSERT ONTO
+`(item_id, date, coalesce(account,''), coalesce(region,'US'))` - `on_conflict`
+takes COLUMN NAMES and needs a constraint on exactly those, so every re-upload
+would have failed, or inserted a second row for a day already loaded and
+**doubled that day's spend**. `supabase_v12_150b_item_ads_upsert_key.sql`
+replaces it with `(date, region, account, item_id)` on NOT NULL columns, which
+is what `walmart_ad_campaign_daily` beside it already does (hard rule #4).
+**Both files are RUN** - Jason ran them 2026-12-12; do not ask again.
+
+### /!\ AND JAVASCRIPT HAS NO `\U` ESCAPE
+The patch wrote the JS block from a Python raw string, so `\U0001f3f7` went in
+literally - and JS supports only `\uXXXX`, so the dialog title, the filter
+placeholder and the upload status line would have rendered the text
+`U0001f3f7`. **`node --check` was clean.** Caught by the sweep's own
+uppercase-U assertion (`test_v1102` / `test_v1103`), which also turned up
+**one pre-existing instance** (`\U0001f534`) broken before this release. All
+four are surrogate pairs now - RULES.md #21, real characters in MARKUP and
+`\uXXXX` only inside JS string literals.
+
+### Verification
+- `node --check` clean; the sweep green after the escape fix.
+- **Parser driven in node** against his real export and a hand-checked day
+  fixture: the month-grain file **refused by name** (*"10 distinct dates, every
+  one the 1st of a month"*); two name variants of one item/day summing to
+  exactly 2x each metric with the longer name kept; a literal `null` name
+  becoming null and literal `null` metrics becoming **0** (the v12.05 rule);
+  `"1,000"` and `$ 25.00` both read; advertised **16** + other **4** = total
+  **20**, kept apart.
+- **Dialog driven in the live page**: 2 rows sorted by spend, 4 columns, the
+  shared picker at `KK207 · SP-0207  —  Shark Kicker`, the filter
+  reading `1 of 2 items`, freehand text refused by name with the dialog
+  **staying open**, Skip excluding a row, and the resolved pick coming back
+  alone.
+- **The coverage block driven on the measured monthly shape**: `2026-10 30%`
+  flagged, March and June at 100% and November at **96%** correctly **not**
+  flagged.
+- **And the real load**: 4,798 rows, 34 items, 2026-03-25 -> 2026-12-10,
+  $13,064.33, **33 items mapped, 0 unmapped**, $12,718.28 joining to a product
+  and the $346.05 balance sitting on item 1001 where it belongs.
+
+### Still open
+- /!\ **JULY THROUGH DECEMBER HAVE TO BE RE-PULLED ONE MONTH AT A TIME.**
+  March-June are already at 100%. Until they land, every per-item Walmart ad
+  figure is short - Sep and Oct by ~75%.
+- /!\ **NOTHING READS THIS TABLE YET.** This release is the feed and the
+  mapping; wiring per-SKU Spend / Realised ROAS / Actual ACOS into the Walmart
+  Break-Even tab beside the brand block is the next one, and it is deliberately
+  not ridden in behind an ingest he is waiting on (the v12.55 rule).
+- /!\ **AND THE BRAND TABLE STAYS.** Sponsored Video spend lands on item 1001
+  and attributes to no item at all, so the per-brand roll-up remains the only
+  place that whole dollar is readable.
+- Everything on the v12.149 list.
 ## v12.149 - the Walmart break-even tab does the ads analysis, at the grain Walmart reports
 
 - **Jason, 2026-12-12:** *"the break even tab on walmart does not match the

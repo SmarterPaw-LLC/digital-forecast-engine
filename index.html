@@ -2046,7 +2046,7 @@ code { font-family: var(--mono); font-size: 11px; background: var(--surface2); p
                 <input type="file" id="f-walmart-ad-item-daily" accept=".csv,.txt" multiple onchange="handleWalmartAdItemDailyUpload(this)">
                 <div class="dz-ico">🏷️</div>
                 <div class="dz-title">Walmart Ads — Item × Day</div>
-                <div data-prose="1" title="Ad Center → Reports → Custom. Split: Item Id · Item Name · Date (Day) — all three, and Date must be (Day), not (Month). Measures: Impressions · Clicks · Ad Spend · Total / Advertised SKU / Other SKU Units and Sales at 14 Day · the four In-store 14 Days measures · New-to-Brand Orders / Sales / Units 14 Days. ⚠ Walmart emits whatever the listing title was at the time, so one item arrives under several names and the same item and day can land on three rows — they are SUMMED on the way in. ⚠ Advertised SKU and Other SKU are kept apart: Walmart credits attributed sales to the item the shopper BOUGHT, which is often not the item that ran the ad. ⚠ Item Id 1001 is the Sponsored Video player-click / Sponsored Brands logo bucket and is not a product." style="font-family:var(--mono);font-size:10px;color:var(--text3);margin-bottom:6px;cursor:help">Per item per day · 14d attribution · advertised vs other kept apart <span style="opacity:.6">ⓘ</span></div>
+                <div data-prose="1" title="Ad Center → Reports → Custom. Split: Item Id · Item Name · Date (Day) — all three, and Date must be (Day), not (Month). Measures: Impressions · Clicks · Ad Spend · Total / Advertised SKU / Other SKU Units and Sales at 14 Day · the four In-store 14 Days measures · New-to-Brand Orders / Sales / Units 14 Days. ⚠ Walmart emits whatever the listing title was at the time, so one item arrives under several names and the same item and day can land on three rows — they are SUMMED on the way in. ⚠ Advertised SKU and Other SKU are kept apart: Walmart credits attributed sales to the item the shopper BOUGHT, which is often not the item that ran the ad. ⚠ Item Id 1001 is the Sponsored Video player-click / Sponsored Brands logo bucket and is not a product. ⚠ PULL ONE MONTH AT A TIME. A wide date range comes back truncated with nothing in the file saying so - a Mar-Dec pull returned 58% of the spend and showed 3 items in October, where October pulled alone returned all 34 and tied to the campaign feed to the cent. The card weighs every month against that feed and names any that come up short." style="font-family:var(--mono);font-size:10px;color:var(--text3);margin-bottom:6px;cursor:help">Per item per day · 14d attribution · advertised vs other kept apart <span style="opacity:.6">ⓘ</span></div>
                 <div style="margin-top:8px"><a href="https://advertising.walmart.com/sp/view/report/custom/advertiser/569516" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Opens a BLANK Untitled Report on Kitty Ka-Zoom (SmarterPaw LLC) (1p - SS). Build or open the item-level report from the Saved Reports rail on the right FIRST, then set the date range and download." style="position:relative;z-index:2;display:inline-flex;align-items:center;gap:4px;background:rgba(96,200,250,.18);border:1px solid rgba(96,200,250,.5);color:var(--blue);border-radius:5px;padding:5px 10px;font-family:var(--display);font-weight:700;font-size:10px;text-decoration:none;cursor:pointer">↗ Open Ad Center — Saved reports</a></div>
                 <div class="dz-st" id="st-walmart-ad-item-daily"></div>
                 <div class="dz-last" id="last-walmart-ad-item-daily"></div>
@@ -11554,6 +11554,37 @@ async function handleWalmartAdItemDailyUpload(input) {
       if (error) throw _wmcTableErr(error, 'walmart_ad_item_daily');
     }
 
+    // /!\ A WIDE DATE RANGE COMES BACK TRUNCATED, AND IT LOOKS LIKE A GOOD FILE.
+    // Measured 2026-12-12: one Mar 1 - Dec 10 pull returned 4,798 rows and
+    // reconciled to 58% of the campaign feed, with October showing THREE items
+    // against $4,748.98 of spend. The same October pulled on its own came back
+    // with all 34 items and tied to the cent. Nothing in the file says it was
+    // cut - the rows it does carry are correct - so the only way to know is to
+    // weigh it against the feed that already has the whole spend.
+    //
+    // walmart_ad_campaign_daily and this table are the SAME DOLLARS at two
+    // breakdowns (the v12.05 rule), so a month where they disagree is a month
+    // where this one is short.
+    let shortMonths = [];
+    try {
+      const { data: camp } = await sb.from('walmart_ad_campaign_daily')
+        .select('date, spend').gte('date', from).lte('date', to);
+      if (camp && camp.length) {
+        const mon = (d) => String(d).slice(0, 7);
+        const want = new Map(), got = new Map();
+        camp.forEach(r => want.set(mon(r.date), (want.get(mon(r.date)) || 0) + (Number(r.spend) || 0)));
+        all.forEach(r => got.set(mon(r.date), (got.get(mon(r.date)) || 0) + (Number(r.spend) || 0)));
+        [...want.keys()].sort().forEach(m => {
+          const w = want.get(m) || 0;
+          if (w <= 0) return;
+          const pct = ((got.get(m) || 0) / w) * 100;
+          // 95% rather than 100: a day on the edge of the pull can legitimately
+          // straddle, and a rounding cent is not a short month.
+          if (pct < 95) shortMonths.push(m + ' ' + pct.toFixed(0) + '%');
+        });
+      }
+    } catch (e) { console.warn('item x day coverage check skipped:', e); }
+
     const stillOpen = walmartItemAdUnmapped(ids).length;
     setSt('\u2713 ' + all.length + ' rows \u00b7 ' + ids.length + ' item'
           + (ids.length === 1 ? '' : 's') + ' \u00b7 ' + days + ' day' + (days === 1 ? '' : 's')
@@ -11565,6 +11596,12 @@ async function handleWalmartAdItemDailyUpload(input) {
           // is loaded and joins to no product, so every per-SKU reader is
           // short by exactly that much until it is mapped.
           + (stillOpen ? ' \u00b7 \u26a0 ' + stillOpen + ' item(s) still unmapped \u2014 their spend joins to no product' : '')
+          // /!\ NAMED PER MONTH, NOT COUNTED. "coverage is low" sends nobody
+          // anywhere; "2026-10 30%" names the month to re-pull on its own.
+          + (shortMonths.length
+             ? ' \u00b7 \u26a0 short against the campaign feed: ' + shortMonths.join(', ')
+               + ' \u2014 re-pull those months ONE AT A TIME, a wide range truncates'
+             : '')
           + (frags ? ' \u00b7 ' + frags + ' duplicate item/day row(s) summed' : '')
           + (bad ? ' \u00b7 \u26a0 ' + bad + ' row(s) skipped on an unreadable date' : '')
           + ([...new Set(absent)].length
@@ -11572,7 +11609,7 @@ async function handleWalmartAdItemDailyUpload(input) {
              : '')
           + (mapFailed.length ? ' \u00b7 \u26a0 ' + mapFailed.length + ' mapping(s) refused' : '')
           + (refused.length ? ' \u00b7 \u26a0 ' + refused.length + ' file(s) refused: ' + refused.map(x => x.name).join(', ') : ''),
-          (refused.length || mapFailed.length) ? 'dz-err' : 'dz-ok');
+          (refused.length || mapFailed.length || shortMonths.length) ? 'dz-err' : 'dz-ok');
     if (refused.length || mapFailed.length) {
       console.warn('Walmart item x day:\n'
         + refused.map(x => '  refused ' + x.name + ': ' + x.why).join('\n')
