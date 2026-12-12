@@ -143,9 +143,24 @@ eq("B2b /!\\ the OLD builder lost it entirely",
    B["due"]["sumOld"], B["due"]["cumLast"] - B["due"]["need0"])
 ok(B["due"]["sumOld"] < B["due"]["sumNow"] - 4000,
    "B2c  - over 4,000 units short", [B["due"]["sumOld"], B["due"]["sumNow"]])
-ok(B["due"]["now"][0] > B["due"]["old"][0] + 4000,
-   "B3  it is carried in the bucket containing today now",
-   [B["due"]["now"][0], B["due"]["old"][0]])
+# /!\ THE BUCKET CONTAINING TODAY IS FOUND BY ITS OFFSET, NOT ITS INDEX -
+# which is what A1 above already requires of the APP, and what this assertion
+# did not do of ITSELF. getInventoryWeeklyBreakdown buckets Sunday-to-Sunday
+# and gates each bucket on `endDay > 0`, so on a SATURDAY the week-0 bucket has
+# no forward day left in it, comes back 0 in BOTH builders, and the carry lands
+# in the next one. Hardcoding index 0 passed Sunday-to-Friday and went red every
+# Saturday on code that is correct - a date-dependent assertion, not a defect.
+# Proven 2026-12-12 (a Saturday) by running this suite against v12.148's own
+# index.html, where it fails identically.
+_carry = next((i for i in range(len(B["due"]["now"]))
+               if B["due"]["now"][i] != B["due"]["old"][i]), None)
+ok(_carry is not None, "B3  the carry lands in a bucket", _carry)
+ok(all(B["due"]["now"][i] == 0 and B["due"]["old"][i] == 0 for i in range(_carry or 0)),
+   "B3a and every bucket before it is empty in BOTH builders",
+   [B["due"]["now"][:_carry], B["due"]["old"][:_carry]])
+ok(B["due"]["now"][_carry] > B["due"]["old"][_carry] + 4000,
+   "B3b it is carried in the bucket containing today now",
+   [_carry, B["due"]["now"][_carry], B["due"]["old"][_carry]])
 
 # /!\ THE INVARIANT. This is the check that would have caught it.
 eq("B4  /!\\ the weekly column SUMS to the last cumulative value",
