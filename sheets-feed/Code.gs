@@ -49,20 +49,9 @@ const ID_COLUMNS = ['ASIN', 'Chewy Item', 'Walmart Item ID'];
 
 const HISTORY_TAB = 'History';
 
-/* Stated once, on the tab header. A caveat true of every row is not a
- * per-row column. */
-const CHANNEL_NOTE = {
-  Amazon: 'Amazon is 3P: we are the seller, so Price is our own revenue and '
-        + 'break-even needs no second basis.',
-  Chewy: 'Chewy is 1P. Break Even ACOS pct is on the RETAIL shelf price, to '
-       + 'compare against what Chewy Ads reports. The invoice column is the '
-       + 'same margin over what Chewy actually pays us. Standing allowance is '
-       + 'deducted before COGS.',
-  Walmart: 'Walmart is 1P. Break Even ACOS pct is on the RETAIL shelf price, '
-         + 'to compare against what Walmart Connect reports. The invoice '
-         + 'column is the same margin over what Walmart pays us. WALMART '
-         + 'ALLOWANCES ARE NOT DEDUCTED, so Non-Ad Profit reads high.',
-};
+/* /!\ NO PROSE ON A TAB. The header is the pull window and the refresh
+ *     stamp, and nothing else. What a column MEANS belongs in its name; what
+ *     a channel IS belongs nowhere on a data tab. */
 
 function refreshAll() {
   const token = signIn_();
@@ -73,7 +62,7 @@ function refreshAll() {
     try {
       const sql = fetchSql_(ch.sql);
       const rows = runSql_(token, sql);
-      writeTab_(ss, ch.tab, rows, ch.sql);
+      writeTab_(ss, ch.tab, rows);
       appendHistory_(ss, ch.tab, rows);
     } catch (e) {
       problems.push(ch.tab + ': ' + e.message);
@@ -157,7 +146,7 @@ function orderedKeys_(rows) {
   return lead.concat(rest);
 }
 
-function writeTab_(ss, tab, rows, sqlName) {
+function writeTab_(ss, tab, rows) {
   const sh = ss.getSheetByName(tab) || ss.insertSheet(tab);
   /* /!\ clear() DOES NOT REMOVE A FILTER, and createFilter() throws on a
    *     sheet that already has one - so the first run succeeded and every
@@ -171,7 +160,7 @@ function writeTab_(ss, tab, rows, sqlName) {
     ss.getSpreadsheetTimeZone(), "yyyy-MM-dd HH:mm z");
 
   if (!rows.length) {
-    sh.getRange(1, 1).setValue(tab + ' - no rows returned - refreshed ' + stamp);
+    sh.getRange(1, 1).setValue('No rows returned - refreshed ' + stamp);
     return;
   }
 
@@ -179,15 +168,10 @@ function writeTab_(ss, tab, rows, sqlName) {
   const window = (rows[0]['Window Start'] || '') + ' to ' + (rows[0]['Window End'] || '');
 
   sh.getRange(1, 1).setValue(
-    tab + ' break-even - ' + rows.length + ' items - window ' + window
-    + ' - refreshed ' + stamp);
+    'Window ' + window + '  \u00b7  refreshed ' + stamp);
   sh.getRange(1, 1).setFontWeight('bold');
-  sh.getRange(2, 1).setValue(CHANNEL_NOTE[tab] || '');
-  sh.getRange(2, 1).setFontColor('#666666');
-  sh.getRange(3, 1).setValue('source: ' + sqlName);
-  sh.getRange(3, 1).setFontColor('#999999');
 
-  const header = 4;
+  const header = 2;
   sh.getRange(header, 1, 1, keys.length).setValues([keys]).setFontWeight('bold');
 
   const body = rows.map(function (r) {
