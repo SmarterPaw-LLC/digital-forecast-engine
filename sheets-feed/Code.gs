@@ -35,6 +35,20 @@ const LEAD_COLUMNS = [
   'Break Even ROAS', 'Window Start', 'Window End',
 ];
 
+/* The History tab keeps only columns that exist on ALL THREE channels, so
+ * one row means the same thing whatever channel it came from (rule 3a).
+ * Amazon has no "COGS per Unit" and its "Total Cost" is a different measure
+ * (it carries fees), so neither is forced into a shared column. */
+const HISTORY_COLUMNS = [
+  'SKU', 'Item ID', 'Brand', 'Product Title', 'Price', 'Non-Ad Profit',
+  'Break Even ACOS pct', 'Break Even ROAS', 'Window Start', 'Window End',
+];
+
+/* Whichever identifier the channel carries. */
+const ID_COLUMNS = ['ASIN', 'Chewy Item', 'Walmart Item ID'];
+
+const HISTORY_TAB = 'History';
+
 /* Stated once, on the tab header. A caveat true of every row is not a
  * per-row column. */
 const CHANNEL_NOTE = {
@@ -60,6 +74,7 @@ function refreshAll() {
       const sql = fetchSql_(ch.sql);
       const rows = runSql_(token, sql);
       writeTab_(ss, ch.tab, rows, ch.sql);
+      appendHistory_(ss, ch.tab, rows);
     } catch (e) {
       problems.push(ch.tab + ': ' + e.message);
       markTabStale_(ss, ch.tab, e.message);
@@ -186,6 +201,59 @@ function writeTab_(ss, tab, rows, sqlName) {
   sh.setFrozenRows(header);
   sh.getRange(header, 1, 1, keys.length).createFilter();
   for (var c = 1; c <= Math.min(keys.length, 8); c++) sh.autoResizeColumn(c);
+}
+
+/* Appends this pull to the History tab, one row per item, stamped with the
+ * pull date.
+ *
+ * /!\ RE-RUNNING ON THE SAME DAY REPLACES THAT DAY'S ROWS rather than adding
+ *     a second copy. Hitting "Refresh now" three times on a Friday must not
+ *     put three Fridays in the log.
+ *
+ * /!\ AND A FAILED CHANNEL APPENDS NOTHING. refreshAll only reaches here once
+ *     writeTab_ has succeeded, so the log cannot carry a week the tabs never
+ *     showed. */
+function appendHistory_(ss, channel, rows) {
+  if (!rows || !rows.length) return;
+
+  const ss_tz = ss.getSpreadsheetTimeZone();
+  const pullDate = Utilities.formatDate(new Date(), ss_tz, 'yyyy-MM-dd');
+  const head = ['Pull Date', 'Channel'].concat(HISTORY_COLUMNS);
+
+  let sh = ss.getSheetByName(HISTORY_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(HISTORY_TAB);
+    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+
+  // Drop any rows already logged for this date and channel.
+  const last = sh.getLastRow();
+  if (last > 1) {
+    const keys = sh.getRange(2, 1, last - 1, 2).getValues();
+    for (var i = keys.length - 1; i >= 0; i--) {
+      const d = keys[i][0] instanceof Date
+        ? Utilities.formatDate(keys[i][0], ss_tz, 'yyyy-MM-dd')
+        : String(keys[i][0]);
+      if (d === pullDate && String(keys[i][1]) === channel) {
+        sh.deleteRow(i + 2);
+      }
+    }
+  }
+
+  const body = rows.map(function (r) {
+    const id = ID_COLUMNS.reduce(function (acc, k) {
+      return acc || (r[k] == null ? '' : r[k]);
+    }, '');
+    const rest = HISTORY_COLUMNS.map(function (k) {
+      if (k === 'Item ID') return id;
+      const v = r[k];
+      return (v === null || v === undefined) ? '' : v;
+    });
+    return [pullDate, channel].concat(rest);
+  });
+
+  sh.getRange(sh.getLastRow() + 1, 1, body.length, head.length).setValues(body);
 }
 
 function markTabStale_(ss, tab, msg) {

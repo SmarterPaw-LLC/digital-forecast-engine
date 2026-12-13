@@ -41,6 +41,28 @@ with no edit here and no second copy to drift.
 
 A **Break-even -> Refresh now** menu appears on the Sheet for a manual pull.
 
+## History
+
+The three channel tabs are **overwritten** every pull, so they always show the
+current picture and never a pile of dated copies.
+
+Every pull is also appended to a **History** tab, one row per item, stamped
+with the pull date, so break-even drift is readable over time. It carries only
+the columns that exist on all three channels, so a row means the same thing
+whatever channel it came from:
+
+    Pull Date, Channel, SKU, Item ID, Brand, Product Title, Price,
+    Non-Ad Profit, Break Even ACOS pct, Break Even ROAS,
+    Window Start, Window End
+
+Re-running on the same day **replaces** that day's rows rather than adding a
+second copy, so hitting Refresh now three times on a Friday still leaves one
+Friday in the log. A channel that fails to refresh appends nothing, so the log
+cannot carry a week the tabs never showed.
+
+At roughly 350 items a week the tab grows about 18,000 rows a year, which is
+well inside what a Sheet handles.
+
 ## The credential
 
 Use a **dedicated Supabase account**, not a personal login, so it can be
