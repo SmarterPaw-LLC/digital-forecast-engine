@@ -157,7 +157,19 @@ function writeTab_(ss, tab, rows) {
   }
 
   const keys = orderedKeys_(rows);
-  const window = (rows[0]['Window Start'] || '') + ' to ' + (rows[0]['Window End'] || '');
+  /* /!\ THE SPAN ACROSS EVERY ROW, NEVER ROW 1's OWN WINDOW. Each item
+   *     carries the window ITS data covers, so the first row - whichever
+   *     the sort happens to put there - was being printed as if it were
+   *     the tab's. Chewy read "to 2026-11-09" off one product while the
+   *     feed ran to 2026-12-13. */
+  let wStart = '', wEnd = '';
+  rows.forEach(function (r) {
+    const a = r['Window Start'] ? String(r['Window Start']).slice(0, 10) : '';
+    const b = r['Window End'] ? String(r['Window End']).slice(0, 10) : '';
+    if (a && (!wStart || a < wStart)) wStart = a;
+    if (b && (!wEnd || b > wEnd)) wEnd = b;
+  });
+  const window = wStart + ' to ' + wEnd;
 
   sh.getRange(1, 1).setValue(
     'Window ' + window + '  \u00b7  refreshed ' + stamp);
