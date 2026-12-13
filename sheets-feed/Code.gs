@@ -211,18 +211,23 @@ function appendHistory_(ss, channel, rows) {
     sh.setFrozenRows(1);
   }
 
-  // Drop any rows already logged for this date and channel.
+  /* /!\ ONE READ AND ONE WRITE, NEVER deleteRow IN A LOOP. Each deleteRow is
+   *     its own round trip, so re-running against a few hundred logged rows
+   *     could burn the 6-minute execution limit and leave the channels after
+   *     this one untouched - which looks exactly like the script ignoring
+   *     them. Filter in memory and rewrite the block instead. */
   const last = sh.getLastRow();
+  let kept = [];
   if (last > 1) {
-    const keys = sh.getRange(2, 1, last - 1, 2).getValues();
-    for (var i = keys.length - 1; i >= 0; i--) {
-      const d = keys[i][0] instanceof Date
-        ? Utilities.formatDate(keys[i][0], ss_tz, 'yyyy-MM-dd')
-        : String(keys[i][0]);
-      if (d === pullDate && String(keys[i][1]) === channel) {
-        sh.deleteRow(i + 2);
-      }
-    }
+    const width = Math.max(sh.getLastColumn(), head.length);
+    const all = sh.getRange(2, 1, last - 1, width).getValues();
+    kept = all.filter(function (row) {
+      if (row[0] === '' && row[1] === '') return false;
+      const d = row[0] instanceof Date
+        ? Utilities.formatDate(row[0], ss_tz, 'yyyy-MM-dd')
+        : String(row[0]);
+      return !(d === pullDate && String(row[1]) === channel);
+    }).map(function (row) { return row.slice(0, head.length); });
   }
 
   const body = rows.map(function (r) {
@@ -237,7 +242,9 @@ function appendHistory_(ss, channel, rows) {
     return [pullDate, channel].concat(rest);
   });
 
-  sh.getRange(sh.getLastRow() + 1, 1, body.length, head.length).setValues(body);
+  const out = kept.concat(body);
+  if (last > 1) sh.getRange(2, 1, last - 1, sh.getLastColumn()).clearContent();
+  sh.getRange(2, 1, out.length, head.length).setValues(out);
 }
 
 function markTabStale_(ss, tab, msg) {
