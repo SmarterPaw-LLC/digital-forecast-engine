@@ -154,6 +154,10 @@ select
     ''
   )                                                                 as "Data Gap",
   coalesce(first_week, first_day, current_date - 90)                as "Window Start",
-  coalesce(last_week, last_day, current_date)                       as "Window End"
+  -- /!\ TWO GRAINS. last_week is a walmart_sales_weekly week START (always a
+  -- Saturday), so the last day covered is +6; last_day is already a real day
+  -- off the item ad feed and is not shifted.
+  least(coalesce(last_week + 6, last_day, current_date), current_date)
+                                                                    as "Window End"
 from final
 order by brand, coalesce(spend, 0) desc, sp_sku

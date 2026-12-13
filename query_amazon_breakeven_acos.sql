@@ -289,7 +289,10 @@ select
         - unit_cogs_only * net_units)
         / nullif(net_sales,0) * 100, 2)                         as "Contribution %",
   first_week           as "Window Start",
-  last_week            as "Window End"
+  -- week_start is a MONDAY, so the last day covered is +6 (Sunday), never the
+  -- week's own start date. least() so a partial current week cannot claim
+  -- coverage that has not happened yet.
+  least(last_week + 6, current_date)                        as "Window End"
 from final
 where net_units > 0
 order by brand, net_sales desc
