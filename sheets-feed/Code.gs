@@ -144,6 +144,11 @@ function orderedKeys_(rows) {
 
 function writeTab_(ss, tab, rows, sqlName) {
   const sh = ss.getSheetByName(tab) || ss.insertSheet(tab);
+  /* /!\ clear() DOES NOT REMOVE A FILTER, and createFilter() throws on a
+   *     sheet that already has one - so the first run succeeded and every
+   *     run after it failed. Take the old filter off before rewriting. */
+  const oldFilter = sh.getFilter();
+  if (oldFilter) oldFilter.remove();
   sh.clear();
   sh.clearNotes();
 
