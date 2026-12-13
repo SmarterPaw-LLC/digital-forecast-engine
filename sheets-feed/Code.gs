@@ -31,7 +31,7 @@ const CHANNELS = [
 const LEAD_COLUMNS = [
   'SKU', 'ASIN', 'Chewy Item', 'Walmart Item ID', 'Brand', 'Product Title',
   'Price', 'Price Basis', 'Wholesale per Each', 'COGS per Unit',
-  'Non-Ad Profit', 'Break Even ACOS pct', 'Break Even ACOS pct invoice',
+  'Non-Ad Profit', 'Break Even ACOS pct',
   'Break Even ROAS', 'Window Start', 'Window End',
 ];
 

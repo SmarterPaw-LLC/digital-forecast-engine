@@ -8,7 +8,7 @@
 -- /!\ WE ARE 1P ON WALMART. Walmart buys at wholesale and keeps the markup.
 --     Walmart Connect reports attributed sales at the SHELF price, so
 --     "Break Even ROAS" / "Break Even ACOS pct" are stated against retail to
---     be comparable with it. "Break Even ACOS pct invoice" is the same margin
+--     be comparable with it. The wholesale-basis view of the same margin
 --     over the dollar we actually collect. The app's Walmart Break-Even tab
 --     shows the invoice basis (v12.152); both are here so the two agree.
 --
@@ -129,7 +129,6 @@ select
   round(retail_pu / nullif(contrib_pu, 0), 2)                       as "Break Even ROAS",
   round(contrib_pu / nullif(retail_pu, 0) * 100, 2)                 as "Break Even ACOS pct",
   -- and the same margin over the dollar we actually collect (the app's basis)
-  round(contrib_pu / nullif(wholesale_pu, 0) * 100, 2)              as "Break Even ACOS pct invoice",
   round(contrib_pu / nullif(wholesale_pu, 0) * 100, 2)              as "GM pct",
   units                  as "Net Units window",
   round(net_sales, 2)    as "Net Sales window",

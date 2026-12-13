@@ -10,7 +10,7 @@
 --     price. The invoice is what we collect; the shelf dollar is Chewy's.
 --     Chewy Ads reports attributed sales at the SHELF price, so the break-even
 --     is stated against the list price to be comparable with it - which is why
---     it lands well above 1.0. "Break Even ACOS pct invoice" carries the other
+--     it lands well above 1.0. The wholesale-basis view of the same margin
 --     basis beside it; both are the same GM over a different denominator.
 --
 -- /!\ THE STANDING ALLOWANCE IS DEDUCTED BEFORE COGS. That is the measured
@@ -138,7 +138,6 @@ select
   round(shelf_price / nullif(contrib_pu, 0), 2)                      as "Break Even ROAS",
   round(contrib_pu / nullif(shelf_price, 0) * 100, 2)                as "Break Even ACOS pct",
   -- and the same margin over the dollar we actually collect
-  round(contrib_pu / nullif(net_invoice_pu, 0) * 100, 2)             as "Break Even ACOS pct invoice",
   round(contrib_pu / nullif(net_invoice_pu, 0) * 100, 2)             as "GM pct",
   spend                 as "Actual Ad Spend window",
   direct_units          as "Ad Units window",
