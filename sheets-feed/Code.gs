@@ -35,19 +35,11 @@ const LEAD_COLUMNS = [
   'Break Even ROAS', 'Window Start', 'Window End',
 ];
 
-/* The History tab keeps only columns that exist on ALL THREE channels, so
- * one row means the same thing whatever channel it came from (rule 3a).
- * Amazon has no "COGS per Unit" and its "Total Cost" is a different measure
- * (it carries fees), so neither is forced into a shared column. */
-const HISTORY_COLUMNS = [
-  'SKU', 'Item ID', 'Brand', 'Product Title', 'Price', 'Non-Ad Profit',
-  'Break Even ACOS pct', 'Break Even ROAS', 'Window Start', 'Window End',
-];
-
-/* Whichever identifier the channel carries. */
-const ID_COLUMNS = ['ASIN', 'Chewy Item', 'Walmart Item ID'];
-
-const HISTORY_TAB = 'History';
+/* /!\ ONE HISTORY TAB PER CHANNEL, FULL WIDTH. A single shared tab could
+ *     only keep the columns all three channels have, which threw away most
+ *     of Amazon's - and "preserve each weekly pull" means the whole pull.
+ *     Each history tab is its channel's tab plus a Pull Date column. */
+function historyTabName_(channel) { return channel + ' History'; }
 
 /* /!\ NO PROSE ON A TAB. The header is the pull window and the refresh
  *     stamp, and nothing else. What a column MEANS belongs in its name; what
@@ -200,51 +192,62 @@ function writeTab_(ss, tab, rows) {
 function appendHistory_(ss, channel, rows) {
   if (!rows || !rows.length) return;
 
-  const ss_tz = ss.getSpreadsheetTimeZone();
-  const pullDate = Utilities.formatDate(new Date(), ss_tz, 'yyyy-MM-dd');
-  const head = ['Pull Date', 'Channel'].concat(HISTORY_COLUMNS);
+  const tz = ss.getSpreadsheetTimeZone();
+  const pullDate = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const name = historyTabName_(channel);
+  const keys = ['Pull Date'].concat(orderedKeys_(rows));
 
-  let sh = ss.getSheetByName(HISTORY_TAB);
+  let sh = ss.getSheetByName(name);
   if (!sh) {
-    sh = ss.insertSheet(HISTORY_TAB);
-    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold');
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, keys.length).setValues([keys]).setFontWeight('bold');
     sh.setFrozenRows(1);
   }
 
-  /* /!\ ONE READ AND ONE WRITE, NEVER deleteRow IN A LOOP. Each deleteRow is
-   *     its own round trip, so re-running against a few hundred logged rows
-   *     could burn the 6-minute execution limit and leave the channels after
-   *     this one untouched - which looks exactly like the script ignoring
-   *     them. Filter in memory and rewrite the block instead. */
-  const last = sh.getLastRow();
+  /* /!\ EVERYTHING IS MAPPED BY COLUMN NAME, NEVER BY POSITION. A query that
+   *     gains a column later would otherwise shift every stored row's values
+   *     one cell across and the log would read as corrupt with no error.
+   *     The stored header wins where it exists; new names are appended. */
+  const lastRow = sh.getLastRow();
+  const lastCol = Math.max(sh.getLastColumn(), 1);
+  const stored = lastRow >= 1
+    ? sh.getRange(1, 1, 1, lastCol).getValues()[0].filter(function (h) { return h !== ''; })
+    : [];
+  const header = stored.slice();
+  keys.forEach(function (k) { if (header.indexOf(k) < 0) header.push(k); });
+
+  // Existing rows, re-read by name, minus anything already logged today.
   let kept = [];
-  if (last > 1) {
-    const width = Math.max(sh.getLastColumn(), head.length);
-    const all = sh.getRange(2, 1, last - 1, width).getValues();
-    kept = all.filter(function (row) {
-      if (row[0] === '' && row[1] === '') return false;
-      const d = row[0] instanceof Date
-        ? Utilities.formatDate(row[0], ss_tz, 'yyyy-MM-dd')
-        : String(row[0]);
-      return !(d === pullDate && String(row[1]) === channel);
-    }).map(function (row) { return row.slice(0, head.length); });
+  if (lastRow > 1) {
+    const all = sh.getRange(2, 1, lastRow - 1, lastCol).getValues();
+    all.forEach(function (row) {
+      const asObj = {};
+      stored.forEach(function (h, i) { asObj[h] = row[i]; });
+      const d = asObj['Pull Date'] instanceof Date
+        ? Utilities.formatDate(asObj['Pull Date'], tz, 'yyyy-MM-dd')
+        : String(asObj['Pull Date'] || '');
+      if (d === '' ) return;
+      if (d === pullDate) return;
+      kept.push(header.map(function (h) {
+        const v = asObj[h];
+        return (v === null || v === undefined) ? '' : v;
+      }));
+    });
   }
 
-  const body = rows.map(function (r) {
-    const id = ID_COLUMNS.reduce(function (acc, k) {
-      return acc || (r[k] == null ? '' : r[k]);
-    }, '');
-    const rest = HISTORY_COLUMNS.map(function (k) {
-      if (k === 'Item ID') return id;
-      const v = r[k];
+  const added = rows.map(function (r) {
+    return header.map(function (h) {
+      if (h === 'Pull Date') return pullDate;
+      const v = r[h];
       return (v === null || v === undefined) ? '' : v;
     });
-    return [pullDate, channel].concat(rest);
   });
 
-  const out = kept.concat(body);
-  if (last > 1) sh.getRange(2, 1, last - 1, sh.getLastColumn()).clearContent();
-  sh.getRange(2, 1, out.length, head.length).setValues(out);
+  const out = kept.concat(added);
+  sh.clear();
+  sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold');
+  if (out.length) sh.getRange(2, 1, out.length, header.length).setValues(out);
+  sh.setFrozenRows(1);
 }
 
 function markTabStale_(ss, tab, msg) {
