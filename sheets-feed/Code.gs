@@ -193,13 +193,17 @@ function markTabStale_(ss, tab, msg) {
 }
 
 /* Run once from the editor. Replaces any existing trigger rather than
- * stacking a second one. */
+ * stacking a second one.
+ *
+ * /!\ FRIDAY 06:00, because the analyst reads this Friday evening. Early
+ *     enough that a failed refresh can be noticed and re-run by hand before
+ *     anyone opens it, rather than landing an hour before it is read. */
 function installWeeklyTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'refreshAll') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('refreshAll')
-    .timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(6).create();
+    .timeBased().onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(6).create();
 }
 
 function onOpen() {

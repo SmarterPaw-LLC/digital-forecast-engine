@@ -33,7 +33,9 @@ with no edit here and no second copy to drift.
    | `SUPABASE_PASSWORD` | that account's password |
 
 4. Run `installWeeklyTrigger` once from the editor and authorize it. Fires
-   Mondays 06:00 in the Sheet's timezone.
+   **Fridays 06:00** in the Sheet's timezone, ahead of the Friday evening read.
+   Re-run it after any change to that function; it replaces the old trigger
+   rather than stacking a second one.
 5. Run `refreshAll` once to confirm it populates.
 6. Share the Sheet **view-only** with whoever needs it.
 
