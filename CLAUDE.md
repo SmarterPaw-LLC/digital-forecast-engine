@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.154** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.155** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,72 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.155 - the Metrics reading with no metric is not a state
+
+- **Jason, 2026-12-14:** *"the sales trends are now not being rendered at
+  all"* - then, on his own: *"oh, i see, it's because the scorecard isn't
+  clicked"* - then: *"clicking the checkbox next to a product should work with
+  the scorecard selector"*
+
+### /!\ TAKING THE LAST SCORECARD OFF LEFT PLOT ON METRICS OVER AN EMPTY SET
+
+`chartMetricPick` sets the reading to Metrics on every click, including the
+click that REMOVES the last metric. So the panel sat on Metrics with nothing
+selected and drew an **empty grid** - axis 0 to 1.2, no line, under a subtitle
+reading *"no metric plotted - use + on a scorecard above"*.
+
+v12.153 shipped that sentence deliberately, reasoning that a chart which
+vanished would leave nothing on screen explaining how to get it back. **The
+sentence was the wrong answer to the right worry.** A product ticked in the
+table has a trend whether or not a metric is picked, so there was always
+something to draw and the panel drew nothing instead - and his second message
+is exactly that: the checkbox and the scorecards have to work together, which
+they cannot while one of them can blank the chart.
+
+    function pnlPlotBy() {
+      return (chartMetricBy(PNL_PLOT_KEY) === 'metric' && chartMetricSel(PNL_PLOT_KEY).size)
+        ? 'metric' : 'band';
+    }
+
+- /!\ **ONE RESOLVER, READ BY THE CHART AND BY THE CARDS.** `chartMetricPlot`
+  takes the resolved reading when its caller has one, so the control strip
+  cannot print **Metrics** over a chart drawing bands and the card tooltips
+  cannot describe a chart that is not on screen (the v11.26 shape). Driven: an
+  empty set reads `band`, the Products button lights, and the tip goes back to
+  *"Plot this metric. The chart switches to Metrics."*
+- /!\ **THE STORED READING IS NOT OVERWRITTEN.** `chartMetricBy` still says
+  `metric`, so picking a metric again goes straight back to Metrics rather than
+  making him flip the control. The fallback is a READ, not a write.
+- /!\ **AND THE PICK SURVIVES THE FALLBACK.** Flipping to Products by hand
+  keeps the selection and the cards stay lit, which is v12.154's rule; this
+  only changes what is drawn when there is nothing to draw.
+- **The empty sentence is deleted** rather than left standing: there is no
+  state for it to describe (RULES.md #10, read forwards).
+
+### /!\ THE ADS CHART STILL HAS THE EMPTY PANEL
+It resolves its own reading through `adsChartByResolve`, which forces Metrics
+when the Campaigns reading is unavailable - so an emptied selection there still
+draws nothing, with the same sentence under it. Pre-existing, unchanged, and
+not ridden in behind the page he named (the v12.55 rule).
+
+### Verification
+- `node --check` clean - `test_v1133` **124**, `test_v1012` 59, `test_v1077`
+  116, `test_v1128` 90, `test_v1166` 54, `test_v1168` 83, `test_v1116` 81,
+  `test_v1123` 106, none re-pointed.
+- **Driven in the live page** on a two-product fixture, his path exactly: Amazon
+  Fees on reading `Amazon Fees [600, 1080]`; Amazon Fees **off** now reading
+  `Total - 2 products [1500, 2700]` with the **Products** button lit, where it
+  drew an empty panel before; ticking one product giving `One [1000, 1800]`;
+  ticking a second giving both bands; and then picking Net Sales reading
+  `Net Sales [1500, 2700]` - the two products **aggregated**, hand-checked at
+  1000+500 and 1800+900.
+- **And the cards agree with the chart at every step**: unlit with the empty
+  set and the band wording, lit with the metric wording once one is picked, and
+  the ads card still reading `on: true` off its own stored reading.
+- Console clean.
+
+### Still open
+- Everything on the v12.154 list.
 ## v12.154 - dollars read against dollars, and a click never discards a pick
 
 - **Jason, 2026-12-14:** *"if i select a scorecard and a product, it is
