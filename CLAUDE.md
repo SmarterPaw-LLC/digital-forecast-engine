@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.153** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.154** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,111 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.154 - dollars read against dollars, and a click never discards a pick
+
+- **Jason, 2026-12-14:** *"if i select a scorecard and a product, it is
+  aggregating instead of showing them as separate lines. the products should
+  be aggretated, but the scorecards should be discrete"*
+
+### /!\ TWO METRICS ON TWO AUTO-FITTED AXES DRAW AS ONE LINE
+
+v11.33 gives every plotted metric **its own axis**, zero-based and fitted to
+its own peak. So two series that move together span the **same pixels** and sit
+exactly on top of each other. Driven on a fixture where fees are 40% of net
+sales in every bucket:
+
+| | |
+|---|---|
+| `y_net_sales` | 0..5000 |
+| `y_total_fees` | 0..2000 |
+| ratio of the two axes | **2.5** |
+| ratio of the two series | **2.5** |
+
+The legend named **Net Sales** and **Amazon Fees** and the chart drew **one
+visible line**. That is the whole of his sentence: the metrics were discrete
+and the picture was not.
+
+- /!\ **AND NO COLOUR OR DASH PATTERN FIXES IT.** Independent fitting cannot
+  separate correlated series - the geometry is identical by construction - so
+  this is an axis policy and nothing else.
+
+### Shared by UNIT, which is what a P&L chart is for
+
+    const axOf = (x) => (opt && opt.shareByUnit) ? 'y_u' + (x.unit || '') : 'y_' + x.k;
+
+Every `$` metric on one dollar axis, `%` on its own, `#` on its own. His four
+dollar lines then separate by **the size they actually are** - Net Sales
+$57,042, Amazon Fees $30,200, Ad Spend $13,368, COGS $6,439 - which is the
+reading a P&L trend is for, and it drops the chart from four axes to at most
+three.
+
+- /!\ **THE ADS PAGES KEEP ONE AXIS PER METRIC**, because v11.33's reason still
+  holds there: $0.42 of CPC against $55,000 of sales on one scale is a flat
+  squiggle along the floor. It is a DECLARED argument, the way `byDflt` already
+  is - the two page groups differ in the reading they open in and now in the
+  scale they share - and not a second renderer.
+- /!\ **AN AXIS SHARED BY TWO METRICS IS NOBODY'S COLOUR.** Tinting its ticks
+  the first metric's would say the scale belongs to that one line (rule #2), so
+  a shared axis goes neutral and an axis carrying ONE metric keeps its colour.
+- **Each axis still carries its own formatter off its own unit** - `$1,500`,
+  `40.0%`, `90` - and only the first draws gridlines, both unchanged.
+
+### /!\ AND v12.153'S CLEAR-AND-ADD THREW AWAY METRICS HE HAD JUST PICKED
+
+Found while reproducing the above, and it is the same sentence from the other
+side. v12.153 cleared the selection when the click came from the band reading,
+on this reasoning, written in its own entry:
+
+> the card is not lit, so the click can only mean ADD - and it means this
+> metric ALONE
+
+That is true of a set left over from a previous session and **false of a set
+chosen seconds ago**. Driven: two metrics plotted, flip the PLOT control to
+Products, click a third card - and the first two are **gone**, with nothing on
+screen having said they would be.
+
+| | was | is |
+|---|---|---|
+| click a card from the Products reading | `sel.clear(); sel.add(k)` - **one line** | **adds** - three lines |
+| the cards in the Products reading | dark, whatever is picked | **lit**, so the set is on screen |
+
+- /!\ **THE TWO HALVES ARE ONE FIX.** Keeping the pick while leaving the cards
+  dark would make the next click add to an invisible set, which is the same
+  defect pointing the other way. The card is lit wherever the metric is picked,
+  and the tip says the chart switches.
+- The cap, the un-toggle and the disabled fifth card are unchanged.
+
+### Verification
+- `node --check` clean - `test_v1133` **124**, `test_v1012` 59, `test_v1077`
+  116, `test_v1128` 90, `test_v1166` 54, `test_v1168` 83, `test_v1116` 81,
+  `test_v1123` 106, all green and **none re-pointed** - the ads assertions
+  (`y_spend` / `y_sales`, one axis each, sides alternating) pass unchanged,
+  which is what says the ads chart did not move.
+- **Driven in the live page** on the coincident fixture: before, `y_net_sales
+  0..5000` against `y_total_fees 0..2000` and **one** line on screen; after,
+  one `y_u$ 0..3500` with the three series at pixel heights **217 / 263 / 286**
+  in the first bucket and **93 / 214 / 274** in the last - distinct at every
+  bucket, zero-based, hand-checkable against 1000 / 400 / 100.
+- **And the mixed case**: `Net Sales` and `Amazon Fees` on `y_u$`,
+  `Contribution %` on `y_u%` at 40..60, `Net Units` on `y_u#` at 0..200, each
+  tick in its own unit.
+- **The reported click path driven end to end**: two metrics, flip to Products,
+  click a third - **three lines**, the two earlier picks still lit while the
+  chart was reading Products, the fifth card disabled carrying its reason, and
+  a second click on a lit card still removing it.
+- **And it was looked at**, the same seed and the same reveal as the before
+  shot: two separated lines where there was one. Console clean.
+
+### Still open
+- /!\ **THE ADS CHART STILL COINCIDES FOR CORRELATED METRICS.** Spend and Ad
+  Sales move together, so the default pair has the same geometry problem on
+  that page. Sharing the dollar axis there would fix it and would flatten CPC
+  against Sales, which is the trade v11.33 made deliberately - his call, not a
+  change ridden in behind the page he named (the v12.55 rule).
+- /!\ **AND A SHARED AXIS CAN STILL BURY A SMALL METRIC.** Four dollar metrics
+  within ~9x read well; `Contribution Profit` against `Gross Sales` on a
+  product with thin margins will sit low. Nothing warns about the ratio.
+- Everything on the v12.153 list.
 ## v12.153 - the P&L scorecards are the chart's series toggles
 
 - **Jason, 2026-12-14:** *"i'm like to click on the scorecards at the top and
