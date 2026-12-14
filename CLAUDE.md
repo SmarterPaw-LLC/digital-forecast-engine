@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.150** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.153** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,122 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.153 - the P&L scorecards are the chart's series toggles
+
+- **Jason, 2026-12-14:** *"i'm like to click on the scorecards at the top and
+  have them add to the trend line. see the + buttons that we did on the ads
+  pages."*
+
+### /!\ v11.33 BUILT THIS AND LEFT IT ON ONE PAGE GROUP
+
+The Ads pages have had scorecard-as-series-toggle since v11.33. A second copy
+for the Amazon P&L is hard rule #1 in its exact shape, so the machinery moved:
+
+| shared now | was |
+|---|---|
+| `CHART_METRIC_MAX` | `ADS_CHART_MAX` |
+| `CHART_METRIC_COLOR` / `chartMetricColor` | `ADS_METRIC_COLOR` / `adsMetricColor` |
+| `chartMetricSel` / `chartMetricBy` / `chartSetMetricBy` / `chartMetricPick` | `_adsChartSel` / `_adsChartBy` and the toggle's own loop |
+| `chartMetricPlot` | the plot object spelled inside the ads `plotOf` |
+| `chartMetricOverlay` | the ads datasets/axes build |
+| `chartPlotByHtml` | `adsInjectChartBy`'s own button markup |
+
+The Ads page was converted in the same commit (rule #5); `adsChartSel`,
+`adsChartBy`, `adsSetChartBy` and `adsToggleChartMetric` survive as the adapter
+from `(channel, view)` to a host key and nothing else.
+
+- /!\ **ONE COLOUR MAP ACROSS BOTH PAGE GROUPS**, so `units` is the same teal
+  wherever it is plotted (rule #2). Zero key overlap otherwise, and `sponsored`
+  deliberately takes `spend`'s indigo: same concept, one channel over.
+
+### /!\ AND THE ADS CHART PRINTED "COMPARE" TWICE, ONE CONTROL APART
+
+`adsInjectChartBy` labelled its segmented control **Compare** while
+`pnlCompareToggleHtml` two controls along labels the previous-period overlay
+**Compare**. One word, two meanings, in one header - rule 3a, found while
+looking for a name for the P&L's copy rather than by a test. Both read
+**Plot** now.
+
+### The P&L opens on its product bands, and the + is live anyway
+
+    PLOT  [Metrics] [Products]          VIEW [Line][Stacked]  GROUP ...
+
+- /!\ **THE DEFAULT READING DOES NOT MOVE.** Ads opens on Metrics; this page
+  has drawn product bands since v10.12 and still does. Changing that would be
+  a silent behaviour change nobody asked for.
+- /!\ **SO THE CARD IS NOT LIT, AND THE CLICK CAN ONLY MEAN ADD.** From the
+  band reading `chartMetricPick` sets the selection to **that metric alone**
+  and switches the chart. Toggling into whatever was left selected the last
+  time the chart was read by metric would draw lines nobody on that screen
+  asked for. The tooltip says the reading changes.
+- /!\ **AND THE CONTROL NO LONGER VANISHES ON THE ADS CAMPAIGNS READING.**
+  `plotOf` returned null there, so the cards lost their + on one tab - the
+  affordance-disappears complaint, one page over. Same rule on both now.
+- /!\ **SWITCHING TO METRICS WITH NOTHING PICKED SEEDS THE METRIC ALREADY ON
+  SCREEN** rather than drawing an empty panel. Seeded at the CLICK and not at
+  paint, so taking the last metric off stays off and the panel says
+  *"no metric plotted - use + on a scorecard above"*.
+
+### /!\ THE METRIC LIST WAS SPELLED THREE TIMES
+
+A `metricLabels` map, a `metricOf` switch and a hand-written `<option>` list in
+the markup. `PNL_METRIC_SPEC` is one declaration per metric - label, unit,
+`isPct`, and a `sum` that reads it off a bucket - and the picker is **built
+from it**, so a metric cannot exist in one copy and not another.
+
+- **Two labels converged on the cards'**: `Units Sold` -> **`Net Units`** and
+  `Total Amazon Fees` -> **`Amazon Fees`**, because the + button now ties a
+  card to a line and two names for one measure is rule 3a. `COGS` /
+  `Total COGS` stays: that is the declared abbreviation pair (v10.22).
+- /!\ **`sum` MUST WORK ON A SUMMED SLOT**, which is why the chart accumulates
+  COGS as DOLLARS. `pnlSlotZero()` is the one spelling of the slot shape, read
+  by the bucketizer and by the overlay's per-bucket total.
+- /!\ **AND EVERY RATIO IS DERIVED ONCE FROM THE SUMMED SLOT**, never averaged
+  across products - the v10.12 rule the bands already follow.
+
+### /!\ AND THE TWO DEFAULTS ARE NOT ONE ARGUMENT
+
+The first cut handed `ADS_CHART_DEFAULT` - a list of metric KEYS - to
+`chartMetricBy`, which tests its argument against `'metric'`. So every Ads page
+read as the band reading, every card came back unlit, and a click wiped the
+selection down to one. **`node --check` was clean**; `test_v1133` C4 caught it.
+`dflt` (the metric list) and `byDflt` (the reading) are separate arguments.
+
+### Verification
+- `node --check` clean; **`tests/test_v1133.py` 124 passed, 0 failed** after
+  being re-pointed onto the shared names - not loosened. D1b2 / D1b3 / D1e
+  require the ads-only copies to be **gone**, D2a/D2b pin the cap in both
+  halves, and C1h2 requires the control **not** to borrow the previous-period
+  control's word.
+- **Driven in the live page** on a two-product, two-week fixture with the
+  renderer captured: the Products reading at `Total - 2 products` /
+  `1500, 3000` with **no axes array**; a click on Ad Spend from there giving
+  **one** line, `150, 300`, on `y_sponsored`, the title `Metrics - weekly
+  trend` and the Metric picker **hidden**; Net Sales added reading
+  `Net Sales + Ad Spend` with the axes ordered by the **registry** rather than
+  by click order; the fifth card **disabled** carrying `Four metrics is the
+  most...`; every metric removed leaving the `no metric plotted` sentence; and
+  the Products reading coming back with `axes: absent`.
+- **Hand-checked**: `Contribution %` at **48.333%** on both buckets
+  (900 proceeds - 175 COGS over 1,500 net sales) and `Amazon Fees` at
+  `600, 1200`.
+- **And it was looked at**: the lit cards carry the inset band and a minus in
+  their own metric's colour, the unlit ones a grey plus; Stacked and
+  `vs prev period` both render **disabled with their reason**; BANDS and FILL
+  are gone from the Metrics reading. Console clean.
+
+### Still open
+- /!\ **THE OTHER THREE P&L CHARTS STILL HAVE NO METRICS READING.** Shopify,
+  Walmart and Chewy each carry the same strip over the same shaped chart. The
+  machinery is shared now and each is a registry plus a branch, but Jason named
+  the Amazon page and it is not ridden in behind the one he is waiting on (the
+  v12.55 rule).
+- /!\ **AND `margin_pct` HAS NO CARD**, so it is reachable only through the
+  Metric picker and the seed-on-switch. Every other metric in the registry is
+  a tile on the strip.
+- /!\ **THE SELECTION IS NOT REMEMBERED** across a reload, on either page
+  group - the same gap v12.87 / v12.113 record for the export picks.
+- Everything on the v12.150 list.
 ## v12.150 - Walmart ad spend at item grain, and the id that joins it
 
 - **Jason, 2026-12-12:** *"we need it to the product level, let's build the

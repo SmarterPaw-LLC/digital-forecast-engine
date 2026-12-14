@@ -346,7 +346,7 @@ ok("sl.ntbOrders += (r.ntbOrders || 0);" in ROLL,
    "F10 and the per-bucket series sums them, so they are plottable")
 for k in ("ntbOrders", "ntbSales"):
     ok("%s:" % k in const_obj("ADS_METRIC_SPEC"), "F11 %s is a chart metric" % k)
-    ok("%s:" % k in const_obj("ADS_METRIC_COLOR"), "F12 ...with its own colour" % ())
+    ok("%s:" % k in const_obj("CHART_METRIC_COLOR"), "F12 ...with its own colour" % ())
 
 print("\nG. every registry, and the four tabs")
 for pat, label in [

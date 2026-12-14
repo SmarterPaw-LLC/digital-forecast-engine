@@ -386,14 +386,17 @@ print('\n== C. the real adsUpdateChart, driven in both readings ==')
 C_CORE = '\n\n'.join([
     V1174,
     const_obj('ADS_METRIC_SPEC'),
-    const_obj('ADS_METRIC_COLOR'),
+    const_obj('CHART_METRIC_COLOR'),
+    fn('chartMetricSel'), fn('chartMetricBy'), fn('chartSetMetricBy'),
+    fn('chartMetricPick'), fn('chartMetricColor'), fn('chartMetricPlot'),
+    fn('chartMetricOverlay'), fn('chartPlotByHtml'),
     fn('adsChartMetrics'),
     fn('adsChartSel'), fn('adsChartBy'), fn('adsSetChartBy'),
     # v12.03 - adsUpdateChart reads the setting through the RESOLVER now, which
     # clamps the band reading on a view that has nothing to band. Sliced, never
     # stubbed: a stub would have let the clamp drift away from what runs.
     fn('adsBandWhy'), fn('adsChartByResolve'), fn('esc2'),
-    fn('adsToggleChartMetric'), fn('adsMetricColor'), fn('adsInjectChartBy'),
+    fn('adsToggleChartMetric'), fn('adsInjectChartBy'),
     fn('adsUpdateChart'),
     fn('adsDiv'), fn('adsBucketEdges'), fn('pnlGrainAdv'), fn('pnlTrendSubtitle'),
     fn('adsGrainAllowed'), fn('_adsGrainWhy'), fn('adsGrain'),
@@ -402,11 +405,12 @@ C_CORE = '\n\n'.join([
 C_SRC = r"""
 'use strict';
 const _adsKey = (channel, view) => channel + '|' + (view || 'campaigns');
-const ADS_CHART_COLORS = ['#4a9e38','#f97316','#3b82f6','#a855f7','#ef4444','#eab308','#06b6d4','#ec4899','#84cc16','#f59e0b'];
-const ADS_CHART_MAX = 4;
+const CHART_SERIES_COLORS = ['#4a9e38','#f97316','#3b82f6','#a855f7','#ef4444','#eab308','#06b6d4','#ec4899','#84cc16','#f59e0b'];
+const ADS_CHART_COLORS = CHART_SERIES_COLORS;
+const CHART_METRIC_MAX = 4;
 const ADS_CHART_DEFAULT = ['spend', 'sales'];
-const _adsChartSel = {};
-const _adsChartBy = {};
+const _chartMetricSel = {};
+const _chartMetricBy = {};
 const _adsChartInstance = {};
 
 // Captured instead of drawn.
@@ -510,7 +514,7 @@ out.empty = snap();
 
 // 6. the Campaigns reading, v11.23's
 adsChartSel('amazon', '').add('spend');
-_adsChartBy['amazon|campaigns'] = 'campaign';
+_chartMetricBy['amazon|campaigns'] = 'band';
 MODE_TOGGLE = 0; SERIES_CALL = null;
 adsUpdateChart(CTX());
 out.campaign = {
@@ -523,7 +527,7 @@ out.campaign = {
 };
 
 // 7. a SELECTION narrows the metric lines
-_adsChartBy['amazon|campaigns'] = 'metric';
+_chartMetricBy['amazon|campaigns'] = 'metric';
 adsChartSel('amazon', '').add('sales');
 const c7 = CTX(); c7.sel = new Set(['Camp A']);
 adsUpdateChart(c7);
@@ -554,8 +558,13 @@ eq('C1e title names the reading', C['dflt']['title'], 'Metrics \u00b7 daily tren
 ok('Spend + Ad Sales \u00b7 own axis each' in C['dflt']['sub'],
    'C1f the subtitle names what is plotted', C['dflt']['sub'])
 eq('C1g the Metric picker is hidden where it cannot bite', C['dflt']['metricWrap'], 'none')
-ok('Compare' in C['dflt']['byHost'] and 'Metrics' in C['dflt']['byHost'],
-   'C1h the Compare switch is injected')
+# v12.153 - the control is called PLOT. "Compare" is the previous-period
+# toggle two controls along, and one word meaning two things in one header is
+# rule 3a.
+ok('>Plot<' in C['dflt']['byHost'] and 'Metrics' in C['dflt']['byHost'],
+   'C1h the Plot switch is injected', C['dflt']['byHost'][:80])
+ok('>Compare<' not in C['dflt']['byHost'],
+   'C1h2 and it does not borrow the previous-period control\'s word')
 eq('C1i the Line/Stacked toggle is cleared in Metrics', C['dflt']['modeHost'], '')
 eq('C1j a multi-axis chart is never asked to stack', C['dflt']['mode'], 'line')
 
@@ -624,20 +633,29 @@ ok('1 campaign selected' in C['selected']['sub'],
 print('\n== D. static ==')
 
 for name in ('adsChartSel', 'adsChartBy', 'adsSetChartBy', 'adsToggleChartMetric',
-             'adsMetricColor', 'adsInjectChartBy',
+             'adsInjectChartBy',
              # v12.03 - the clamp, and the sentence it clamps on.
-             'adsBandWhy', 'adsChartByResolve'):
+             'adsBandWhy', 'adsChartByResolve',
+             # v12.153 - the shared layer the P&L strip reads too.
+             'chartMetricSel', 'chartMetricBy', 'chartSetMetricBy', 'chartMetricPick',
+             'chartMetricColor', 'chartMetricPlot', 'chartMetricOverlay',
+             'chartPlotByHtml'):
     eq('D1 exactly one %s definition' % name,
        len(re.findall(r'function\s+%s\s*\(' % name, js)), 1)
-eq('D1b exactly one ADS_METRIC_COLOR registry', js.count('const ADS_METRIC_COLOR'), 1)
-eq('D1c exactly one cap', js.count('const ADS_CHART_MAX'), 1)
-ok('const ADS_CHART_MAX = 4;' in js, 'D1d the cap is four')
+eq('D1b exactly one CHART_METRIC_COLOR registry', js.count('const CHART_METRIC_COLOR'), 1)
+eq('D1b2 and the ads-only copy is gone', js.count('const ADS_METRIC_COLOR'), 0)
+eq('D1b3 and so is its reader', len(re.findall(r'function\s+adsMetricColor\s*\(', js)), 0)
+eq('D1c exactly one cap', js.count('const CHART_METRIC_MAX'), 1)
+ok('const CHART_METRIC_MAX = 4;' in js, 'D1d the cap is four')
+eq('D1e and the ads-only cap is gone', js.count('const ADS_CHART_MAX'), 0)
 
 # The cap is enforced in BOTH places: the control is disabled, and the toggle
 # refuses. Either alone is a half-fix - a disabled button is bypassable from
 # the console, and a silent refusal is the v10.19 defect.
-ok('plotSel.size >= ADS_CHART_MAX' in js, 'D2a the card disables at the cap')
-ok('sel.size < ADS_CHART_MAX' in js, 'D2b and the toggle refuses at it too')
+ok('sel.size >= CHART_METRIC_MAX' in fn('chartMetricPlot'),
+   'D2a the card disables at the cap')
+ok('sel.size >= CHART_METRIC_MAX' in fn('chartMetricPick'),
+   'D2b and the toggle refuses at it too')
 
 # v10.19 - the Metric picker and its LABEL move together. v11.19 shipped the
 # other half of this exact bug: it hid a search input and left the label.
@@ -647,8 +665,8 @@ _sel = js.index('${ch.host}-chart-metric"', _mw)
 eq('D3b one Metric label in the shared ads shell', js.count('>Metric</span>'), 1)
 ok(_mw < js.index('>Metric</span>') < _sel,
    'D3c and it sits INSIDE the wrapper, between it and the select it labels')
-ok("(by === 'campaign') ? 'inline-flex' : 'none'" in js,
-   'D3d shown only in the reading it belongs to')
+eq('D3d shown only in the reading it belongs to',
+   js.count("(by === 'metric') ? 'none' : 'inline-flex'"), 2)
 
 # The ACOS card: one more tile, labelled from the COLUMN registry rather than
 # typed, so the card and the column cannot drift (rule 3a).
@@ -669,7 +687,7 @@ eq('D5c one adsUpdateChart', len(re.findall(r'function\s+adsUpdateChart\s*\(', j
 # The colour map covers every metric the three registries can plot, so no ads
 # metric falls through to a positional colour (which is what C5 forbids).
 spec_keys = set(re.findall(r'^\s{2}(\w+):\s*\{', const_obj('ADS_METRIC_SPEC'), re.M))
-colr_keys = set(re.findall(r'(\w+):\s*\'#', const_obj('ADS_METRIC_COLOR')))
+colr_keys = set(re.findall(r'(\w+):\s*\'#', const_obj('CHART_METRIC_COLOR')))
 missing = sorted(spec_keys - colr_keys)
 ok(not missing, 'D6 every plottable metric has a declared colour', missing)
 
