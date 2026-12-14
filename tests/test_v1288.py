@@ -226,7 +226,12 @@ ok("text/csv" in csv_w, "C4b and it is still a CSV")
 # earned cannot be offered as a tick that writes nothing (the v10.19 shape).
 dlg = fn_flat("costingExportDialog")
 ok("costingExportModel()" in dlg, "C5  the dialog reads the one model")
-ok("model.sections.concat" in dlg, "C5b and lists the sections the model built")
+# v12.156 - /!\ AND IT ASKS THE WRITER. The dialog spelled "sections plus
+# the flat table" itself, which is costingPicked's own rule - so a model
+# with no flat table (the catalog) would have been offered a tick the
+# writer never reads. One reader of that rule, not two.
+ok("costingPicked(" in dlg, "C5b and lists the sections the writer will write")
+ok("data-sc=" in dlg, "C5b2 per scope, so one scope's ticks cannot write the other's")
 ok("costingWriteCsv(" in dlg and "costingWriteXlsx(" in dlg, "C5c offering both writers")
 # a pick of nothing writes nothing, rather than writing everything
 ok("if (!keys.length) return;" in dlg, "C6  no sections ticked writes no file")

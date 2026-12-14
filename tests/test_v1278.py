@@ -119,6 +119,10 @@ CORE = "\n".join([
     fn_flat("costingSaveBtnEnable"),
     fn_flat("costingFillProductPicker"),
     fn_flat("costingInputs"),
+    # v12.156 - /!\ costingOnProduct FILLS THE THREE BOXES FROM THE ONE
+    # RESOLVER now, so the lift needs it. node --check is clean on a
+    # cross-function reference that throws at runtime (RULES.md #24).
+    fn_flat("costingSavedInputs"),
     # v12.107 - costingOnProduct no longer names the button at all: there is
     # one thing it does, so the label and the tooltip live in the markup. What
     # it still reads is the one declared reason for "there is no product here".
@@ -220,7 +224,14 @@ for pid in ("cst-product", "chpr-product"):
 eq("A3  one productPickerLabel in the file", js.count("function productPickerLabel("), 1)
 ok(".replace(/</g,'&lt;').slice(0,70)" not in js, "A3b the Chewy label spelling is gone")
 ok('optgroup label="Has a Chewy SKU' not in js, "A3c and so are its optgroups")
-eq("A4  three datalist consumers now", js.count("productPickerDatalist("), 4)
+# v12.156 - /!\ RE-POINTED BY NAMING THEM, which is the rule G1b states
+# below: a bare count goes stale on every release and says nothing about WHO
+# is asking. It had been red since v12.150 added the Walmart item mapper's
+# picker - a census nobody could read is a census nobody re-points.
+eq("A4  one builder", js.count("function productPickerDatalist("), 1)
+eq("A4b and every consumer is named",
+   sorted(re.findall(r"productPickerDatalist\('([\w-]+)'", js)),
+   ["chpr-products", "cst-cat-dl", "cst-products", "wmc-products", "wmi-products"])
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nB. v11.10's label is byte-identical when extraIds is omitted")
@@ -570,8 +581,11 @@ CALLERS = sorted(set(
     if js[max(0, m.start() - 9):m.start()] != "function "))
 # v12.133 - the COGS section is keyed on the loaded product too: it reads
 # that product's COGS row and writes that product's COGS row.
+# v12.156 - /!\ AND THE CATALOG'S ADD BOX ASKS TOO, because it opens on the
+# product already loaded - one door in, rather than a second "add the current
+# one" button free to read a different answer.
 eq("G1b read only by the handlers that need a product", CALLERS,
-   ["costingCogsEdit", "costingCogsRender", "costingInputs",
+   ["costingCatAddRender", "costingCogsEdit", "costingCogsRender", "costingInputs",
     "costingLineRemove", "costingLinesPreset",
     "costingLinesWrite", "costingOnProduct", "costingQuoteSave"])
 # /!\ AND NEITHER ACTS WITHOUT ONE (v10.19).

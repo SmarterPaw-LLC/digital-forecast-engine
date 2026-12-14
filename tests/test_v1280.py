@@ -132,7 +132,7 @@ print("\nC. The exporter's landed-cost line was DEAD, and is gone")
 # exporter kept reading them, so it printed "no quote entered" on a fully
 # costed product. The suite checked this function for other things.
 # v12.87 - the rows are built in costingExportModel now.
-csv = fn_flat("costingExportModel") + fn_flat("costingWriteCsv")
+csv = (fn_flat("costingExportModel") + fn_flat("costingWriteCsv") + re.search(r"const COSTING_FLAT_COLS = \[[\s\S]*?\];", js).group(0) + fn_flat("costingFlatRow"))
 for dead in ("lc.fob", "lc.freightUnit", "lc.dutyUnit", "lc.rate", "lc.duty"):
     eq("C1  no dead read: %s" % dead, csv.count(dead), 0)
 eq("C1b and nothing else in the file reads them either",
@@ -210,6 +210,10 @@ CORE = (chr(10)).join([
     "function costingLineAddRender() {}",
     fn_flat("costingRenderLines"),
     fn_flat("costingLinesPreset"),
+    # v12.156 - /!\ THE FLAT TABLE IS HOISTED, and the model builds its
+    # rows through it. The SHIPPED pair, not a stand-in (RULES.md #24).
+    re.search(r"const COSTING_FLAT_COLS = \[[\s\S]*?\];", js).group(0),
+    fn_flat("costingFlatRow"),
     fn_flat("costingExportModel"),
     fn_flat("costingPicked"),
     fn_flat("costingWriteCsv"),

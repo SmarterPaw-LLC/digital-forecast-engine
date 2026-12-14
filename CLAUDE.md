@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.155** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.156** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,131 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.156 - the catalog is a selection, and it costs every product in it
+
+- **Jason, 2026-12-14:** *"allow me to create a catalog on this page with
+  multiple items and export for the set. i'd also like to be able to save the
+  catalog"*
+
+### /!\ A CATALOG IS A SELECTION, NOT A SNAPSHOT
+
+Every figure a costed product carries is already stored against the product -
+`products.msrp` / `map_price` and `product_cogs.quote_fg` / `cost_lines` - so a
+catalog that COPIED them would be a second set of numbers, free to go stale
+against the card they came from, with nothing on screen saying which of the two
+is current. **It holds `master_id`s and nothing else**, and the export re-reads
+every one of them at the moment the file is written.
+
+    CATALOG  3 products . Feline Good line        [+ Add product][Save][Export set][Clear]
+    [SP-0686 - Feline Good 4 Oz Catnip Spray x] [SP-0687 - ... x] [SP-0135 - ... x]
+    SAVED  [. Feline Good line . 3][^][/][x]  [Q4 line review . 12][^][/][x]
+
+- **The saved chip is the scenario chip one tab over** - open, overwrite,
+  rename, delete - because that is what this page group already does with a
+  named set (hard rule #4). A fifth shape for the same four acts helps nobody.
+- /!\ **AND `edited` IS A COMPARISON, NOT A FLAG.** A flag set on every
+  mutation goes stale the moment a change is undone by hand, and the strip
+  would then offer to save a set that is already saved.
+- /!\ **ONE DOOR IN, AND IT OPENS ON THE PRODUCT ALREADY LOADED.** Adding what
+  is on screen is one Enter and adding anything else is a search, so there is
+  no second "add the current one" button to drift from it. The shared
+  searchable picker (v11.09), never a `<select>` over 550 products.
+- /!\ **AND REMOVING ONE ASKS NOTHING** (v12.104) while `Clear` asks only when
+  the set is **unsaved** - a saved catalog is one chip away; an unsaved set of
+  twelve is not.
+
+### /!\ AND IT IS COSTED FROM THE CARD'S OWN CALCULATOR, NOT A SECOND ONE
+
+`costingRowCalc` is already pure over (route, inputs) and `costingChannelsFor`
+already takes a `master_id`, so every figure in the file is the figure that
+product's own card would draw (the v12.38 rule). What was missing was the
+**inputs**: `costingOnProduct` walked `allProducts` and `cogsByMaster` inline to
+fill three boxes, and only one product can be in the boxes at a time.
+
+    function costingSavedInputs(mid) { ... msrp, map, fg: quote_fg ?? landed_cost }
+
+- /!\ **THE CARD FILLS FROM IT TOO**, converted in the same commit (rule #5),
+  so a product in the catalog cannot be costed off one basis and the card off
+  another. Every box on this card commits on change, so the saved figures and
+  the boxes are the same figures.
+- /!\ **AND `costingPrimaryPrice` TAKES ITS INPUTS.** Omitted they are the
+  card's own, which is every caller it had. The summary needs the first
+  wholesale route that prices for a product that is **not** in the boxes, and a
+  second walk of the routes there would be a second answer to *which route is
+  our invoice price*.
+
+### Two tables, and a product that cannot be costed says so
+
+| | |
+|---|---|
+| `summary` | one row per product, at its primary route - 17 columns |
+| `routes` | one row per product **and route** - the 18 flat columns, prefixed |
+
+- /!\ **THE PER-ROUTE COLUMNS ARE DECLARED ONCE AND BUILT ONCE.**
+  `COSTING_FLAT_COLS` + `costingFlatRow`, read by the single-product flat table
+  and by the catalog, because two spellings is how one file comes to carry a
+  column the other has not (hard rule #1).
+- /!\ **AND AN ID NAMING NO PRODUCT IS A ROW THAT SAYS SO**, never a row left
+  out. A catalog outlives a product, and a silently skipped id is a file that
+  is short by nobody's decision (RULES.md #11). An empty cell is a figure that
+  does not exist; the `gaps` column says what is missing.
+
+### /!\ A SECTION WITH ITS OWN HEAD IS A TABLE, WHATEVER IT IS CALLED
+
+Both writers tested `sec.key === 'flat'`, so a **second** table section could
+never have reached a file. They test `sec.head` now, and:
+
+- /!\ **`n` IS NO LONGER RESET BY THE SHEET WRITER.** It read
+  `n = costingXlsxFlat(...)`, which returns 0 - harmless while the flat table
+  was always last, and a banner written **over the workbook's title** the moment
+  one is not. Found by adding the second table, not by running it.
+- /!\ **AND THE FOUR-COLUMN HEAD LEADS THE FILE ONLY WHERE A LAYOUT SECTION
+  IS IN IT.** The catalog is tables all the way down and has no row that reads
+  under `#, Line, Rate, Value`.
+- **With every section picked the single-product file is byte-identical.**
+
+### One dialog over both scopes
+
+    SCOPE   (o) This product (Feline Good 4 Oz Catnip Spray)
+            ( ) Catalog (Feline Good line . 3 products)
+
+- /!\ **THE SCOPE BOX IS DRAWN ONLY WHERE THERE IS A CHOICE** (RULES.md #10),
+  and only the scope **on screen** is read - the other's ticks are in the
+  dialog and hidden, and counting them would write sections of a model nobody
+  picked.
+- /!\ **AND THE SECTION LIST IS `costingPicked`'s ANSWER**, not a second
+  concat of sections and the flat table beside it. The dialog would otherwise
+  have offered a tick the writer never reads.
+
+### /!\ AND THE CATALOGS HAVE THEIR OWN WRITER
+
+`costingSettingsSave` runs from the channel and the term editors too, so a
+catalog row pushed into its list would be written - **empty** - by an edit made
+before the settings read landed. That is the v12.117 trap exactly, one key
+over. `costing_catalogs` is asked for in the read's own `in('key', ...)` list
+(v12.112's lesson), guarded by `_costingCatsLoaded`, verified with
+`.select('key')` because **a 204 is not a save** (v12.60), and **put back on a
+refusal** rather than left describing a state nobody stored.
+
+### Verification
+- `node --check` clean - `test_v1277` **187**, and the five suites the hoist
+  moved under re-pointed rather than loosened: `test_v1275` H3/H3b walk
+  `COSTING_FLAT_COLS` against `costingFlatRow` (the same head-equals-body
+  guarantee), `test_v1274` G5e counts the declaration and names every caller,
+  `test_v1288` C5b requires the dialog to ask **the writer** what reaches the
+  file, and `test_v1278` / `test_v1280` lift the shipped resolver and the
+  shipped builder rather than stand-ins (RULES.md #24).
+
+### Still open
+- /!\ **THE FILE CARRIES NO PER-PRODUCT COST-LINE WATERFALL.** `costingLandedCalc`
+  reads card 2's **boxes**, so itemising a product that is not loaded would mean
+  a second landed-stack derivation - which is the one thing this release exists
+  not to do. The catalog's unit cost is the resolved one, with its source named.
+- /!\ **AND THE OPEN SET IS NOT REMEMBERED ACROSS A RELOAD.** Saving it under
+  a name is what persists it; the same gap v12.153 records for the metric picks.
+- /!\ **A CATALOG IS NOT IN THE URL.** `#pnl/pricing?mid=` names one product
+  (v12.122); there is no `?cat=` to point a document at a set.
+- Everything on the v12.155 list.
 ## v12.155 - the Metrics reading with no metric is not a state
 
 - **Jason, 2026-12-14:** *"the sales trends are now not being rendered at

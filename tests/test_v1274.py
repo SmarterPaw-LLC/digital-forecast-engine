@@ -526,8 +526,18 @@ eq("G5b the card still owns its own wholesale box", js.count("pf-wholesale"), 2)
 eq("G5c and this tab's writer does not touch it",
    fn_flat("costingSaveQuoteFields").count("wholesale"), 0)
 eq("G5d nor does the opener", fn_flat("costingOpenProductCard").count("wholesale"), 0)
-eq("G5e costingPrimaryPrice is declared once and read by two display callers",
-   js.count("costingPrimaryPrice()"), 3)
+# v12.156 - /!\ IT TAKES ITS INPUTS NOW, so the no-argument call is no
+# longer what counts. Declared once, and every caller named: the two
+# display readers that pass nothing, and the catalog, which passes the
+# product it is costing because that product is not in the boxes.
+eq("G5e costingPrimaryPrice is declared once",
+   js.count("function costingPrimaryPrice("), 1)
+eq("G5e2 and the display readers still pass nothing",
+   js.count("costingPrimaryPrice()"), 2)
+ok("costingPrimaryPrice(inp)" in fn_flat("costingCatalogModel"),
+   "G5e3 while the catalog passes the product it is costing")
+ok("const i = inp || costingInputs();" in prim,
+   "G5e4 and omitted, they are the card's own")
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nH. The CSV, and the top-bar button that used to write another page")
@@ -566,7 +576,10 @@ ok("doDownloadPnlAmazonCSV" not in REG[REG.index("'pnl/pricing/costing'"):],
 
 # v12.87 split the exporter: costingExportModel builds the rows,
 # costingWriteCsv writes them. The question is unchanged.
-csv_fn = fn_flat("costingExportModel") + fn_flat("costingWriteCsv")
+# v12.156 - /!\ THE FLAT TABLE IS DECLARED ONCE AND BUILT ONCE NOW, so
+# the catalog file and this one cannot carry different columns. Same
+# guarantee, re-pointed onto where the columns and the row live.
+csv_fn = (fn_flat("costingExportModel") + fn_flat("costingWriteCsv") + re.search(r"const COSTING_FLAT_COLS = \[[\s\S]*?\];", js).group(0) + fn_flat("costingFlatRow"))
 ok("_costingLastRows" in csv_fn, "H2  the file is written from the rendered rows")
 # /!\ v12.80 LAID THE FILE OUT LIKE THE WORKBOOK, so the Inputs and
 # waterfall sections do price the primary route and the alternate supplier.

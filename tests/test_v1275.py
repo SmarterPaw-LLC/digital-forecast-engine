@@ -573,7 +573,8 @@ ok("unresolved: false" in sel_fn,
 print("\nH. The CSV carries the target it was judged on")
 # ══════════════════════════════════════════════════════════════════════
 # v12.87 - the rows are built in costingExportModel now.
-csv_fn = fn_flat("costingExportModel") + fn_flat("costingWriteCsv")
+# v12.156 - the flat table is one declaration and one builder now.
+csv_fn = (fn_flat("costingExportModel") + fn_flat("costingWriteCsv") + re.search(r"const COSTING_FLAT_COLS = \[[\s\S]*?\];", js).group(0) + fn_flat("costingFlatRow"))
 # v12.121 - /!\ `target_gm_pct`, matching the column it exports.
 ok("'target_gm_pct'" in csv_fn, "H1  the per-row column is in the header row")
 ok("c.target == null ? '' : Number(c.target).toFixed(2)" in csv_fn,
@@ -585,18 +586,21 @@ eq("H2  the context lines no longer name one target",
    csv_fn.count("Target GM: "), 0)
 # v12.87 - the flat table is a keyed section of the model now, so its
 # header is a `head:` list rather than a line pushed into the file.
-cols = re.search(r"head: \['channel',([\s\S]*?)\],", csv_fn)
+# v12.156 - /!\ ONE LIST AND ONE BUILDER, which is the same guarantee this
+# has always made - that the header cannot carry a column the body does not
+# write - now that both are read by the catalog as well.
+cols = re.search(r"const COSTING_FLAT_COLS = \[([\s\S]*?)\];", js)
 ok(cols is not None, "H3  the header row is still one list")
-n_cols = len(re.findall(r"'[a-z_]+'", "['channel'," + cols.group(1) + "]"))
+n_cols = len(re.findall(r"'[a-z_]+'", cols.group(1)))
 # /!\ THE LAST forEach IS THE FLAT TABLE. v12.80 writes the workbook layout
 # from an earlier one, and counting cells across both would compare this
 # header row against another section's rows.
 # v12.87 - csv_fn is the model AND the writer concatenated, so rindex() ran
 # past the flat table into the writer. The block is bounded on BOTH ends now:
 # the one push that builds a flat row, up to its own close.
-i0 = csv_fn.index("flat.rows.push([")
-rowblk = csv_fn[i0:csv_fn.index("]);", i0)]
-n_cells = rowblk.count("\n      ")
+rowblk = fn_flat("costingFlatRow")
+rowblk = rowblk[rowblk.index("return ["):rowblk.index("\n  ];")]
+n_cells = rowblk.count("\n    ")
 eq("H3b and the body writes exactly that many cells", n_cells, n_cols)
 
 # ══════════════════════════════════════════════════════════════════════
