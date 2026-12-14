@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.156** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.157** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,122 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.157 - the Chewy P&L carries the ad spend it has always had
+
+- **Jason, 2026-12-14:** *"the chewy p&L doesn't have any of the ads in. the
+  ads are already being captured. i need scorecards like on amazon, and
+  reporting graphs"*
+
+He is right on both counts. `chewy_ad_spend` holds **21,752 rows, 2025-05-07
+-> 2026-12-06, $60,893.67** across 98 SKUs - and the Sales tab, which is the
+Chewy P&L, read none of it. The Ads, Break-Even and Program tabs each read it
+from one side; the P&L itself did not.
+
+### /!\ EVERY AD ROW CARRIES A master_id, SO THE SPEND IS SCOPED LIKE THE REST
+
+Measured before anything was built: **21,752 of 21,752**. So the tab's Brand,
+Category, Search and selection filters reach the spend with no mapping in
+between, and an account-level figure under a filtered strip - the v10.99
+defect, a control whose effect on the number beside it is invisible - never
+had to happen. Driven: a selection of one SKU reads **$30** where the whole
+view reads $350.
+
+### /!\ AND TACOS DIVIDES THE NEWER FEED BY THE OLDER ONE
+
+| | |
+|---|---|
+| ad feed runs to | **2026-12-06** |
+| sell-through runs to the week ending | **2026-11-29** |
+| 2026 spend sitting past that end | **$2,635.61** of $56,581.02 |
+
+A year-to-date TACOS taken naively reads **5.39%** where the comparable figure
+is **5.14%**. On a trailing-30-day window the same arithmetic **more than
+doubles it**, because the numerator has four weeks and the denominator has
+two.
+
+So the ratio is taken over the window **both** feeds cover and the card says
+so - `to 2026-11-29 . the sell-through feed ends there`. **Ad Spend itself is
+never clipped**: it is cash we paid and it is true of the whole Period.
+
+- **This is the Program tab's own rule at the week grain** (hard rule #4) -
+  *"only months present in BOTH feeds"* - rather than a second answer to when
+  two Chewy feeds may be divided.
+- /!\ **AND THE COVERAGE END IS THE SUNDAY, NOT THE MONDAY.** Every
+  `week_start` in the feed is a Monday and every `week_end` is 6 days later,
+  measured over all 9,776 rows with no exceptions.
+- /!\ **THE AD CARDS ARE NOT BEHIND THE DETAIL TOGGLE.** That gates the
+  RETAIL trio (v10.55) because Merch Sales is Chewy's revenue rather than
+  ours. Ad spend is our own cash on either basis.
+- **Both measures were already named** in `CHEWY_MEASURE_VOCAB` - `Ad Spend`
+  and `TACOS`, with its definition reused verbatim - so neither coins a word
+  (rule 3a).
+
+### /!\ THE METRIC LIST WAS SPELLED THREE TIMES
+
+Six hand-written `<option>`s in the markup, a `metricOf` switch and a `LABELS`
+map. **Adding Ad Spend as a seventh option would have made it a fourth place
+to forget** - the v12.153 defect, one page group over.
+
+`CHEWY_SALES_METRICS` is one declaration per metric - label, hint, unit and a
+`sum` that reads a summed slot - and **the picker is built from it**. Eight
+metrics now, the six that were there plus `ad_spend` and `ad_units`.
+
+- /!\ **THE PICKER IS WRITTEN BY ID AND ONLY WHEN IT IS EMPTY**, because the
+  select carries the operator's own pick and rebuilding it on every render
+  would reset the chart under them. Driven: the pick survives a second fill.
+- **`Merch Sales (Chewy retail)` became `Merch Sales`** in the title, which is
+  the vocabulary's own word and the option's own first words. One label, one
+  measure; the basis rides in the option's hint and the card tooltip.
+
+### /!\ AND THE AD FEED NEVER ADDS A BUCKET TO THE AXIS
+
+Ad days run past the last sell-through week. Drawing them would put a bucket
+on the axis where **every sell-through metric reads zero** - an artefact that
+looks exactly like a collapse, which is the lesson the Program tab's coverage
+note already records. The ad rows fill the buckets the sell-through feed
+makes, and what falls outside is **named** rather than silently absent:
+`$200 past the last sell-through week, not drawn`.
+
+- /!\ **STATED THROUGH THE METRIC'S OWN `sum`**, so Ad Units reads `9` and
+  not a dollar figure under a `#` axis.
+- /!\ **AND A FEED THAT WAS NEVER READ IS NOT A FEED WITH NO SPEND.**
+  `chewyAdSpendData = []` is both states, and `$0.00` for the first is a
+  figure nobody measured (RULES.md #11). `_chewyAdLoaded` is set on a
+  **successful** read only - not in the catch, which empties the data too -
+  so the three states read `reading the Chewy Ads feed...`, `no Chewy Ads
+  report uploaded yet`, and the figure.
+
+### Verification
+- `node --check` clean, no capital-U escapes, and the seventeen suites that
+  touch this tab green and **none re-pointed**.
+- **Driven in the live page** on a hand-checkable fixture: Our Revenue
+  `$1,420`, COGS `$560`, Vendor Contrib `$860` unchanged beside **Ad Spend
+  `$350.00` at 24.6% of Our Revenue** and **TACOS `5.0%`** - the clipped
+  `$150` over `$3,000`, where the naive figure would have been 11.7%.
+- **The scoping driven both ways**: an out-of-view SKU's $999 excluded, and a
+  one-SKU selection reading `$30` / `3.8%` with the chart drawing that SKU
+  alone.
+- **The chart at both grains**: weekly `25, 0, 50, 70, 30` over five buckets
+  and monthly `Oct'26 25 / Nov'26 150`, the bucket set **identical** across
+  all four metrics so switching one never reshapes the axis, and the
+  December `$200` excluded and named at both.
+- **And all three feed states** read off the live strip. Console clean but
+  for the pane's 401s. **It was looked at.**
+
+### Still open
+- /!\ **THE SCORECARDS HAVE NO `+` PLOT BUTTON.** v12.153 gave the Amazon
+  strip one and the machinery is shared (`chartMetricPick` / `pnlPlotOf`);
+  this tab's chart still takes one metric from a picker. Jason named the ads,
+  and a second reading of the chart is not ridden in behind them (the v12.55
+  rule) - it is the same gap v12.153 records for Shopify and Walmart.
+- /!\ **AND THERE IS NO PER-PRODUCT AD SPEND COLUMN.** The data is keyed by
+  master_id so it is a registry entry, but `chewyHiddenCols` stores HIDDEN
+  keys - so a new column appears for anyone who has customised the table and
+  hides for anyone who has not. That surprise is its own read, not something
+  to discover through a column nobody asked for.
+- /!\ **NO SUITE OF ITS OWN YET** - `tests/test_v12157.py` is owed, as are
+  v12.151 / v12.152 / v12.153 / v12.154 / v12.155 / v12.156.
+- Everything on the v12.156 list.
 ## v12.156 - the catalog is a selection, and it costs every product in it
 
 - **Jason, 2026-12-14:** *"allow me to create a catalog on this page with
