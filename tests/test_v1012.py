@@ -334,7 +334,10 @@ sok(js.count('pnlTrendSeries({') == 5, 'all five trend surfaces call the shared 
 # new branch cannot be the one that grows a `new Chart(` of its own.
 # v11.41 - eight: the SEO page's GA4 Traffic chart joined. Still a census, and
 # still drift; the GUARANTEE is the direct check below.
-sok(js.count('pnlTrendRender({') == 8, 'all eight charts call the shared renderer')
+# v12.153 - nine: the Amazon P&L's Metrics reading is its own call, with its
+# own datasets and axes. Still a census, still drift; the GUARANTEE is the
+# direct check below.
+sok(js.count('pnlTrendRender({') == 9, 'all nine charts call the shared renderer')
 # v11.23 - adsUpdateChart joins the direct check. It is ONE surface serving
 # three tabs, so a per-page assertion would have missed it entirely.
 for _caller in ('updateChewyProgramChart', 'updateChewyPnlChart', 'adsUpdateChart'):

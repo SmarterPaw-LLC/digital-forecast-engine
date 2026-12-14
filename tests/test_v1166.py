@@ -489,8 +489,11 @@ ok(re.search(r"function chartLegendToggle[\s\S]{0,260}chartLegendSyncOverlay", N
 # isolating a band left the line describing everything. The guarantee this
 # assertion was protecting is not "only one chart", it is "every chart that
 # draws an overlay can re-scope it" - which is what the count measures now.
+# v12.153 - seven: the Amazon P&L's Metrics reading assigns it too, to NULL.
+# That is the same guarantee - a chart must not inherit the last render's
+# resolver - on a reading that draws no overlay at all.
 eq("E3  every chart that draws an overlay publishes a resolver",
-   NC.count("$overlaySync ="), 6)
+   NC.count("$overlaySync ="), 7)
 eq("E3b and exactly one reader runs it", NC.count("chart.$overlaySync"), 1)
 # /!\ And the narrowing rule has ONE spelling, shared by both syncs.
 eq("E3c one definition of which bands are still drawn",

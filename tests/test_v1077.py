@@ -737,12 +737,22 @@ ok(not missing, 'E2  every call site passes isPct', missing)
 # metric in metricLabels. The call must read from there, not re-derive it.
 # v11.68 - matched on the ARGUMENT rather than on the whole call, which now
 # carries a fifth. The guarantee was never about the arity.
-ok("pnlInjectChartModeToggle('pnl-chart-mode-host', 'updatePnlChart', m.isPct" in js,
-   'E3  Amazon reads isPct from metricLabels (one source, no second copy)')
+# v12.153 - the label map became PNL_METRIC_SPEC, the one registry the picker,
+# the cards and the overlay all read. The guarantee is unchanged: isPct comes
+# from there and is not re-derived.
+ok("plotBy === 'metric' ? true : m.isPct" in js,
+   'E3  Amazon reads isPct from the metric registry (one source, no second copy)')
+ok("const m = PNL_METRIC_SPEC[metricKey] || PNL_METRIC_SPEC.net_sales;" in js,
+   'E3b and m IS that registry entry')
+# /!\ AND THE METRICS READING FORCES IT TRUE - one metric per axis means there
+# is nothing to stack, so the Stacked button must render disabled rather than
+# green over a chart that drew a line.
+ok("pnlInjectChartModeToggle('pnl-chart-mode-host', 'updatePnlChart',\n    plotBy === 'metric' ? true : m.isPct, undefined," in js,
+   'E3c the Metrics reading cannot stack')
 
 # And the injection must happen AFTER the metric resolves, or isPct is stale.
 amz = fn('updatePnlChart', 'async function')
-ok(amz.index('const m = metricLabels[metricKey]') < amz.index("pnlInjectChartModeToggle('pnl-chart-mode-host'"),
+ok(amz.index('const m = PNL_METRIC_SPEC[metricKey]') < amz.index("pnlInjectChartModeToggle('pnl-chart-mode-host'"),
    'E4  Amazon injects AFTER the metric resolves')
 
 for name, host in (('updateShopifyPnlChart', 'spnl-chart-mode-host'),

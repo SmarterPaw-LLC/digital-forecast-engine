@@ -199,14 +199,20 @@ print("\nF. the toggle, and where it refuses")
 ok("plot: plotOf('tacos')," in js, "F1  the card carries the toggle")
 PLOTOF = js[js.index("  const plotOf = (k) => {"):]
 PLOTOF = PLOTOF[:PLOTOF.index("\n  };") + 4]
-ok("if (k === 'tacos') {" in PLOTOF, "F2  tacos has its own refusals")
+ok(PLOTOF.count("k === 'tacos'") == 2, "F2  tacos has its own refusals")
 ok("grain === 'day'" in PLOTOF,
    "F3  /!\\ refused at DAY grain - there is no daily sales figure")
 ok("sel && sel.size" in PLOTOF,
    "F4  /!\\ refused while campaigns are selected")
-eq("F5  both refusals strip the onclick", PLOTOF.count("onclick: '',"), 2)
-ok(PLOTOF.count("disabled: true") >= 2,
-   "F6  ...and render disabled rather than vanishing")
+# v12.153 - the disabled card is built by the SHARED chartMetricPlot now, so
+# the strip happens in one place for both page groups rather than being spelled
+# at each refusal. Both halves pinned: the refusal is raised here, and the one
+# builder is what strips the handler.
+eq("F5  both refusals raise it", PLOTOF.count("o.disabled = 1;"), 2)
+ok("onclick: ''" in fn_flat("chartMetricPlot"),
+   "F5b and the shared builder is what strips the onclick")
+ok("disabled: true" in fn_flat("chartMetricPlot"),
+   "F6  ...and renders disabled rather than vanishing")
 
 # ===========================================================================
 print("\nG. the chip agrees with CLAUDE.md")

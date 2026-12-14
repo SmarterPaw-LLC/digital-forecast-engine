@@ -55909,7 +55909,6 @@ function adsBucketEdges(buckets, grain, win) {
 // pnlTrendRender draws them, pnlTrendSubtitle describes the state and
 // pnlInjectChartModeToggle paints Line / Stacked.
 const _adsChartInstance = {};
-const ADS_CHART_COLORS = CHART_SERIES_COLORS;
 
 // v11.33 - WHICH METRICS ARE PLOTTED, per (channel, view). The Amazon
 // console's shape, which Jason named as the reference (rule #4): the
@@ -56100,7 +56099,7 @@ function adsUpdateChart(ctx) {
 
   const built = pnlTrendSeries({
     perProd: res.series || {}, buckets, mids: names, metricOf: m.sum,
-    colors: ADS_CHART_COLORS, mode: pnlChartMode(),
+    colors: CHART_SERIES_COLORS, mode: pnlChartMode(),
     isPct: !!m.isPct, noStack: !!m.noStack, selectionActive,
     noun: ch.noun || 'campaign', otherNoun: (ch.noun || 'campaign') + 's',
     labelOf: n => n,

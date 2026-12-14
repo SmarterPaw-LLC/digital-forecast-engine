@@ -370,9 +370,12 @@ CALLERS = [
     ("wmpnl-chart-canvas", "'wmpnl'"), ("chpnl-chart-canvas", "'chpnl'"),
     ("chpnl-pg-chart-canvas", "'chpnl'"),
 ]
+# v12.153 - the Amazon P&L draws from TWO branches (product bands and the
+# metric overlay), so the guarantee is "EVERY call site declares it", which is
+# what this was protecting - not "there is one call site".
 for canvas, host in CALLERS:
     line = [l for l in js.split('\n') if "canvasId: '" + canvas + "'" in l]
-    ok(len(line) == 1 and 'periodHost: ' + host in line[0],
+    ok(line and all('periodHost: ' + host in l for l in line),
        'E2  %s declares periodHost %s' % (canvas, host), line)
 ok("periodHost: ch.periodHost" in js,
    'E2f and the Ads chart takes its host off the ADAPTER - one renderer, '

@@ -379,7 +379,8 @@ ok("otherMids.length ? [otherMids] : []" in tsrc,
 ok("ctx.bandMids[j]" in fn("pnlMakeOverlaySync"),
    "E8c and the sync addresses it by INDEX, never by label")
 # Every chart that draws an overlay can re-scope it.
-eq("E9  six charts publish a resolver", NC.count("$overlaySync ="), 6)
+# v12.153 - seven; see test_v1166 E3. The Metrics reading assigns null.
+eq("E9  seven charts publish a resolver", NC.count("$overlaySync ="), 7)
 eq("E9b through one shared factory", NC.count("pnlMakeOverlaySync("), 6)
 eq("E9c and one shared read of what is still drawn",
    NC.count("function chartLegendVisibleBands("), 1)

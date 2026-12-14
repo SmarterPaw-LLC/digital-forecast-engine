@@ -406,7 +406,6 @@ C_SRC = r"""
 'use strict';
 const _adsKey = (channel, view) => channel + '|' + (view || 'campaigns');
 const CHART_SERIES_COLORS = ['#4a9e38','#f97316','#3b82f6','#a855f7','#ef4444','#eab308','#06b6d4','#ec4899','#84cc16','#f59e0b'];
-const ADS_CHART_COLORS = CHART_SERIES_COLORS;
 const CHART_METRIC_MAX = 4;
 const ADS_CHART_DEFAULT = ['spend', 'sales'];
 const _chartMetricSel = {};

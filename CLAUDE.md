@@ -71,6 +71,12 @@ from `(channel, view)` to a host key and nothing else.
 - /!\ **ONE COLOUR MAP ACROSS BOTH PAGE GROUPS**, so `units` is the same teal
   wherever it is plotted (rule #2). Zero key overlap otherwise, and `sponsored`
   deliberately takes `spend`'s indigo: same concept, one channel over.
+- /!\ **AND ONE SERIES PALETTE, DECLARED ONCE.** The first cut left
+  `ADS_CHART_COLORS` standing as an alias of `CHART_SERIES_COLORS`, inside the
+  source SLAB that `test_v1116` / `v1120` / `v1122` / `v1123` slice out and
+  RUN - so all four died at LOAD on a ReferenceError for a const declared far
+  above the slab. The band palette and the metric fallback are the same ten
+  colours by position; there is one of them and no alias.
 
 ### /!\ AND THE ADS CHART PRINTED "COMPARE" TWICE, ONE CONTROL APART
 
