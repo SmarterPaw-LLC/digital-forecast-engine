@@ -272,13 +272,20 @@ print("\nE. The export carries both, and its head matches its rows")
 exp = fn_flat("costingExportModel")
 for lbl in ("'GM $/u'", "'GM %'", "'Contribution $/u'", "'Contribution %'"):
     ok(lbl in exp, "E1  the channel section writes %s" % lbl)
-flat = re.search(r"'gm_per_unit', 'gm_pct', 'contribution_per_unit', 'contribution_pct'", exp)
+# v12.156 - /!\ THE FLAT TABLE IS DECLARED ONCE AND BUILT ONCE NOW, because
+# the catalog writes the same eighteen facts about the same row object. Same
+# guarantee, re-pointed onto where it lives.
+COLS = re.search(r"const COSTING_FLAT_COLS = \[([\s\S]*?)\];", js).group(1)
+flat = re.search(r"'gm_per_unit', 'gm_pct', 'contribution_per_unit', 'contribution_pct'", COLS)
 ok(flat, "E2  the flat table declares all four in order")
+ok("COSTING_FLAT_COLS" in exp, "E2b and the model's flat section reads that one list")
 # /!\ A HEAD THAT IS NOT THE ROW'S LENGTH SILENTLY SHIFTS EVERY COLUMN AFTER IT.
-head_m = re.search(r"head:\s*\[([^\]]*)\]", exp, re.S)
-n_head = len(re.findall(r"'", head_m.group(1))) // 2 if head_m else -1
+n_head = len(re.findall(r"'[a-z_]+'", COLS))
 # v12.121 - /!\ EIGHTEEN: `retailer_pct` became the target and the actual.
 eq("E3  the flat head is 18 columns", n_head, 18)
+row = fn_flat("costingFlatRow")
+eq("E3b and the builder writes exactly that many cells",
+   row[row.index("return ["):row.index("\n  ];")].count("\n    "), n_head)
 
 # ===========================================================================
 print("\nF. The vocabulary - reused, and the collision it did NOT widen")
