@@ -53539,7 +53539,7 @@ function chewySalesFillMetricPicker() {
   if (!el || el.options.length === CHEWY_SALES_METRICS.length) return;
   const keep = el.value;
   el.innerHTML = CHEWY_SALES_METRICS.map(m =>
-    '<option value="' + m.k + '">' + esc2(m.label + (m.hint ? ' — ' + m.hint : '')
+    '<option value="' + m.k + '">' + esc2(m.label + (m.hint ? ' \u2014 ' + m.hint : '')
       + ' (' + m.unit + ')') + '</option>').join('');
   el.value = (keep && CHEWY_SALES_METRICS.some(m => m.k === keep)) ? keep : 'vendor_contrib';
 }

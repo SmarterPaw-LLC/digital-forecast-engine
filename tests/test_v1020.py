@@ -58,10 +58,17 @@ ok(len(spans) >= 1, 'found the script/style blocks to mask')
 # a broken mask makes the whole sweep pass vacuously.
 ok('Accelerating' not in masked,
    'script bodies really were masked (a JS-only string is absent)')
-ok('<option value="vendor_rev">' in masked,
+# v12.157 - /!\ RE-POINTED, AND THE GUARD IS NOW STRONGER THAN THE BUG.
+# The two options this named were hand-written in the markup, where a \u2014
+# renders as six literal characters - which IS the defect v10.20 was filed
+# for. They are built from CHEWY_SALES_METRICS now, inside <script>, where
+# the JS parser turns the escape into an em dash (RULES.md #21). So the mask
+# guard anchors on the select and the canvas beside it, which are still
+# markup, and section A2 below pins that the select carries no options at all.
+ok('id="chpnl-chart-metric"' in masked,
    'markup really was kept (a markup-only string is present)')
-ok('<option value="merch_sales">' in masked,
-   'the markup the sweep reads includes the dropdown that had the bug')
+ok('id="chpnl-chart-canvas"' in masked,
+   'the markup the sweep reads includes the panel that had the bug')
 
 raw = []
 for m in re.finditer(r'\\u\{?[0-9a-fA-F]{4,6}\}?', masked):
@@ -73,12 +80,33 @@ ok(not raw, 'no raw-markup unicode escapes (%d found)%s'
 
 # The two that were broken, now as real characters.
 # v10.55 relabelled this option ("vanity") and moved it below the two wholesale
-# metrics. The guarantee is the em dash, not the wording, so match on the stable
-# half of the label.
-ok('<option value="merch_sales">Merch Sales \u2014 Chewy retail' in src,
-   'merch_sales option renders a real em dash')
-ok('<option value="vendor_rev">Our Revenue \u2014 what Chewy pays us ($)</option>' in src,
-   'vendor_rev option renders a real em dash')
+# metrics. v12.157 moved the whole list into CHEWY_SALES_METRICS and BUILDS the
+# options from it. The guarantee is the em dash, not the wording nor where the
+# label is spelled - so it is asserted on the registry entry and on the one
+# join that puts the dash between a label and its hint.
+# /!\ SLICED TO THE REGISTRY FIRST. `vendor_rev` is also a key in
+# CHEWY_SALES_COLUMNS, 24,000 lines earlier, and a bare search finds THAT one
+# and reports on the wrong haystack - the v10.53 trap this file's own notes
+# warn about, and it caught this assertion on its first run.
+_reg = re.search(r"const CHEWY_SALES_METRICS = \[(.*?)\n\];", js, re.S)
+ok(_reg is not None, 'the Chewy chart metric registry was located')
+_reg = _reg.group(1) if _reg else ''
+_merch = re.search(r"\{ k: 'merch_sales',[^}]*\}", _reg)
+_vrev  = re.search(r"\{ k: 'vendor_rev',[^}]*\}", _reg)
+ok(_merch and "label: 'Merch Sales'" in _merch.group(0)
+           and "hint: 'Chewy retail, vanity'" in _merch.group(0),
+   'merch_sales keeps its label and its hint')
+ok(_vrev and "label: 'Our Revenue'" in _vrev.group(0)
+          and "hint: 'what Chewy pays us'" in _vrev.group(0),
+   'vendor_rev keeps its label and its hint')
+# /!\ AND THE JOIN IS A JS ESCAPE, which the parser renders as an em dash.
+ok(len(re.findall(r"m\.hint \? ' \\u2014 ' \+ m\.hint", js)) == 1,
+   'the option text joins label and hint with a real em dash')
+# /!\ AND THE SELECT CARRIES NO HAND-WRITTEN OPTION, so the original defect
+# has nowhere left to happen on this control.
+_sel = re.search(r'<select id="chpnl-chart-metric"[^>]*>(.*?)</select>', src, re.S)
+ok(_sel is not None and _sel.group(1).strip() == '',
+   'the metric select is empty in the markup - the options are built')
 ok('\\u2014 Chewy retail' not in src, 'the literal escape is gone from the source')
 
 # Same class, different shape: an HTML entity typed into a JS string renders
