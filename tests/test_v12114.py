@@ -155,7 +155,10 @@ print("\nC. /!\\ THE BUCKET UNIT IS READ OFF THE CHART'S OWN KEYS")
 # was actually drawn. v11.97 put this test in `salesCoverage` for exactly
 # that reason - it is declared once now instead of spelled in four places.
 eq("C1  one declaration", js.count("function salesBucketUnit("), 1)
-for who in ("salesCoverage", "salesGridSecLabel", "renderSalesChartGrid", "salesSummarySection"):
+ok("g.bucketNoun" in fn_flat("salesGridSecLabel"),
+   "C2a /!\\ the export section reads the noun the RENDERER resolved, so the "
+   "panel and the file cannot name the same chart two different things")
+for who in ("salesCoverage", "renderSalesChartGrid", "salesSummarySection"):
     ok("salesBucketUnit(" in fn_flat(who), "C2  %s reads the keys" % who)
 eq("C3  /!\\ and nobody asks the period control for a bucket unit any more",
    js.count("salesChartGrain() === 'month' ? 'months' : 'weeks'"), 0)

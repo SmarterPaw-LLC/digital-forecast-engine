@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.157** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.158** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,141 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.158 - a chart is a table too, and not only on Units Sold
+
+- **Jason, 2026-12-15:** *"on each of the p&L sales tab/summary tabs, it would
+  be helpful if i could click on the graph to show a table of the values based
+  on what is selected in addition to the product skus. eg, sales by
+  month/week/d"*
+
+### /!\ v12.38 BUILT THIS AND IT NEVER LEFT ONE PAGE
+
+Units Sold has had the chart-as-numbers table for two months. A second copy
+for the four P&L charts is hard rule #1 in its exact shape - the one flagged
+twice in capitals - so the renderer **moved**, and Units Sold was converted in
+the same commit (rule #5).
+
+| shared now | was |
+|---|---|
+| `chartGridRender` | `renderSalesChartGrid`'s body |
+| `chartGridSeries` | `salesGridSeries` |
+| `chartGridOn` / `chartGridToggle` / `chartGridApply` | `salesGridOn` / `toggleSalesGrid` / `salesGridApply` |
+| `chartGridOf` / `chartGridClear` | `_salesGrid` read and nulled at four sites |
+| `downloadChartGridCSV` | `downloadSalesGridCSV` |
+| one panel markup, written by the renderer | a hand-written `#salesGridPanel` |
+
+`renderSalesChartGrid` survives as the adapter from (measure, what) to the
+shared cfg and nothing else. **One table, one toggle, one CSV, five hosts.**
+
+### /!\ AND THE CANVAS CLICK WAS ALREADY TAKEN
+
+v11.28 gave every P&L chart *"Click a point to set the period to that
+week"* - it is in the canvas's own `title` and it is a journey of its own. So
+the table is reached from the **button**, which is Units Sold's own
+affordance (hard rule #4), and the click he asked for is **not** stolen from
+the control that already has it. **This is the one half of the ask that is
+not shipped as worded**, and it is his call, not a silent resolution.
+
+### /!\ A PERCENTAGE DOES NOT SUM, AND NEITHER DOES A MULTIPLE
+
+Units Sold draws units or dollars and nothing else, so a Total row was always
+arithmetic. The P&L charts plot `Contribution %` and ROAS, and v12.154 puts
+**four metrics on three units** on one axis set. A Total over those is a
+figure nobody can use and every reader would take for one.
+
+    METRIC            UNIT   Oct'26    Nov'26    Dec'26
+    Net Sales         $      $5,000    $6,000    $7,000
+    Amazon Fees       $      $2,000    $2,400    $2,800
+    Contribution %    %       40.0%     45.0%     50.0%
+    Net Units         #         100       120       140
+                      no total . the series are in different units
+
+- /!\ **THE GAP SAYS WHICH REASON IT IS.** *"different units"* and *"these
+  series do not sum"* are two different states and a column that is simply
+  absent reads as one nobody thought to add (RULES.md #11).
+- /!\ **AND A TOTAL THAT DROPS A ROW SAYS SO** - `total over 2 of 3 series` -
+  because a total nobody can reconcile against the rows above it is worse
+  than none.
+- **Each row is formatted by the CHART's own formatter for its own axis**, so
+  `40.0%` reads beside `$5,000` and neither is read on the other's scale.
+  The screen is self-describing; the **file** carries raw numbers, so the
+  `Unit` column appears there and on screen exactly when the rows differ.
+- /!\ **AND ONE NAMED FIGURE IS ITS OWN SUBTOTAL** (the v12.128 rule). A
+  single band's Total ROW is byte-identical to the row above it. Its Total
+  COLUMN is not - that is the row across the buckets, which no cell carries.
+
+### /!\ THE TABLE IS A PLUGIN, NOT A CALL AFTER THE RENDER
+
+Hiding a series from the HTML legend calls `chart.update()` and nothing else.
+A table built once beside `new Chart` would keep a row for a line that is no
+longer drawn - **the v11.69 defect**, where a narrowed legend left the overlay
+describing a population that was not on screen. Driven: hiding
+`Contribution %` from the legend drops its row, and hiding `Net Units` after
+it brings the Total **back**, because the two that are left are both dollars.
+
+- /!\ **IT REBUILDS ONLY WHEN THE PICTURE CHANGES.** `afterUpdate` fires on
+  every resize, and replacing the table's DOM under a scrolled pane each time
+  would throw the scroll position away mid-read.
+- **Opt-in per caller**, the shape v11.28's `periodHost` already uses, so a
+  chart that declares no `gridHost` is byte-identical to v12.157.
+
+### /!\ AND THE GATE IS READ, NOT CLEARED AT NINE SITES
+
+Every "nothing to draw" path hides its chart panel and there are **nine** of
+them. Clearing the state at each is how one gets missed and the CSV writes a
+chart nobody is looking at (the v12.138 rule). `chartGridOf` reads the panel
+instead, and the slot lives **inside** that panel so it hides with the chart
+with no second show/hide to keep in step.
+
+### /!\ AND THE CSV WAS THE ELEVENTH HAND-ROLLED ANCHOR
+
+`downloadSalesGridCSV` spelled its own escaper, its own Blob and its own
+prompt - and **no BOM**, so a product title carrying anything but ASCII
+arrived mangled in Excel (the v12.87 rule) on the one page that has had this
+table since v12.38. It goes through `exportSimpleCsv` now. **Pre-existing,
+and fixed by the consolidation rather than found by looking for it.**
+
+### Verification
+- `node --check` clean, no capital-U escapes, and the nineteen suites that
+  touch this renderer green.
+- **`tests/test_v1238.py` rewritten and 83 assertions green** - every v12.38
+  guarantee kept and re-pointed onto the shared module, plus the plugin, the
+  gate, the unit rules and the four hosts. **Nothing loosened:** A5 / D6b /
+  E2b / E10 require the page-scoped copies to be **gone**, not standing.
+- `test_v12113` / `test_v12114` fixtures re-pointed onto the shape the
+  renderer writes, and **`test_v1135` D2 off a bracket match onto the plugin
+  list** - it counted one spelling of the array and stopped seeing the legend
+  the moment a third plugin joined it.
+- **Driven in the live page** on hand-checkable fixtures: two bands at
+  `$360 / $40` over `$110, $120, $170` with the **previous-period overlay
+  excluded** and a zero bucket reading a dash; the four-metric mixed-unit
+  case above; the legend path in both directions; the single-band case with
+  **no** redundant Total row and no false reason; the gate refusing by name
+  and writing **nothing** with the panel hidden; the toggle persisting both
+  ways; and a label carrying a comma **and** embedded quotes reaching the
+  writer intact.
+- **And Units Sold is unmoved**: `Category · 2 × 3 months` over
+  `$154 our revenue · Last 30 days · the chart above, as numbers`,
+  `Total_Our_Revenue_USD` kept, the same filename stem, open by default, and
+  the export model's chart section unchanged.
+- **And it was looked at** on the live Chewy Sales tab. Console clean but for
+  the pane's 401s.
+
+### Still open
+- /!\ **THE CLICK HE ASKED FOR IS THE BUTTON**, for the reason above.
+- /!\ **THE PREVIOUS-PERIOD LINE IS ON THE CHART AND NOT IN THE TABLE.**
+  `chartGridSeries` excludes it, which is Units Sold's own rule and the right
+  one for a Total - but v12.42 exists because he could not read those values,
+  and a table of the chart that omits a line of the chart is its own gap.
+  Showing it as a row excluded from the total is one flag.
+- /!\ **AND THE CHEWY PROGRAM CHART HAS NO TABLE.** It goes through the same
+  renderer and needs a slot plus one declaration; he named the P&L Sales and
+  summary tabs, so it is not ridden in behind them (the v12.55 rule). The ads
+  strips and the nine other canvases are the same one line each.
+- /!\ **THE TABLE IS NOT IN THE PAGE EXPORT ON THE FOUR P&L TABS.** It has
+  its own `↓ CSV`; the top-bar button still writes the product rows
+  alone, which is the v12.113 gap one page group over.
+- Everything on the v12.157 list.
 ## v12.157 - the Chewy P&L carries the ad spend it has always had
 
 - **Jason, 2026-12-14:** *"the chewy p&L doesn't have any of the ads in. the

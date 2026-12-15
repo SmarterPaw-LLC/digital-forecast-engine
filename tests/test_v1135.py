@@ -638,12 +638,20 @@ for name in ('chartLegendHost', 'chartLegendToggle', 'chartLegendOnly'):
     eq('D1 exactly one definition of %s' % name, js.count('function %s(' % name), 1)
 eq('D1 exactly one CHART_HTML_LEGEND', js.count('const CHART_HTML_LEGEND = {'), 1)
 
+# v12.158 - /!\ RE-POINTED ON THE PLUGIN LIST, NOT ON ITS LENGTH. The shared
+# renderer gained CHART_DATA_GRID, so a closing-bracket match on one spelling
+# of the array stopped seeing it. The guarantee is unchanged: three charts
+# opt into the HTML legend, and the shared renderer is one of them.
 eq('D2 exactly THREE charts opt in (7 surfaces via the shared renderer, '
-   'plus the two on Units Sold)', js.count('CHART_HTML_LEGEND]')
-   + js.count('CHART_HTML_LEGEND, CHART_EVENT_MARKS]'), 3)
+   'plus the two on Units Sold)',
+   len([1 for _m in re.finditer(r'plugins: \[([^\]]*)\]', js)
+        if 'CHART_HTML_LEGEND' in _m.group(1)]), 3)
 
-ok('plugins: [CHART_HTML_LEGEND, CHART_EVENT_MARKS],' in js,
+ok('plugins: [CHART_HTML_LEGEND, CHART_EVENT_MARKS, CHART_DATA_GRID],' in js,
    'D3a pnlTrendRender passes it in the chart\'s own plugins array')
+ok(js.count('const CHART_DATA_GRID = {') == 1,
+   'D3a2 /!\\ ...and the v12.158 table rides in the same array rather than '
+   'being called beside the render, so a legend toggle takes it with it')
 ok('plugins: [salesCoveragePlugin, CHART_HTML_LEGEND],' in js,
    'D3b Units Sold ADDS it beside the coverage plugin rather than replacing it')
 eq('D3c and both Units Sold charts did', js.count('plugins: [salesCoveragePlugin, CHART_HTML_LEGEND],'), 2)

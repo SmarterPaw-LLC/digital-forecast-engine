@@ -129,26 +129,31 @@ const SALES_EXPORT_SUMMARY_LABEL = 'Summary';   // v12.114
 const SALES_EXPORT_PRODUCTS_LABEL = 'Product table';
 const SALES_EXPORT_IMAGE_LABEL = 'Chart image';
 let _salesSub = null;                           // v12.114 - no chart drawn here
-let _salesGrid = null;
+let _chartGrid = {};
+function chartGridOf(h) { return _chartGrid[h] || null; }
 let CHART = null;
 function salesLiveChart() { return CHART; }
 """ + fn_flat("salesBucketUnit") + fn_flat("salesGridSecLabel") + fn_flat("salesExportPicks") + r"""
 const out = {};
 const keys = () => salesExportPicks().map(p => p.key);
 out.bare = keys();
-_salesGrid = { what: 'Channel', buckets: [1, 2, 3], rows: [{ label: 'a' }] };
+_chartGrid['sales'] = { what: 'Channel', buckets: [1, 2, 3], bucketNoun: 'weeks',
+  labels: ['1', '2', '3'], rows: [{ label: 'a' }] };
 out.withGrid = keys();
 out.gridLabel = salesGridSecLabel();
 // v12.114 - the unit comes off the KEYS now, not off the period control.
-_salesGrid = { what: 'Channel', buckets: ['2026-10', '2026-11', '2026-12'], rows: [{ label: 'a' }] };
+_chartGrid['sales'] = { what: 'Channel', buckets: ['2026-10', '2026-11', '2026-12'],
+  bucketNoun: 'months', labels: ['Oct 26', 'Nov 26', 'Dec 26'], rows: [{ label: 'a' }] };
 out.monthLabel = salesGridSecLabel();
-_salesGrid = { what: 'Channel', buckets: [1, 2, 3], rows: [{ label: 'a' }] };
+_chartGrid['sales'] = { what: 'Channel', buckets: [1, 2, 3], bucketNoun: 'weeks',
+  labels: ['1', '2', '3'], rows: [{ label: 'a' }] };
 CHART = { canvas: {} };
 out.withChart = keys();
 out.imgIsXlsxOnly = salesExportPicks().filter(p => p.xlsxOnly).map(p => p.key);
-_salesGrid = { what: 'Channel', buckets: [1], rows: [] };
+_chartGrid['sales'] = { what: 'Channel', buckets: [1], bucketNoun: 'weeks',
+  labels: ['1'], rows: [] };
 out.emptyGrid = keys();
-_salesGrid = null;
+_chartGrid['sales'] = null;
 out.chartOnly = keys();
 out.labels = salesExportPicks().map(p => p.label);
 console.log(JSON.stringify(out));
@@ -179,7 +184,8 @@ function salesSummarySection() { return SUMMARY_SEC; }
 let MEASURE = 'units';
 let HIDE_BUNDLES = false;
 let CHART = null;
-let _salesGrid = null;
+let _chartGrid = {};
+function chartGridOf(h) { return _chartGrid[h] || null; }
 let salesVisibleRows = [];
 let topProductFilterId = null;
 let salesData = {};
@@ -213,7 +219,8 @@ function promptCsvName(d) { return d; }
 
 C = run_node(os.path.join(SP, "_v12113_c.js"), CORE + r"""
 const out = {};
-_salesGrid = { what: 'Channel', buckets: ['11/23/26', '11/30/26'],
+_chartGrid['sales'] = { what: 'Channel', buckets: ['11/23/26', '11/30/26'],
+  bucketNoun: 'weeks', labels: ['11/23/26', '11/30/26'],
   rows: [{ label: 'Shopify DTC', data: [165, 4], total: 169 },
          { label: 'Amazon US',   data: [35, 38],  total: 73 }],
   colTotals: [200, 42], grand: 242 };
@@ -454,8 +461,11 @@ eq("G2  the product header is spelled once", js.count("'Master_ID', 'Brand', 'Ca
 eq("G3  one model builder", js.count("function salesExportModel("), 1)
 eq("G3b one section picker", js.count("function exportPickedSecs("), 1)
 eq("G4  the grid's own CSV still exists, beside the page export",
-   js.count("function downloadSalesGridCSV("), 1)
-ok("_salesGrid" in fn_flat("salesExportModel"),
+   js.count("function downloadChartGridCSV("), 1)
+# v12.158 - /!\ AND IT IS ONE FUNCTION OVER FIVE HOSTS, not one per page.
+eq("G4b /!\\ ...and the page-scoped copy is gone, not left standing beside it",
+   js.count("function downloadSalesGridCSV("), 0)
+ok("chartGridOf('sales')" in fn_flat("salesExportModel"),
    "G5  /!\\ the chart table is READ, never re-derived (v12.38)")
 ok("salesGridSeries" not in fn_flat("salesExportModel"),
    "G5b so a goal line cannot reach the file through it")
