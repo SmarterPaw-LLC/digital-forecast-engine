@@ -118,9 +118,24 @@ for f in NEW:
        'A3e %s with nothing drawn REFUSES BY NAME rather than writing an '
        'empty file (RULES.md #10)' % f)
 
-eq('A4 /!\\ and the writer is named exactly three times, by the three '
-   'exporters of this release - a fourth caller is fine, a fourth hand-rolled '
-   'anchor is not', js.count('exportSimpleCsv({'), 3)
+# v12.158 - /!\ RE-POINTED ONTO WHAT THIS GUARDS, which its own label
+# already said: a fourth CALLER is fine and a fourth hand-rolled ANCHOR is
+# not. v12.158's chart-table CSV is the fourth caller, and it deleted an
+# anchor on the way in (`downloadSalesGridCSV` wrote its own Blob with no
+# BOM). Counting callers would have gone red on the release that reduced the
+# anchors.
+_NAMED = sorted(NEW) + ['downloadChartGridCSV']
+eq('A4 /!\\ every caller of the one writer is a NAMED exporter - a fourth '
+   'caller is fine, a fourth hand-rolled anchor is not',
+   sorted(f for f in _NAMED if 'exportSimpleCsv({' in fn(f)), sorted(_NAMED))
+eq('A4a ...and there is no caller the census has not got',
+   js.count('exportSimpleCsv({'), len(_NAMED))
+for _bad in ('new Blob(', "createElement('a')", "'\\ufeff'", 'promptCsvName('):
+    ok(_bad not in fn('downloadChartGridCSV'),
+       "A4b /!\\ the v12.158 chart table spells none of the writer's job "
+       "either: %r" % _bad)
+eq('A4c /!\\ ...and the writer itself is still one',
+   js.count('function exportSimpleCsv('), 1)
 eq('A4b exportStamp is one date', js.count('function exportStamp()'), 1)
 
 # ══════════════════════════════════════════════════════════════════════════

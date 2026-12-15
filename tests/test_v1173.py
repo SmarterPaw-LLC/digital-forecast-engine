@@ -328,8 +328,18 @@ eq("D2  a marked bucket still resolves to its week",
    D["rangeOfMarked"], {"from": "2026-11-02", "to": "2026-11-08"})
 eq("D3  /!\\ and a marker INSIDE the key would have killed the journey",
    D["rangeOfLabel"], None)
-eq("D4  the renderer labels through labelOf, not fmtBucket",
-   NC.count("buckets.map(labelOf)"), 1)
+# v12.158 - /!\ RE-POINTED ON THE RULE, NOT ON THE COUNT. The grid added a
+# SECOND place a bucket is shown as text, and it maps `labelOf` too - so the
+# table carries the partial-week marker exactly as the axis does, which is
+# the whole of this assertion's guarantee. Pinning the count at 1 was pinning
+# that there is only one surface, which was never the thing being protected.
+ok(NC.count("buckets.map(labelOf)") >= 1,
+   "D4  the renderer labels through labelOf, not fmtBucket")
+eq("D4a2 /!\\ and EVERY surface that shows a bucket as text maps it - the "
+   "axis and the v12.158 table - so a partial week cannot be marked on one "
+   "and bare on the other", NC.count("buckets.map(labelOf)"), 2)
+ok("labels: buckets.map(labelOf)" in NC,
+   "D4a3 ...the table's labels by name")
 eq("D4b fmtBucket is not also mapped directly", NC.count("buckets.map(fmtBucket)"), 0)
 ok("pnlPickBucket(cfg.periodHost, buckets[i]" in NC,
    "D5  the click still reads the raw bucket array")
