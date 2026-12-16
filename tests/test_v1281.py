@@ -411,8 +411,17 @@ ok(PANEL.index("cst-ladder-add") > c4, "E5c and so is the box that adds a rung")
 # v12.119 - /!\ AND THE RATE EDITOR IS INSIDE IT TOO, which is the collapse
 # itself. Its old standalone host `id="cst-std"` is DELETED, not hidden, so
 # E5e pins that it cannot come back.
-ok(PANEL.index('data-cststd="live"') > c4,
-   "E5d the standard cost-out renders inside the channel card")
+# v12.167 - /!\ AND THE EDITOR HAS LEFT THE CARD ALTOGETHER. Jason,
+# 2026-12-16: "it already exists under pet speciality" / "and chewy". Every
+# route's drawer already draws the same five lines through
+# costingChanTermsHtml, so card 3's copy was a second five-line editor over a
+# table whose every drawer holds the five. The one that stays is the channel
+# defaults, which is where he put them. v12.119 collapsed it INTO the card;
+# this deletes it from the card, and neither host may come back.
+eq("E5d the standard cost-out is not on the card at all",
+   PANEL.count('data-cststd="live"'), 0)
+eq("E5d2 and the channel defaults is its one host",
+   s.count('data-cststd="def"'), 1)
 eq("E5f and the standalone host is gone", PANEL.count('id="cst-std"'), 0)
 eq("E5e and the roll-up host is gone", PANEL.count('id="cst-rollup"'), 0)
 

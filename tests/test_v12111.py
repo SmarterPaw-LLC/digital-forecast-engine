@@ -147,8 +147,19 @@ eq("A2b and the standalone rate-editor host is gone too",
    PANEL.count('id="cst-std"'), 0)
 
 C4 = PANEL.index("3 " + MDOT + " Gross margin by channel")
-ok(PANEL.index('data-cststd="live"') > C4,
-   "A3  the rate editor renders INSIDE the channel card")
+# v12.167 - /!\ AND THE EDITOR HAS LEFT THE CARD ALTOGETHER. Jason,
+# 2026-12-16: "it already exists under pet speciality" / "and chewy". Every
+# route's drawer already draws the same five lines through
+# costingChanTermsHtml, so card 3's copy was a second five-line editor over a
+# table whose every drawer holds the five. The one that stays is the channel
+# defaults, which is where he put them. v12.119 collapsed it INTO the card;
+# this deletes it from the card, and neither host may come back.
+eq("A3  the rate editor is not on the card at all",
+   PANEL.count('data-cststd="live"'), 0)
+eq("A3a2 and the channel defaults is its one host",
+   s.count('data-cststd="def"'), 1)
+ok("costingChanTermsHtml" in s,
+   "A3a3 while each route's own drawer still draws the five lines")
 ok(PANEL.index("cst-ladder-rows") > C4, "A3b and so does the ladder")
 ok(PANEL.index("cst-ladder-add") > C4, "A3c with the box that adds a rung")
 # /!\ ONE EXPORT DOOR NOW. Card 3 has nothing of its own to export.

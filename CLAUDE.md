@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.166** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.167** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,78 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.167 - the standard cost-out is set in the channel defaults, and nowhere else
+
+- **Jason, 2026-12-16:** *"i don't know why this 'standard cost-out' is here.
+  this applies only to pet specialty, and these are set in those defaults."*
+- then, when I argued it was not a duplicate: *"what do you mean? it already
+  exists under pet speciality"* / *"and chewy"*
+
+**He is right and I was wrong.** `costingChanTermsHtml` already draws Cash
+discount / Damages / Co-op / OH / handling / Freight (outbound) in **every
+route's own drawer**, with the standard rate showing THROUGH as the
+placeholder and each box writing that route's override. So card 3 carried a
+second five-line editor sitting above a table whose every drawer holds the
+same five lines - hard rule #1, under a table that is the other copy.
+
+- /!\ **AND v12.119'S OWN COMMENT RECORDS HIM FLAGGING IT THREE TIMES.** That
+  release moved the block INTO the channel card; this one takes it off the
+  card. *"the discounts and allowances shown do NOT APPLY TO CHEWY"* was the
+  same sentence two releases earlier.
+- **The host that stays is the one he named.** These are company-wide rates
+  every inheriting route reads, so they belong with the channel defaults
+  rather than on a card that is costing one product.
+
+### /!\ AND NOTHING MOVES BY A CENT
+
+`costingTermVal` reads the **store**, never the DOM, so deleting the editor
+changes no figure anywhere: the five rates stand, every inheriting route
+still reads them, and `costingTermsPct` / `costingTermsFlat` /
+`costingChanStack` are untouched.
+
+### /!\ THE NOTE WAS SCOPED TO A PRODUCT THE PANEL CANNOT SEE
+
+`costingStdUsedBy(mid)` filtered `costingChannelsFor(mid)`, so in the
+defaults drawer the fallback line read *"no route on this product inherits
+these"* - a sentence about a product that panel is not costing. With no
+`mid` it answers for **every** route, and the gap reads `no route inherits
+these`.
+
+- **And the route box says where the rate comes from**: *"Blank inherits the
+  standard cost-out set in the channel defaults"*, where it said `above` -
+  which is no longer where it is.
+
+### /!\ I ALSO REPORTED THE WRONG THING FIRST
+
+I measured his saved data, found the five rates at **0** and six of seven
+routes resolving to `terms`, and told him the block was *"not a second copy
+of something"*. It is. The measurement was right and the conclusion was
+wrong, because I read the STORE and never read `costingChanTermsHtml`, which
+is the other editor. **Grep for the existing implementation** is hard rule #1
+and it is the step I skipped.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**,
+  `grep -ac 'data-cststd="live"'` **0**.
+- **Driven in the live page**: `Standard cost-out` **absent from card 3**,
+  zero live hosts, **zero duplicate `cst-term-` ids**; the rates unchanged at
+  `2 / 1 / 3 / 1 / 4` with `costingTermsPct()` still **11** and
+  `costingTermsFlat()` **0**; the inheriting routes unchanged.
+- **And the defaults drawer still holds the editor**: one host, five boxes
+  carrying `2 / 1 / 3 / 1 / 4`, `Selling cost $0.0000 / 11.00%`, over a note
+  naming every inheriting route.
+- **Pet specialty's own drawer still draws all five lines**, and its box
+  tooltip points at the channel defaults.
+- `test_v12111` A3 and `test_v1281` E5d **inverted**, not loosened - each now
+  requires the card host to be gone, the defaults to be its one host, and
+  the route drawer's own editor to still be there.
+
+### Still open
+- /!\ **A BLANK ROUTE LINE STILL INHERITS A COMPANY-WIDE RATE**, and the only
+  way to zero it for one route is to type a 0 on that route. That is the
+  layer working as designed; whether he wants the layer at all is his call,
+  and deleting it would be a migration rather than a move.
+- Everything on the v12.166 list.
 ## v12.166 - a sheet is named for its product, and a catalog carries its scenarios
 
 - **Jason, 2026-12-16**, over a workbook whose tabs read `A` and `B`: *"if i
