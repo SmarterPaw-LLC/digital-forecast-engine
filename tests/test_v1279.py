@@ -120,7 +120,6 @@ CORE = (chr(10)).join([
     fn_flat("costingLineLib"), fn_flat("costingLineLibAdd"),
     fn_flat("costingLineLibForget"),
     fn_flat("costingLineSetBasis"),
-    fn_flat("costingLineSetShared"),
     fn_flat("costingLineKey"),
     fn_flat("costingLinesAdd"), fn_flat("costingLinePush"),
     fn_flat("costingLineSetLabel"),
@@ -350,17 +349,17 @@ print("\nC. The 261027 quotation is unchanged, and duty is still on the FOB")
 C = run_node("quote", DOM + CORE + """
 seedTerms();
 const ls = costingLines();                       // the import seed
-ls.find(l => l.key === 'freight').rate = %(RATE)s;
-ls.find(l => l.key === 'duty').rate    = %(DUTY)s;
+// v12.162 - every rate is this product's box. The shared tick is gone.
 set({ 'cst-upc': %(UPC)s, 'cst-cbm': %(CBM)s, 'cst-msrp': 13.11,
-      'cst-cl-fob': %(FOB)s });
+      'cst-cl-fob': %(FOB)s, 'cst-cl-freight': %(RATE)s,
+      'cst-cl-duty': %(DUTY)s });
 const r = costingLandedCalc();
 const out = { fg: r.fg, goods: r.goods, cbmPerUnit: r.cbmPerUnit, gaps: r.gaps,
               lines: r.lines.map(o => ({ k: o.key, b: o.basis, v: o.v })) };
 set({ 'cst-fg': r.fg.toFixed(6) });
 out.cost = costingRowCalc(chan('chewy'), costingInputs()).cost.v;
 // a second GOODS line must move the duty base; freight must not
-ls.push({ key: 'royalty', label: 'Royalty', basis: 'unit', rate: null, shared: false });
+ls.push({ key: 'royalty', label: 'Royalty', basis: 'unit' });
 set({ 'cst-cl-royalty': 1.00 });
 const r2 = costingLandedCalc();
 out.goods2 = r2.goods;
@@ -419,7 +418,8 @@ set({ 'cst-cl-packaging': %(BAG)s, 'cst-size': '' });
 const ns = costingLandedCalc();
 out.noSize = { fg: ns.fg, gaps: ns.gaps };
 // a percentage with nothing to charge on
-_costingLines = [{ key: 'duty', label: 'Import duty', basis: 'pct', rate: 7, shared: true }];
+_costingLines = [{ key: 'duty', label: 'Import duty', basis: 'pct' }];
+set({ 'cst-cl-duty': 7 });
 out.pctOnly = costingLandedCalc();
 console.log(JSON.stringify(out));
 """ % dict(SIZE=SIZE, MSRP=MSRP, TOLL=TOLL, NIP=NIP, BAG=BAG, DELIV=DELIV, KC=KC))
@@ -455,17 +455,17 @@ seedTerms();
 const out = {};
 out.seedKeys = costingLines().map(l => l.key);
 out.shared = costingLines().map(l => l.shared);
-// a shared rate lives on the LINE; a per-product one in its box
-costingLineEdit('freight', false, '200');
-out.sharedRate = costingLines().find(l => l.key === 'freight').rate;
-set({ 'cst-cl-freight': '999' });     // the box must not be a second answer
+// v12.162 - /!\ ONE PLACE A RATE CAN BE, and it is the box on this product.
+set({ 'cst-cl-freight': '200' });
+out.sharedRate = costingLineRate(costingLines().find(l => l.key === 'freight'), false);
+set({ 'cst-cl-freight': '999' });
 out.stillShared = costingLineRate(costingLines().find(l => l.key === 'freight'), false);
-costingLineEdit('freight', false, '-5');
-out.negative = costingLines().find(l => l.key === 'freight').rate;
-costingLineEdit('freight', false, 'junk');
-out.junk = costingLines().find(l => l.key === 'freight').rate;
-costingLineEdit('freight', false, '0');
-out.zero = costingLines().find(l => l.key === 'freight').rate;
+set({ 'cst-cl-freight': '' });
+out.negative = costingLineRate(costingLines().find(l => l.key === 'freight'), false);
+set({ 'cst-cl-freight': 'junk' });
+out.junk = costingLineRate(costingLines().find(l => l.key === 'freight'), false);
+set({ 'cst-cl-freight': '0' });
+out.zero = costingLineRate(costingLines().find(l => l.key === 'freight'), false);
 // add, key collision, remove
 // v12.112 - /!\ THE ADD IS `costingLinePush` NOW. `costingLinesAdd` opens the
 // strip that offers the library; the prompt it used to raise is gone, because
@@ -494,11 +494,16 @@ console.log(JSON.stringify(out));
 E = E  # keep the name
 
 eq("E1  the seed is the import stack", E["seedKeys"], ["fob", "freight", "duty"])
-eq("E1b FOB is per product, the two rates are shared", E["shared"], [False, True, True])
-eq("E2  a shared rate is stored on the line", E["sharedRate"], 200)
-# /!\ ONE READING OF ONE NUMBER (v12.77's E9)
-eq("E2b and the box is never a second answer", E["stillShared"], 200)
-eq("E3  a negative rate is refused", E["negative"], None)
+# v12.162 - /!\ NO LINE IS SHARED, AND NO LINE CARRIES THE FLAG. Jason killed
+# the whole idea: "you mean every product in the product database? that's
+# idiotic. this will NEVER be the case". A flag nothing reads is the next
+# thing somebody reaches for, so the seed and the presets dropped it too.
+eq("E1b no seed line carries a shared flag", E["shared"], [None, None, None])
+eq("E2  a rate is read off this product's box", E["sharedRate"], 200)
+# /!\ ONE READING OF ONE NUMBER (v12.77's E9) - and the box IS that one
+# reading now, where before it was the line and the box was ignored.
+eq("E2b and the box is the one answer", E["stillShared"], 999)
+eq("E3  a cleared rate is a gap again", E["negative"], None)
 eq("E3b junk is refused", E["junk"], None)
 eq("E3c and 0 is kept, because it is deliberate", E["zero"], 0)
 
@@ -539,7 +544,8 @@ const out = {};
 out.v1277 = migrate({ costing_freight: { freightPerCbm: 200, dutyPct: 7 } }).map(l => [l.key, l.rate]);
 out.v1279 = migrate({ costing_lines: { lines: [
   { key: 'tolling', label: 'Tolling', basis: 'size', rate: null, shared: false },
-  { key: 'duty', label: 'Duty', basis: 'pct', rate: 7, shared: true } ] } }).map(l => [l.key, l.rate]);
+  { key: 'duty', label: 'Duty', basis: 'pct', rate: 7, shared: true } ] } })
+  .map(l => [l.key, l.rate === undefined ? 'dropped' : l.rate]);
 out.both = migrate({ costing_freight: { freightPerCbm: 200, dutyPct: 7 },
                      costing_lines: { lines: [ { key: 'tolling', label: 'T', basis: 'size', shared: false } ] } })
             .map(l => l.key);
@@ -547,7 +553,8 @@ out.junkBasis = migrate({ costing_lines: { lines: [
   { key: 'x', label: 'X', basis: 'nonsense' } ] } }).map(l => l.key);
 out.empty = migrate({}).map(l => l.key);
 out.perProductRateDropped = migrate({ costing_lines: { lines: [
-  { key: 'fob', label: 'FOB', basis: 'unit', rate: 2.03, shared: false } ] } })[0].rate;
+  { key: 'fob', label: 'FOB', basis: 'unit', rate: 2.03, shared: false } ] } })[0]
+  .rate === undefined ? 'dropped' : 'kept';
 console.log(JSON.stringify(out));
 """)
 
@@ -555,15 +562,19 @@ eq("F2  a v12.77 set becomes the import stack",
    [r[0] for r in F["v1277"]], ["fob", "freight", "duty"])
 eq("F2b carrying BOTH its shared rates", [r[1] for r in F["v1277"]], [None, 200, 7])
 eq("F3  a v12.79 set is read as itself", [r[0] for r in F["v1279"]], ["tolling", "duty"])
-eq("F3b including its shared rate", F["v1279"][1][1], 7)
+# v12.162 - /!\ AND ITS STORED RATE IS DROPPED ON READ, which IS the
+# migration. The app_settings row still carries `shared` and `rate` on two
+# lines; mapping them out means nothing in the app can see them, and the next
+# catalog save writes the row without them.
+eq("F3b and its stored rate is dropped", F["v1279"][1][1], 'dropped')
 eq("F4  the new key wins over the old", F["both"], ["tolling"])
 eq("F5  a line with an unknown basis is dropped", F["junkBasis"], ["fob", "freight", "duty"])
 eq("F5b and an empty settings row falls back to the seed",
    F["empty"], ["fob", "freight", "duty"])
 # /!\ A PER-PRODUCT RATE IS NOT A SHARED ONE. A rate on a non-shared line in
 # the SHARED settings row would be one product's cost charged to every other.
-eq("F6  a per-product rate in the shared row is dropped",
-   F["perProductRateDropped"], None)
+eq("F6  any rate in the shared row is dropped",
+   F["perProductRateDropped"], 'dropped')
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nG. The write, and the column Jason already created")

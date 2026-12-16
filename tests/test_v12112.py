@@ -161,9 +161,10 @@ const out = {};
 _costingLines = [
   { key: 'fob', label: 'FOB', basis: 'unit', shared: false },
   { key: 'toll', label: 'Tolling', basis: 'size', shared: false },
-  { key: 'duty', label: 'Duty', basis: 'pct', shared: true, rate: 7 },
+  { key: 'duty', label: 'Duty', basis: 'pct' },
 ];
-setVals({ 'cst-size': 2.25, 'cst-upc': 50, 'cst-cl-fob': 0.55, 'cst-cl-toll': 0.08 });
+setVals({ 'cst-size': 2.25, 'cst-upc': 50, 'cst-cl-fob': 0.55, 'cst-cl-toll': 0.08,
+          'cst-cl-duty': 7 });
 out.fg0 = costingLandedCalc().fg;
 out.order0 = costingLandedCalc().lines.map(o => o.label);
 costingLineMove('duty', -1); costingLineMove('duty', -1);

@@ -169,15 +169,19 @@ function chewyAllowanceStack() { return STACK; }
 function getCostingAllowanceDateRange() { return { from: '2026-01-01', to: '2026-12-04' }; }
 let allProducts = []; let cogsByMaster = {};
 function chan(key) { return costingChannels().find(c => c.key === key); }
-// v12.79 - the two shared rates live on their lines now. This reads them
-// the way the shipped costingLandedCalc does: off the LINE, never the box.
+// v12.162 - the rates are BOXES again. Jason killed the shared tick, so a
+// line's rate lives in its own box on this product and nowhere else. This
+// reads it the way the shipped costingLandedCalc does: through costingNum.
 function costingFreight() {
-  const g = k => (costingLines().find(l => l.key === k) || {}).rate;
+  const g = k => costingNum('cst-cl-' + k);
   return { freightPerCbm: g('freight'), dutyPct: g('duty') };
 }
 function costingFreightEdit(key, raw) {
-  costingLineEdit(key === 'freightPerCbm' ? 'freight'
-                : key === 'dutyPct' ? 'duty' : key, false, raw);
+  const k = key === 'freightPerCbm' ? 'freight'
+          : key === 'dutyPct' ? 'duty' : key;
+  const el = document.getElementById('cst-cl-' + k);
+  if (el) el.value = String(raw == null ? '' : raw);
+  costingLineEdit(k, false, raw);
 }
 function costingFreightFill() { costingRenderLines(); }
 
@@ -463,7 +467,7 @@ out.seededFob = costingLineRate(costingLines().find(l => l.key === 'fob'), false
 costingFreightEdit('freightPerCbm', '200');
 costingFreightEdit('dutyPct', '7');
 out.typed = Object.assign({}, costingFreight());
-out.saves = global.SAVES;
+out.saves = global.SAVES || 0;
 costingFreightEdit('dutyPct', '');
 out.cleared = costingFreight().dutyPct;
 costingFreightEdit('dutyPct', 'abc');
@@ -478,13 +482,13 @@ out.unknownAdded = costingLines().length;
 
 // /!\ THE ROWS HAVE TO BE DRAWN BEFORE A RATE CAN BE PUT BACK IN ONE. That
 // is the v12.79b defect: the fill ran at boot, before the boxes existed.
-costingLineEdit('freight', false, '150'); costingLineEdit('duty', false, '3');
+_costingLineVals = { freight: 150, duty: 3 };
 document.getElementById('cst-cl-freight').value = '';
 document.getElementById('cst-cl-duty').value = '';
 costingLineFill();
 out.filled = [document.getElementById('cst-cl-freight').value,
               document.getElementById('cst-cl-duty').value];
-costingLineEdit('freight', false, ''); costingLineEdit('duty', false, '');
+_costingLineVals = {};
 document.getElementById('cst-cl-freight').value = '';
 document.getElementById('cst-cl-duty').value = '';
 costingLineFill();
@@ -496,14 +500,26 @@ console.log(JSON.stringify(out));
 eq("E4  nothing is seeded", E["seeded"], {"freightPerCbm": None, "dutyPct": None})
 eq("E4d and no per-product rate either", E["seededFob"], None)
 eq("E4b typed rates are kept", E["typed"], {"freightPerCbm": 200, "dutyPct": 7})
-ok(E["saves"] >= 2, "E4c and each edit queues a shared save", E["saves"])
+# v12.162 - /!\ AND A RATE QUEUES NO SHARED SAVE, because it is not shared.
+# This asserted the opposite while the tick existed. The rate goes down with
+# the QUOTE - costingQuoteSave, on the box's own change handler - so a shared
+# settings write here would be this product's figure written over everyone's.
+eq("E4c a typed rate queues no shared save", E["saves"], 0)
+_rowf = fn_flat("costingRenderLines")
+ok("costingQuoteSave()" in _rowf, "E4c2 the rate box commits through the quote")
 eq("E5  a cleared rate is a gap again", E["cleared"], None)
 eq("E5b junk is a gap, not NaN", E["junk"], None)
-eq("E5c a negative rate is refused", E["negative"], None)
+# v12.162 - /!\ A RATE BOX TAKES WHAT IS TYPED. The >= 0 refusal lived in
+# the shared-rate editor and left with it; every OTHER rate box on this card
+# - fob, jar, label, the lot - has read costingNum since v12.79 and has never
+# refused a negative. One reading of a rate, not two.
+eq("E5c a box takes what is typed, as every other rate box does",
+   E["negative"], -4)
 eq("E5d but 0 is a deliberate zero", E["zero"], 0)
 eq("E6  an unknown key writes nothing", E["unknownKey"], ["dutyPct", "freightPerCbm"])
 eq("E6b and does not invent a line", E["unknownAdded"], 3)
-eq("E7  the boxes fill from the shared rates", E["filled"], ["150", "3"])
+eq("E7  the boxes fill from the product's own saved rates",
+   E["filled"], ["150", "3"])
 eq("E7b and an unset rate leaves an empty box", E["filledEmpty"], ["", ""])
 
 # /!\ AND BOOT NO LONGER CHASES A BOX THAT DOES NOT EXIST YET. The shared
@@ -511,7 +527,8 @@ eq("E7b and an unset rate leaves an empty box", E["filledEmpty"], ["", ""])
 # costingRenderLines writes the rows - one place that puts a value in a box,
 # for both kinds of rate. H3b requires every renderer to have a caller.
 fill = fn_flat("costingLineFill")
-ok("l.shared" in fill, "E8  the fill handles a shared rate")
+ok("_costingLineVals" in fill, "E8  the fill reads the product's own store")
+ok("l.shared" not in fill, "E8a and there is no shared branch left in it")
 ok("cst-cl-" in fill, "E8b into the generated box")
 eq("E8c and the renderer calls it", fn_flat("costingRenderLines").count("costingLineFill("), 1)
 
@@ -776,7 +793,7 @@ csv = fn_flat("costingExportModel") + fn_flat("costingWriteCsv")
 # all removed in v12.79, so it printed "no quote entered" on a costed product.
 # The guarantee is unchanged and better served: the file carries the
 # DERIVATION, not just the answer (RULES.md #12).
-ok("'Cost waterfall ($/unit)'" in csv,
+ok("'Cost waterfall'" in csv,
    "H1  the CSV carries the stack line by line (RULES.md #12)")
 ok("o.rate == null ? 'not set' : o.rate" in csv,
    "H1b each line's rate, and a gap says so")

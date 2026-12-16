@@ -354,7 +354,7 @@ for f in ("gm_per_unit", "gm_pct", "contribution_per_unit",
     ok("'" + f + "'" in EX, "F3  the rung carries %s" % f)
 # /!\ AND THE PRICE IS A COLUMN, so two rungs line up against each other -
 # which is the whole of what a ladder is read for.
-_lad = EX[EX.index("key: 'ladder'"):]
+_lad = EX[EX.index("const LK = ["):]
 ok(_lad.index("'our_price'") < _lad.index("'unit_cost'"),
    "F3a2 the rung's price leads its own row")
 eq("F3a3 one row per rung", _lad.count("lad.rows.push(["), 1)

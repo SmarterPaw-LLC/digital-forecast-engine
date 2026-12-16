@@ -257,7 +257,7 @@ const out = {};
 // Deliberately handed in the order the MODEL builds them, which is not the
 // order the page reads them in.
 const model = { sections: ['inputs','waterfall','standard','ladder','persize',
-  'channels','minrun','cogs'].map(k => ({ key: k, rows: [] })) };
+  'channels','boxes','cogs'].map(k => ({ key: k, rows: [] })) };
 out.all = costingPicked(model, null).map(x => x.key);
 out.two = costingPicked(model, ['waterfall', 'channels']).map(x => x.key);
 out.none = costingPicked(model, []).map(x => x.key);
@@ -265,7 +265,7 @@ out.ghost = costingPicked(model, ['nonesuch']).map(x => x.key);
 // a section no card names must still reach the file, at the end
 const extra = { sections: model.sections.concat([{ key: 'brandnew', rows: [] }]) };
 out.extra = costingPicked(extra, null).map(x => x.key);
-out.cards = ['inputs','cogs','waterfall','minrun','channels','standard','brandnew']
+out.cards = ['inputs','cogs','waterfall','boxes','channels','standard','brandnew']
   .map(k => k + '=' + costingCardOf(k));
 console.log(JSON.stringify(out));
 """)
@@ -277,7 +277,7 @@ console.log(JSON.stringify(out));
 # builds them among card 2's, so a file in model order read as two cards
 # interleaved.
 eq("C7  no pick is every section, in CARD order",
-   C["all"], ["inputs", "cogs", "waterfall", "persize", "minrun",
+   C["all"], ["inputs", "cogs", "boxes", "waterfall", "persize",
               "channels", "standard", "ladder"])
 eq("C7b a pick of two is two, in card order", C["two"], ["waterfall", "channels"])
 # /!\ AND AN EMPTY PICK IS EMPTY, NOT EVERYTHING. `pick || all` would have made
@@ -291,7 +291,7 @@ eq("C7e a section no card names still reaches the file, last",
    C["extra"][-1], "brandnew")
 eq("C7f and every section is still in it", len(C["extra"]), 9)
 eq("C7g the map puts each section on the card it is read on", C["cards"],
-   ["inputs=c1", "cogs=c1", "waterfall=c2", "minrun=c2",
+   ["inputs=c1", "cogs=c1", "waterfall=c2", "boxes=c2",
     "channels=c3", "standard=c3", "brandnew=other"])
 
 # the workbook writes real numbers, or not one cell in it can be summed
@@ -497,8 +497,12 @@ for L in card_lbls:
        "E9d a card label is a name, not a sentence: " + L[:46])
 # /!\ AND THE SECTION TITLE IS NOT THE TICK LABEL. `title` is the file's own
 # comment line and may be a sentence; `label` is what a human ticks.
-ok(js.count("title: 'Every route to market") == 1,
-   "E9e the channel table's file comment is its title, not its label")
+# v12.162 - /!\ AND THE COMMENT IS THE CARD'S OWN HEADING. Jason: "the gross
+# margin by channel looks nothing like the app". `Every route to market` was
+# this file's own phrase for a table card 3 calls `3 . Gross margin by
+# channel`, so a reader had to work out that the two were one thing (rule 3a).
+ok(js.count("title: 'Gross margin by channel'") == 1,
+   "E9e the channel table's file comment is the card's own heading")
 
 MDOT = chr(0x00B7)
 chip = re.search(r"v(\d+\.\d+) " + MDOT + r" (\d{4}-\d{2}-\d{2})", s)

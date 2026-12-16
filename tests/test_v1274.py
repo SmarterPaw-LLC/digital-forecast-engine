@@ -585,7 +585,7 @@ ok("_costingLastRows" in csv_fn, "H2  the file is written from the rendered rows
 # waterfall sections do price the primary route and the alternate supplier.
 # The guarantee is about the TABLE: its rows are the rendered ones, never
 # re-derived, so the file and the screen cannot disagree about a route.
-flat = csv_fn[csv_fn.rindex("_costingLastRows.forEach"):]
+flat = csv_fn[csv_fn.rindex("_costingLastRows.map"):]
 eq("H2b and the table is never re-derived", flat.count("costingRowCalc("), 0)
 for col in ["our_price", "unit_cost", "gm_per_unit", "gm_pct", "max_cost_at_target", "gaps"]:
     ok("'%s'" % col in csv_fn, "H3  the CSV carries %s" % col)

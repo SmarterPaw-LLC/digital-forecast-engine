@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.161** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.162** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,103 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.162 - the SHARED tick is gone, and the export is the page
+
+- **Jason, 2026-12-16**, on a shared rate reaching every product:
+  *"WHAT?? you mean every product in the product database? that's idiotic.
+  this will NEVER be the case"*
+- **Jason, 2026-12-16:** *"this export is still not even close to what i want.
+  it doesn't reflect the page as loaded. the gross margin by channel looks
+  nothing like the app, and loads in rows that aren't even needed. please
+  check that the export is laid out like the application view."*
+
+### /!\ A CONTROL WHOSE ONLY BEHAVIOUR IS ONE NOBODY WANTS IS NOT A CONTROL
+
+`SHARED` moved a line's rate off the product and onto the line, so every
+product carrying that line read the same figure. The intent was a lane or a
+contract rate - inbound freight $/CBM, import duty % - typed once instead of
+550 times. **He ruled the whole idea out**, and both ticked lines (Inbound
+freight, Import duty) were unset on every product, so nothing moved.
+
+- The column, the checkbox, `costingLineSetShared` and the shared branch of
+  `costingLineRate` are **deleted**. One place a rate can be: the box on this
+  product.
+- /!\ **AND THE STORED FLAG IS DROPPED ON READ**, which is the migration. The
+  `app_settings.costing_lines` row still carries `shared` and `rate` on two
+  lines; mapping them out means nothing in the app can see them, and the next
+  catalog save writes the row without them.
+- /!\ **THE COGS ROW IS ONE CELL NARROWER, BECAUSE THE HEAD IS.** v12.160's
+  read-only `Landed` row wrote 6 cells against a 6-cell head; dropping the
+  column without it would have put every cell after the gap under the wrong
+  heading.
+- `costingLineEdit` survives as the per-product box's handler and nothing else.
+
+### /!\ THE CHANNEL TABLE ARRIVED UNDER ITS TWENTY STORAGE KEYS
+
+Read out of his own workbook, not inferred:
+
+| | was | is |
+|---|---|---|
+| sheets | **five** - every table on its own tab | **one**, `Costing` |
+| the channel head | `retailer_pct_target`, `fees_and_deductions_pct`, ... | **`Retailer % tgt`**, **`Fees & deductions`** - card 3's own `th()` strings |
+| `GM %` | a bare `81.48` beside money | **`0.8148` under `0.0%`** |
+| the cost lines | in `Inputs` **and** in the waterfall | **once** |
+| `COGS on file` | a 12-column header over **no data row** | omitted when every field is empty |
+| `Minimum run` | a section of two empty rows | folded into `Size & run`, empty rows dropped |
+| `Standard cost-out` | nine rows of zeros | omitted when it charges nothing |
+| the first five rows | the title, the title again with the SKU, which workbook it is laid out like, and two explanatory sentences | **the banner and `Generated <iso>`** |
+
+- /!\ **ONE PAGE, ONE SHEET**, which his own scenarios ask settles: *"one
+  scenario should map to one tab/sheet - no sprawl across sheets."* A section
+  writes inline under its card's banner unless it declares `own` - only the
+  catalog's two tables do, because a set of products is not one page.
+- /!\ **AND THE `#` COLUMN IS GONE.** No table on this page has one. The head
+  is `Line | Basis | Rate | $/unit` (plus the alternate supplier).
+- /!\ **A BOX IS NOT A TABLE ROW.** Cards 1 and 2 are boxes on screen, so
+  they take the two columns a box has - label and value, no head above them.
+  Found by reading the workbook back out of its own buffer: `Product` and
+  `Units per master carton` were writing a title and a carton count into a
+  column headed `$/unit`.
+- /!\ **AND THE STANDARD COST-OUT CHARGES IN THE `Rate` COLUMN.** It is what
+  each line charges, with no price on that block to apply it to - under
+  `$/unit` a 2.0% read as two cents.
+- /!\ **A ROW WITH NO FIGURE IN IT IS NOT A ROW**, and a section with no live
+  rows is dropped from the model - so the dialog can never draw a tick for an
+  empty block either.
+- **One head writer and one row writer** (`costingXlsxHead` /
+  `costingXlsxRows`), read by the sheet and by the catalog's own tabs.
+  `costingXlsxFlat` left with its last caller.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **Driven in the live page**: the chip at `v12.162 · 2026-12-16`; the line
+  table at **5 cells head and body** where it was 6, `>Shared<` **absent** and
+  `costingLineSetShared` **undefined**; the model's sections in page order
+  `inputs, cogs, boxes, waterfall, persize, channels, standard, ladder` with
+  **no** `minrun`, `ceiling` or `margins`; `inputs` at **5 rows** where it was
+  17; `boxes` at **2** on a product with a size and a carton count and no CBM
+  or minimum run.
+- /!\ **AND THE WORKBOOK WAS READ BACK OUT OF ITS OWN BUFFER**: `["Costing"]`,
+  one sheet; three card banners at `FF3E5230` / `FF2B4257` / `FF6B4414` with
+  each section's head row in its card's colour; `Product | Crunchie Munchies`
+  as two cells; `Channel | Basis | MSRP | MAP | Retailer % tgt` as the channel
+  head; **`GM %` at `-0.1461` under `0.0%;(0.0%);"-"`**; and the six subtotal
+  rows at `FFF2F2F2`.
+- **The CSV**: BOM-led, two meta lines, and **no head line over a box
+  section** - `Product,Crunchie Munchies` directly under `# Product & price`.
+- Console clean but for the pane's 401s and v12.159's S3 refusals.
+
+### Still open
+- /!\ **SCENARIOS ARE NOT BUILT.** *"i also need a way to do cost scenarios A,
+  B, C, ...N. The scenario will sit as tabs above the 'product & cost'
+  section. i should be able to set a scenario as default and when i export, i
+  should be able to export all scenarios or only the default."* The one-sheet
+  layout is the shape they slot into; the tabs, the default and the
+  all-or-default export are a release of their own.
+- /!\ **AND THE GREY PLACEHOLDERS STILL READ AS VALUES.** *"i don't like the
+  grayed out helper text, it makes it look filled."* `Amz COGS` / `DTC COGS` /
+  `Chewy COGS` carry their derived figure as a placeholder (v12.133).
+- Everything on the v12.161 list.
 ## v12.161 - four things leave the Costing page
 
 - **Jason, 2026-12-16:** *"i don't have a way to create a new catalog"* /
