@@ -89,7 +89,23 @@ eq('A2b under fulfillment_walmart', keys.count(F), 1)
 # same cost shape - a pallet to a retailer's DC - and the column order is what
 # a reader scans. Amz, Chwy, WM, DTC.
 eq('A3  and it follows Fulfill Chwy', keys[keys.index(F) - 1], 'fulfillment_chewy')
-ok('Defaults to $0.10.' in META, 'A3b the tip names the fleet-wide default')
+# v12.160 - /!\ AND IT MUST NOT CLAIM A DEFAULT ANY MORE. The 0.10 was a
+# COLUMN default on product_cogs, which wrote itself into every new row -
+# Jason, 2026-12-16: "whenever i create a new product, Fulfill WM is being
+# set. this is driving me nuts". The migration drops it, so a tip saying the
+# field defaults is a tip describing a state nobody can reach (RULES.md #3).
+ok('Defaults to $0.10.' not in META,
+   'A3b the tip no longer claims a default the column has dropped')
+_mig = io.open(os.path.join(os.path.dirname(SRC),
+               'supabase_v12_160_drop_fulfillment_walmart_default.sql'),
+               encoding='utf-8').read()
+ok('ALTER COLUMN fulfillment_walmart DROP DEFAULT' in _mig,
+   'A3b2 and the migration that drops it is in the repo')
+# /!\ AND IT DOES NOT CLEAR THE 617 ROWS WITHOUT BEING ASKED. The UPDATE is
+# in the file and commented out - it writes to product_cogs and moves no
+# figure on any tab, so it is a decision rather than a cleanup.
+ok(_mig.count('-- UPDATE product_cogs') == 1 and '\nUPDATE product_cogs' not in _mig,
+   'A3b3 the row-clearing UPDATE is offered, not run')
 tip = re.search(r"k: 'fulfillment_walmart'.*?tip: '([^']+)'", META, re.S).group(1)
 # RULES.md #3 - a tooltip says how a value is DERIVED, never why it exists.
 for bad in ('rather than', 'instead of', 'because', 'so that'):

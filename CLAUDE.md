@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.159** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.160** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,115 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.160 - the established landed cost is a line in the stack
+
+- **Jason, 2026-12-16:** *"if a landed cost is set it should be added as a
+  line item in the unit cost and part of the summed total unit cost. ONLY the
+  landed cost - add a unique outline and tooltip to call this out."*
+- **Jason, 2026-12-16:** *"whenever i create a new product, Fulfill WM is
+  being set. this is driving me nuts"*
+
+### The line
+
+`product_cogs.landed_cost` is prepended to card 2's stack when it is set, and
+it is the **only** field of the COGS table that is.
+
+    LINE          BASIS       RATE    $/UNIT
+    Landed        $/unit    1.1300   $1.1300     <- dashed outline, no controls
+    Overhead      [$/unit]  [0.03]   $0.0300
+    Fulfill Out   [$/unit]  [0.10]   $0.1000
+    Freight       [% goods] [10]     $0.0130
+    $1.1300 landed + $0.0300 overhead + $0.1000 fulfill out + $0.0130 freight = $1.2730 FG
+
+- /!\ **IT IS NOT IN `goods`, WHICH IS THE % BASE.** That is this file's own
+  rule, written above the loop since v12.79: *a percentage is charged on the
+  goods, NOT on the landed cost.* A figure that is already **landed** carries
+  the inbound freight and the import duty inside it, so putting it in the base
+  charges duty on duty. Driven: `goods` stays **$0.1300** and Freight at 10%
+  stays **$0.0130**, exactly as before the line existed.
+- /!\ **AND THE ROW CARRIES NO CONTROLS.** A basis select, a rate box, a
+  Shared tick, the arrows and a remove X would every one of them be
+  live-looking and dead (RULES.md #10) - and the X would read as *take this
+  cost off the product*, which this card has not been allowed to do since
+  v12.133 broke the write link. `COGS on file` on card 1 is the one editor.
+- /!\ **A ZERO IS NOT A LANDED COST.** Every COGS block reads 0 as *no such
+  charge*, so a 0 would put a row in the table saying the goods are free
+  (RULES.md #11). Driven: `landed_cost: 0` renders three rows, not four.
+- /!\ **AND THE ALTERNATE COLUMN SAYS WHY IT IS BLANK** - `on file` - because
+  an empty cell under a supplier heading reads as a rate nobody has typed. A
+  shared line one row up already answers the same question with `shared`.
+- **The outline is `1px dashed var(--sp-green2)` over `--surface3`**, which is
+  the app's established-figure green rather than the orange that means a gap
+  and the red that means a loss (rule #2).
+
+### /!\ AND IT REACHES THE WATERFALL AND THE FILE FOR FREE
+
+`costingWfLines` and the export's waterfall section both walk
+`costingLandedCalc().lines`, so one prepend put the row on all three surfaces
+rather than three places to forget it (hard rule #1). Driven: the panel
+itemises `Landed 1.1300` first and the export's row 1 reads
+`1 | Landed | 1.13 | 1.1300` over `5 | FG (finished goods cost) | | 1.2730`.
+
+### /!\ product_cogs.fulfillment_walmart WAS DEFAULTING ON EVERY NEW ROW
+
+v12.142 added the column with `DEFAULT 0.10` so one statement would reach
+every existing row. **The default stayed on the column**, so Postgres has
+written 0.10 into every `product_cogs` row created since - which is the
+`Fulfill WM` box he keeps finding filled on a brand-new product. Measured
+read-only before writing anything:
+
+| | |
+|---|---|
+| `fulfillment_walmart = 0.10` | **650 rows** |
+| `IS NULL` | 5 rows |
+| of those 650, actually sold through Walmart | **33** |
+| rows whose ONLY cost is this one | **18** |
+
+`supabase_v12_160_drop_fulfillment_walmart_default.sql` drops the default.
+**It moves no money** - the 33 Walmart products keep the 0.10 they carry, so
+the Cost to Walmart tab is unchanged to the cent.
+
+- /!\ **AND THE TOOLTIP STOPPED CLAIMING IT.** `COGS_FIELD_META` said
+  *"Defaults to $0.10."*, which is the sentence that would be false the moment
+  the migration runs (RULES.md #3).
+- /!\ **THE 617 NON-WALMART ROWS ARE NOT CLEARED.** The statement is in the
+  file, commented out and separate: it writes to `product_cogs` and changes no
+  figure on any tab, so it is his call rather than a cleanup ridden in behind
+  a default he asked to be rid of.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**, and the costing
+  suites green.
+- /!\ **AND FIVE HARNESSES THREW `ReferenceError: costingCogsLanded`** -
+  RULES.md #24, because they slice and RUN `costingLandedCalc`. One edit to
+  `tests/_costingcore.py` lifting the **shipped** reader, the line's own
+  declaration and the row builder; a stand-in returning null would have passed
+  every assertion while the real one put a row in the table.
+- **`test_v1278` G1b re-pointed by NAMING the new reader**, not by bumping a
+  count, and **`test_v1280`'s fixture scoped off `landed_cost`** - its E
+  section drives the stack the COST LINES build and a landed cost on file
+  would double its FG, which is the thing it exists to measure.
+- **Driven in the live page** on his own shape: `$1.1300 + $0.0300 + $0.1000 +
+  $0.0130 = $1.2730 FG` hand-checked, `goods` **$0.1300**, the FG box reading
+  **1.2730**; the row at **6 cells against a 6-cell head** with **zero**
+  inputs, selects and click handlers against the editable row's 2 / 1 / 4; the
+  dashed outline, the tinted background and the tooltip read off the row; and
+  all four states - a landed cost on file, none, a zero, and back on - at
+  4 / 3 / 3 / 4 rows.
+- **And it was looked at.** Console clean but for the pane's 401s and
+  v12.159's deliberate S3 refusals.
+
+### Still open
+- /!\ **THE MIGRATION HAS TO BE RUN.** Until it is, every new product still
+  gets a `Fulfill WM` of 0.10.
+- /!\ **A PRODUCT CAN NOW BE COSTED TWICE.** If `landed_cost` is on file AND
+  the `FOB cost` / `Inbound freight` / `Import duty` lines are typed, the FG
+  carries the goods twice. The outline and the tooltip are what make it
+  visible; nothing refuses it, because he asked for the line unconditionally.
+- /!\ **AND THE FG NOTE READS `from the landed cost below`**, which now sits
+  over a line literally called `Landed`. It means the stack, and it meant the
+  stack before this release - but the two readings are one word apart.
+- Everything on the v12.159 list.
 ## v12.159 - the export is the page, section by section
 
 - **Jason, 2026-12-16:** *"the exports should match the layout of what is

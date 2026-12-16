@@ -104,6 +104,22 @@ REGS = NL.join([
 
 CARDS = fns("costingCardOf", "costingCardOrder")
 
+# v12.160 - /!\ costingLandedCalc PREPENDS THE ESTABLISHED LANDED COST now, so
+# every harness that slices and RUNS the stack needs the reader and the line's
+# own declaration (RULES.md #24) - five threw ReferenceError at load.
+# SHIPPED, not stubbed: a stand-in returning null would pass every assertion
+# here while the real one put a row in the table.
+# /!\ IT READS `cogsByMaster`, which the suite's own fixture declares.
+COGSLN = NL.join([
+    one_line("COSTING_COGS_LINE"),
+    const_block("COSTING_COGS_TIP",
+                "  + 'Not in the base a % of goods line charges on.';"),
+    fn("costingCogsLanded"),
+    # /!\ AND THE ROW BUILDER, because costingRenderLines calls it on the
+    # line the calc prepends. Three harnesses RUN that renderer.
+    fn("costingCogsRowHtml"),
+])
+
 # /!\ ONE DECLARATION OF THE STATE THE SPINE ITSELF READS, AND ONLY THAT.
 # These three are what every costing CORE was already declaring, in five
 # different spellings of one line.
@@ -224,4 +240,4 @@ async function costingLinesWrite(mutate, what) {
   return true;
 }"""
 
-SPINE = NL.join([REGS, STATE, DED, PICKER, ROW, WRITE, LINES, REST, CARDS])
+SPINE = NL.join([REGS, STATE, DED, PICKER, COGSLN, ROW, WRITE, LINES, REST, CARDS])

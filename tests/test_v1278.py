@@ -584,8 +584,11 @@ CALLERS = sorted(set(
 # v12.156 - /!\ AND THE CATALOG'S ADD BOX ASKS TOO, because it opens on the
 # product already loaded - one door in, rather than a second "add the current
 # one" button free to read a different answer.
+# v12.160 - /!\ AND THE UNIT-COST STACK ASKS, because the established landed
+# cost is a line in it and that cost belongs to the loaded product.
 eq("G1b read only by the handlers that need a product", CALLERS,
-   ["costingCatAddRender", "costingCogsEdit", "costingCogsRender", "costingInputs",
+   ["costingCatAddRender", "costingCogsEdit", "costingCogsLanded",
+    "costingCogsRender", "costingInputs",
     "costingLineRemove", "costingLinesPreset",
     "costingLinesWrite", "costingOnProduct", "costingQuoteSave"])
 # /!\ AND NEITHER ACTS WITHOUT ONE (v10.19).

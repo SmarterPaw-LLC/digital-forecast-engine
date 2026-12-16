@@ -169,8 +169,12 @@ CORE = (chr(10)).join([
     # v12.159 - card 1's `COGS on file` section is built from the product's
     # own product_cogs row, so the fixture carries one or the section is
     # absent and the file is short by the stack every margin surface reads.
+    # v12.160 - /!\ AND NO landed_cost ON IT. This section drives the stack
+    # the COST LINES build; a landed cost on file is a line of its own now
+    # (v12.160) and would double this fixture's FG, which is what it is for.
+    # `test_v12160` is where that line is driven.
     "let allProducts = []; let cogsByMaster = {"
-    + " 'SP-TEST': { master_id: 'SP-TEST', landed_cost: 0.71, fulfillment_amazon: 3.22,"
+    + " 'SP-TEST': { master_id: 'SP-TEST', fulfillment_amazon: 3.22,"
     + " production_labor: 0.35 } };",
     "function costingSaveSoon() {}",
     "function costingRenderOut() {}",
