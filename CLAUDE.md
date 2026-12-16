@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.165** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.166** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,119 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.166 - a sheet is named for its product, and a catalog carries its scenarios
+
+- **Jason, 2026-12-16**, over a workbook whose tabs read `A` and `B`: *"if i
+  export a catalog and there are multiple products with multiple scenarios,
+  the sheets can't just be 'A', 'B'"* / *"preface with product - <name>"*
+
+Two things in that, and only one of them is naming.
+
+### /!\ THE TAB SAID `A`
+
+On one product the banner in row 1 carries the title, so the tab was merely
+terse. Across a catalog `A` appears **once per product and names none of
+them**. Every tab is `<product> - <scenario>`.
+
+    was:  [A] [B]
+    is:   [Silvervine - Shenzhen quote] [Silvervine - KC Treats quote]
+          [Crunchie Munchies - A] [Crunchie Munchies - B]
+
+- /!\ **AND THE SCENARIO IS NEVER THE PART THAT GETS CUT**, because it is the
+  whole of what tells two sheets of ONE product apart. Excel caps a name at
+  31 and throws on a duplicate, so the product is truncated into whatever the
+  scenario leaves, down to a floor of 8 below which the scenario is cut too.
+- /!\ **A CUT LEAVES NO SEPARATOR BEHIND IT.** `Silvervine Stick Pouch - 24
+  Ct` truncated ends in ` - `, so the first cut read
+  **`Silvervine Stick Pouch - - A`** with the hyphen doubled, and a scenario
+  cut mid-word left a trailing space Excel keeps. Found by driving the
+  budget, not by reading it.
+- **A CSV has no tabs, so the banner carries it** - `# Silvervine Stick Pouch
+  - 24 Ct · SCENARIO Shenzhen quote` - and only where the file holds more
+  than one product.
+
+### /!\ AND THE CATALOG HAD NO PER-PRODUCT SHEETS TO NAME
+
+The catalog scope writes two summary tables and nothing else, so **the file
+he describes could not exist**. Naming alone would have answered a sentence
+about a workbook that had never been written.
+
+    SCOPE  (o) Default scenario only (Silvervine Stick Pouch - 24 Ct · Shenzhen quote)
+           ( ) All scenarios (2 sheets · Shenzhen quote, KC Treats quote)
+           ( ) Catalog (unsaved · 2 products)
+           ( ) Catalog, every scenario (4 sheets)
+
+- /!\ **EVERY PAGE IS DRIVEN THROUGH THE CARD'S OWN BOXES**, which is the
+  v12.156 rule and the v12.163 rule in one: `costingLandedCalc` READS those
+  boxes, so modelling a product any other way would be a second answer to its
+  unit cost. `costingOnProduct` fills them from memory - no read, no await -
+  and `costingScenModels` already walks one product's scenarios, so this is
+  that walk one level up and not a second copy of it.
+- /!\ **AND THE CARD IS PUT BACK EXACTLY AS IT WAS**, open product and open
+  scenario included, in a `finally`. An export must not leave a different
+  product on screen than the one the operator was costing.
+- /!\ **A SCOPE'S TICKS ARE EVERY SECTION ANY OF ITS MODELS CAN WRITE.** This
+  scope holds the catalog's two tables AND a page per product, so reading the
+  first model alone would have offered the two and **silently written the
+  rest with no tick to turn them off**.
+- **`Catalog, every scenario` is drawn only where it differs from `Catalog`**
+  - a catalog whose products carry one scenario each would list the same
+  pages under two names (RULES.md #10). `COSTING_CAT_SHEETS_MAX` is 40 and
+  the radio says so when it bites.
+
+### /!\ AND A PAGE WITH NOTHING INLINE IS NOT A SHEET
+
+The catalog's two tables both declare `own`, so its page wrote a tab carrying
+a banner and no row - which with the per-product pages beside it is now the
+**first tab of the workbook**. Pre-existing, visible only once there was
+something after it.
+
+- /!\ **THE FIRST CUT TOOK THE CATALOG'S TWO TABLES OUT OF THE FILE WITH IT.**
+  The own-sheets are written by the same loop the skip returned above, so
+  `Products` and `GM by product and route` vanished. **Caught by reading the
+  workbook back**, not by `node --check`, which was clean both ways.
+- /!\ **AND A MODEL WITH NO SCENARIO IS NOT `SCENARIO 1`.** The CSV fell back
+  to the index, naming the catalog's own block after a scenario nobody
+  declared.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**, the costing
+  suites green.
+- **The budget driven on six shapes**: `Silvervine Stick Pouch - A` (26),
+  `Silvervine - Shenzhen quote` (27), `Crunchie Munchies - B` (21),
+  `Short - A` (9), a 36-character scenario cut to
+  `Silvervi - a scenario named` (27), and no scenario at all leaving
+  `Crunchie Munchies`. A title-less model falls back to `SP-0686 - A`.
+- /!\ **AND THE WORKBOOK WAS READ BACK OUT OF ITS OWN BUFFER** on a two-
+  product catalog carrying two scenarios each:
+
+| sheet | rows | FG |
+|---|---|---|
+| `Products` | 3 | |
+| `GM by product and route` | 15 | |
+| `Silvervine - Shenzhen quote` | 65 | **2.51** |
+| `Silvervine - KC Treats quote` | 65 | **2.81** |
+| `Crunchie Munchies - A` | 65 | **1.35** |
+| `Crunchie Munchies - B` | 65 | **1.50** |
+
+  Four distinct figures, hand-checked at `2.01 + 0.50`, `2.01 + 0.80`,
+  `1.10 + 0.25` and `1.10 + 0.40` - four scenarios, not one figure four
+  times - and **no blank lead tab**.
+- **The dialog driven end to end**: four radios,
+  `Catalog, every scenario (4 sheets)`, the subtitle reading
+  `Costing · Catalog · unsaved · 2 products · 4 pages`, its own panel shown,
+  the ticks the **union** of the catalog's two and the page's seven, and the
+  writer handed **5 models**. The card came back on `SP-0686`.
+- Console clean but for the pane's 401s.
+
+### Still open
+- /!\ **A CATALOG'S PAGES ARE CAPPED AT 40.** Nine products at eight
+  scenarios is 72, and the radio names the cap rather than writing a file
+  that is short by nobody's decision.
+- /!\ **AND TWO PRODUCTS WHOSE TITLES AGREE FOR 20 CHARACTERS GET
+  `... 2`** off the de-duplicator, which names neither. The master id would,
+  and is less readable on every other tab.
+- Everything on the v12.165 list.
 ## v12.165 - the scenario is named when it is made
 
 - **Jason, 2026-12-16:** *"allow me to name the scenarios"* / *"and set which
