@@ -60,7 +60,7 @@ import sys as _sys
 _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # v12.117 - /!\ ONE LIFT, NOT A SECOND COPY (RULES.md #24). The line
 # commit's stand-in is declared once, in _costingcore.py.
-from _costingcore import LINES
+from _costingcore import LINES, COGSLN_ALONE
 
 
 def const_block(name, close):
@@ -95,6 +95,9 @@ CORE = NL.join([
     # v12.117 - a structural line edit commits through costingLinesWrite now.
     # The stand-in is _costingcore.LINES; test_v12117 drives the real one.
     LINES,
+    # v12.160 - costingLandedCalc reads the established landed cost now
+    # (RULES.md #24). SHIPPED, with the resolver it calls.
+    COGSLN_ALONE,
     "function costingLandedApply() {} function costingRenderOut() {}",
     "function costingLineAddRender() {} function costingLineFill() {}",
     fn_flat("costingUomList"), fn_flat("costingLines"), fn_flat("costingNum"),

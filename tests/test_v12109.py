@@ -74,6 +74,10 @@ def run_node(path, body):
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
+import sys as _sys, os as _os
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _costingcore import COGSLN_ALONE
+
 CORE = NL.join([
     const_block("COSTING_LINE_BASES", "};"),
     const_block("COSTING_UOM", "};"),
@@ -83,6 +87,10 @@ CORE = NL.join([
     "let _costingLines = null; let _costingLineVals = null; let _costingLineOn = null;",
     fn_flat("costingUomList"), fn_flat("costingLineCatalog"), fn_flat("costingLineOnSet"), fn_flat("costingLines"), fn_flat("costingNum"),
     fn_flat("costingSelVal"), fn_flat("costingLineRate"), fn_flat("costingGrams"),
+    # v12.160 - costingLandedCalc reads the established landed cost now, so
+    # the reader, its declaration and the row builder come with it
+    # (RULES.md #24). SHIPPED, in one block beside the resolver it calls.
+    COGSLN_ALONE,
     fn_flat("costingRunUnits"), fn_flat("costingAltLabel"), fn_flat("costingLandedCalc"),
     """
 const VALS = {};

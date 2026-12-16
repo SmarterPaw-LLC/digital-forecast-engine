@@ -240,4 +240,17 @@ async function costingLinesWrite(mutate, what) {
   return true;
 }"""
 
+# /!\ FOR A HARNESS THAT TAKES `LINES` WITHOUT THE SPINE. costingLandedCalc
+# reads the established landed cost now (v12.160), which reads the product
+# box - so a line-layer suite needs the resolver and the map too, and neither
+# is on the spine it did not import. SHIPPED resolver, empty map: these suites
+# drive the LINES, and a product with a landed cost is test_v12160's job.
+COGSLN_ALONE = NL.join([
+    "let cogsByMaster = {};",
+    fn("costingProductSel"),
+    fn("productPickerResolve"),
+    fn("costingProductList"),
+    COGSLN,
+])
+
 SPINE = NL.join([REGS, STATE, DED, PICKER, COGSLN, ROW, WRITE, LINES, REST, CARDS])
