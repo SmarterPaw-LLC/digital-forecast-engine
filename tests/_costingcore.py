@@ -95,7 +95,14 @@ REGS = NL.join([
     const_block("COSTING_DEF_FIELDS",
                 "                            'dedPct', 'targetPct', 'cogs'];"),
     const_block("COSTING_INHERIT", "  .concat(['dedSrc', 'lines']);"),
+    # v12.159 - costingPicked orders its answer by the page's own cards, so
+    # every harness that lifts a writer needs the map and both readers
+    # (RULES.md #24). SHIPPED, not stubbed: an order a stand-in invented
+    # would pass here and write the file in a different one.
+    const_block("COSTING_EXPORT_CARDS", "];"),
 ])
+
+CARDS = fns("costingCardOf", "costingCardOrder")
 
 # /!\ ONE DECLARATION OF THE STATE THE SPINE ITSELF READS, AND ONLY THAT.
 # These three are what every costing CORE was already declaring, in five
@@ -217,4 +224,4 @@ async function costingLinesWrite(mutate, what) {
   return true;
 }"""
 
-SPINE = NL.join([REGS, STATE, DED, PICKER, ROW, WRITE, LINES, REST])
+SPINE = NL.join([REGS, STATE, DED, PICKER, ROW, WRITE, LINES, REST, CARDS])

@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.158** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.159** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,163 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.159 - the export is the page, section by section
+
+- **Jason, 2026-12-16:** *"the exports should match the layout of what is
+  shown on screen for the sections selected"* / *"the export 'sections'
+  should match the sections in the app page (eg. 1 - product & cost) then
+  have sub section checkmarks"* / *"the 'export set' function under catalog
+  should be an option under the existing csv export button - why create a new
+  export pathway?"* / *"color coding ... DO NOT ADD unnecessary flavor text or
+  editorializing"* / *"if image thumbnails exist, these should be included in
+  the export if excel file is chosen"*
+
+### /!\ v12.156 SHIPPED A SECOND EXPORT PATHWAY AND HE CAUGHT IT
+
+`costingCatExport()` behind its own `Export set` button, beside a dialog that
+already had a SCOPE box offering the catalog. Two doors to one act is hard
+rule #1, and this one was built by the release that quoted the rule. The
+button, the enable call and the function are **deleted** - the catalog is the
+scope it always was.
+
+### /!\ AND THE DIALOG'S TICKS WERE THE MODEL'S SECTIONS, NOT THE PAGE'S CARDS
+
+Ten flat ticks in the order the model happens to build them, against a page
+that is three numbered cards. `COSTING_EXPORT_CARDS` is the map and
+`costingCardOrder` is what `costingPicked` answers with, so the dialog and
+the file are both in card order:
+
+    SECTIONS   [x] 1 . Product & cost (11)
+                   [x] Inputs    [x] COGS on file
+               [x] 2 . Unit cost (20)
+                   [x] Cost waterfall  [x] Per-oz view  [x] Minimum run
+               [x] 3 . Gross margin by channel (20)
+                   [x] GM by channel  [x] Standard cost-out  [x] GM by price
+                   [x] Cost ceiling   [x] Max cost by margin
+
+- /!\ **THE PARENT IS A THREE-STATE TICK.** Unticking one child leaves the
+  card `indeterminate`, so a partly-picked card cannot read as a whole one.
+- /!\ **AND A SECTION NO CARD NAMES STILL REACHES THE FILE**, last, under
+  `Not on a card`. A section silently absent is the one failure nobody can
+  see in the dialog (RULES.md #11).
+- /!\ **THE SCOPE SWITCH IS SCOPED TO THE SCOPE PANELS.** It hid
+  `div[data-sc]`, which now also matches every card group - so flipping to
+  Catalog would have hidden the ticks it was meant to show. `[data-scope-panel]`.
+
+### /!\ AND CARD 2 AND CARD 3 WERE INTERLEAVED IN THE FILE
+
+The model builds `standard` and `ladder` between card 2's sections, so the
+file came out with one card's blocks inside another's. Card order fixes it
+and `test_v1280` E2c is what keeps it fixed.
+
+### Three sections became the tables they are on screen
+
+| | was | is |
+|---|---|---|
+| `channels` | flattened to label/value rows **and** again as an opt-in `flat` table | **one** table, card 3's own 20 columns |
+| `ladder` | eight rows per rung, the price inside a row LABEL | one row per rung, `our_price` a column |
+| `margins` | four rows under one label repeated verbatim | one row across `55% / 60% / 65% / 70% retailer` |
+
+- /!\ **AND THE CHANNEL TABLE WAS WRITTEN TWICE.** `Every route, flat` was a
+  second rendering of the rows above it, which is two answers to one table.
+  One now, and `MSRP` / `MAP` are in it - the gap v12.129's own Still-open
+  list recorded.
+- **`COSTING_FLAT_COLS` is reordered to the card and takes `inp`** - 20
+  columns, head and body, and `test_v1275` H3/H3b still walk the one against
+  the other.
+- /!\ **AND THE LABEL CONTRADICTED ITS OWN ROWS.** `GM by channel (FG not
+  set)` read the landed stack while every row costs on the route's resolved
+  unit cost. Each row carries `unit_cost` and `unit_cost_source`, so the
+  parenthetical is gone.
+
+### `COGS on file` is in the file, which it never was
+
+Card 1 shows twelve established per-unit costs and the export had no row for
+one of them. The section reads `COGS_FIELD_META` - the same registry the grid
+and the card both read (hard rule #1) - with a derived total taken from
+`cogsDerived` unless `cogsIsOverride` says the figure was typed.
+
+### 2d - the workbook is coloured by card, and by value
+
+- **One banner per CARD**, not per section: `1 . Product & cost` in
+  `FF3E5230`, card 2 in `FF2B4257`, card 3 in `FF6B4414`, the catalog in
+  `FF4A2B52`. A section title row takes that card's pale band.
+- **A subtotal row is `FFF2F2F2` + bold + a top border** - which is
+  v12.132's own Still-open item, closed: `FG`, `Selling cost`, the GM pair
+  and the contribution pair.
+- **`gm_pct` is green or red against its OWN row's `target_gm_pct`**, never
+  against a figure from elsewhere in the sheet, and a non-empty `gaps` cell
+  is in gap red.
+- /!\ **NO SENTENCE WAS ADDED ANYWHERE.** He asked for colour and said so
+  twice; every cell in the file carries the same text it did.
+- `COSTING_XLSX_C.flatBg` left with its last reader rather than standing as
+  the next thing somebody reaches for.
+
+### 2e - /!\ AND 81% OF THE CATALOGUE'S PHOTOS CANNOT REACH A WORKBOOK
+
+Measured before building it, across the 332 active products that have an
+image:
+
+| host | active products | `fetch` from the page |
+|---|---|---|
+| `s3.us-west-2.amazonaws.com` | **268** | **refused - no `Access-Control-Allow-Origin`** |
+| `m.media-amazon.com` | 48 | ok |
+| `smarterpaw.com` | 10 | ok |
+| Supabase storage | 5 | ok |
+| `cdn.shopify.com` | 1 | ok |
+
+An `<img>` renders the S3 URL perfectly; `crossOrigin="anonymous"` fails and
+`no-cors` returns an opaque response, so the BYTES are unreachable from the
+page and a workbook needs the bytes. The picture is embedded where it can be
+fetched and **the URL stays in the cell** where it cannot - a gap that names
+itself, never a blank (RULES.md #11).
+
+- /!\ **ONE FETCH PER URL**, `Promise.all` over the set, so a catalog listing
+  one product twice does not pull its photo twice.
+- /!\ **AND THE REFUSALS LOG.** A failed CORS fetch is logged by the browser
+  before any `catch` sees it, so an Excel export of an S3-hosted set prints
+  one console error per product. Unavoidable from the page; the file is
+  correct either way.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **Driven in the live page** on a seeded fixture, never signed in: the
+  dialog's three card groups at **11 / 20 / 20** with the nested ticks, one
+  child off making its card `indeterminate`, the parent off clearing all five
+  of card 3's and back on restoring them; the SCOPE box switching to
+  `Catalog (unsaved . 4 products)` and showing only `Catalog (25)` over its
+  two tables.
+- **Hand-checked out of the model**: Pet specialty at `14.99 x 0.40 = 6.00`,
+  GM `3.14 / 52.30%`, fees 11% `0.66`, contribution `2.48 / 41.30%`; Chewy
+  (1P) costing on `product_cogs.chewy_cogs` at `1.59` for `3.83 / 54.43%`;
+  the margins strip at `4.0473 / 3.5976 / 3.1479 / 2.6982` against
+  `14.99 x 0.45 x 0.60`; `DTC COGS 5.5600` as the derived
+  `1.21+0.50+1.40+2.10+0.35` and `Amz COGS 9.9900` as the typed override,
+  with `Amz EU` **empty**.
+- /!\ **AND THE WORKBOOK WAS READ BACK OUT OF ITS OWN BUFFER**: five sheets,
+  **three** card banners at rows 8 / 22 / 52 and none repeated for a card's
+  second section, subtotal rows 28 / 35-39 at `FFF2F2F2` bold, `GM %` stored
+  as **0.523** under `0.0%`, four routes green and **Amazon (3P) at 33.36
+  red** against its target 40, and the two routes with a null GM **not
+  marked** while their `gaps` cell is.
+- **The three image states in one catalog file**: an Amazon-hosted product
+  embedding a **53,592-byte** jpeg at row height 38 - the measured blob size
+  to the byte - an S3 one leaving its URL in the cell, and a product with no
+  photo empty.
+- **CSV**: BOM-led `EF BB BF`, 81 lines in card order, `Rollies, "Big"`
+  surviving escaping, one section picked writing 8 lines.
+- Console clean but for the pane's 401s and the deliberate S3 refusals.
+
+### Still open
+- /!\ **THE 268 S3-HOSTED IMAGES ARE UNEMBEDDABLE UNTIL THEY MOVE.** The
+  Supabase `product-images` bucket already serves five of them with CORS. Rehosting
+  is a data migration, not an export change, and it is his call.
+- /!\ **AND `costingWriteCsv(model, [])` STILL WRITES A META-ONLY FILE.** The
+  dialog's empty-pick guard is what prevents it. Pre-existing, unchanged.
+- /!\ **NO SUITE OF ITS OWN YET** - `tests/test_v12159.py` is owed, as are
+  v12.151 / v12.152 / v12.153 / v12.154 / v12.155 / v12.156 / v12.157 /
+  v12.158.
+- Everything on the v12.158 list.
 ## v12.158 - a chart is a table too, and not only on Units Sold
 
 - **Jason, 2026-12-15:** *"on each of the p&L sales tab/summary tabs, it would

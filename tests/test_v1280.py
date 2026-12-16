@@ -152,7 +152,7 @@ _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # /!\ ONE LIFT FOR TEN SUITES (RULES.md #24). A helper the shipped
 # costing calc starts calling is one line in _costingcore.py now, not
 # one edit per harness - which is what v12.96 and v12.98 each cost.
-from _costingcore import SPINE
+from _costingcore import SPINE, const_block, one_line
 
 CORE = (chr(10)).join([
     SPINE,
@@ -166,7 +166,12 @@ CORE = (chr(10)).join([
     re.search(r"const COSTING_SENS_MARGINS = \[[^\]]*\];", js).group(0),
     "let _costingLines = null; let _costingLineVals = null;",
     "let _costingLastRows = [];",
-    "let allProducts = []; let cogsByMaster = {};",
+    # v12.159 - card 1's `COGS on file` section is built from the product's
+    # own product_cogs row, so the fixture carries one or the section is
+    # absent and the file is short by the stack every margin surface reads.
+    "let allProducts = []; let cogsByMaster = {"
+    + " 'SP-TEST': { master_id: 'SP-TEST', landed_cost: 0.71, fulfillment_amazon: 3.22,"
+    + " production_labor: 0.35 } };",
     "function costingSaveSoon() {}",
     "function costingRenderOut() {}",
     "function costingRenderRows() {}",
@@ -271,7 +276,24 @@ near("D3c and a second rebuild changes nothing", D["afterTwice"], 0.71)
 # ══════════════════════════════════════════════════════════════════════
 print("\nE. The file is the workbook's layout, driven")
 # ══════════════════════════════════════════════════════════════════════
-E = run_node("csv", CORE + DOM + r"""
+# v12.159 - /!\ THE CSV BLOCK NAMES A PRODUCT, because card 1's `COGS on
+# file` section is built off that product's product_cogs row - and without one
+# the file is short by the stack every margin surface in the app reads.
+# Scoped to THIS block: naming it in CORE sends the rebuild block above down
+# the library path, which it does not lift (RULES.md #24).
+E = run_node("csv", CORE + DOM
+    + "costingProductSel = function () "
+      "{ return { mid: 'SP-TEST', raw: 'SP-TEST', unresolved: false }; };"
+    # /!\ THE SHIPPED REGISTRY AND BOTH SHIPPED RESOLVERS, never stand-ins -
+    # a derived total a stub invented would pass here and differ from the box.
+    + const_block("COGS_FIELD_META", "];")
+    + fn_flat("cogsDerived") + fn_flat("cogsIsOverride")
+    + "const COGS_DERIVED_INPUTS = " + "{};"
+    # /!\ AND costingLinesPreset TAKES THE LIBRARY BRANCH ONCE A PRODUCT IS
+    # NAMED, so the library is lifted with it (RULES.md #24). SHIPPED.
+    + "let _costingLineLib = null;" + one_line("COSTING_LINE_LIB_MAX")
+    + fn_flat("costingLineLib") + fn_flat("costingLineLibAdd")
+    + r"""
 const out = {};
 costingLinesPreset('tolling');
 set({ 'cst-size': 2.25, 'cst-size-uom': 'oz', 'cst-msrp': 3.99,
@@ -345,17 +367,31 @@ ok(hdr and hdr[0].endswith("2.25 oz"), "E1b and the value column is headed by th
 # charged the standard cost-out at the MSRP, which is nobody's sale on a
 # product whose only route is Chewy. What card 3 holds is five RATES, and that
 # is what `Standard cost-out` carries; the per-route waterfall is the ladder.
-SECTIONS = ["Inputs", "Cost waterfall ($/unit)",
-            "Standard cost-out", "Gross margin by price",
-            "Per-oz view",
-            "GM by channel", "Cost ceiling at target GM %",
-            "Max cost ($/unit) by retailer margin", "Minimum run"]
+# v12.159 - /!\ THE ORDER IS THE PAGE'S CARDS NOW, and a section that is a
+# TABLE on screen announces itself with a `# title` line rather than as a
+# label/value row. Both forms are walked, so a section cannot drop out of the
+# file by changing shape - which is exactly what this assertion missed when
+# `channels`, `ladder` and `margins` became tables.
+#
+# /!\ AND `COGS on file` IS IN IT. Card 1 carries twelve established per-unit
+# costs and the file had no row for one of them before v12.159.
+SECTIONS = ["Inputs", "COGS on file",
+            "Cost waterfall ($/unit)", "Per-oz view", "Minimum run",
+            "Every route to market", "Standard cost-out", "Gross margin by price",
+            "Cost ceiling at target GM %",
+            "Max cost ($/unit) by retailer margin"]
 pos = []
 for t in SECTIONS:
-    hit = [i for i, ln in enumerate(lines) if ln.startswith(",") and t in ln]
+    hit = [i for i, ln in enumerate(lines)
+           if (ln.startswith(",") or ln.startswith("# ")) and t in ln]
     ok(len(hit) >= 1, "E2  section: %s" % t)
     pos.append(hit[0] if hit else -1)
-eq("E2b and they are in the workbook's order", pos, sorted(pos))
+eq("E2b and they are in the page's card order", pos, sorted(pos))
+# /!\ AND CARD 2 IS NOT INTERLEAVED WITH CARD 3. Before v12.159 the model
+# built `standard` and `ladder` between card 2's sections and the file came
+# out in that order, so one card's blocks sat inside another's.
+ok(pos[4] < pos[5], "E2c card 2 is finished before card 3 starts",
+   (pos[4], pos[5]))
 
 # ── the sheet's own numbers, out of the file ─────────────────────────
 near("E3  tolling, $0.28/oz x 2.25 oz (row 18)", float(cell("Tolling") or 0), 0.63)
@@ -391,10 +427,17 @@ near("E10 minimum run in units (row 72)", float(cell("Minimum run (units)") or 0
 
 # /!\ AND THE FOUR MARGINS ARE THE SENSITIVITY STRIP'S OWN CELLS, so the file
 # and the card cannot name different ceilings.
-marg = [next(csvrow(ln))[2:4] for ln in lines if ln.startswith(",Retailer margin,")]
-eq("E11 four retailer-margin rows (rows 64-67)", len(marg), 4)
+# v12.159 - /!\ IT IS ONE ROW ACROSS THE MARGINS NOW, which is the strip on
+# screen. It was one row PER margin under a label repeated verbatim four
+# times; the figures are the same cells and only the shape moved.
+_mi = next(i for i, ln in enumerate(lines)
+           if ln.startswith("# Max cost ($/unit) by retailer margin"))
+mhead = next(csvrow(lines[_mi + 1]))
+mvals = next(csvrow(lines[_mi + 2]))
+marg = list(zip(mhead, mvals))
+eq("E11 four retailer-margin cells, across one row", len(marg), 4)
 eq("E11b at the declared margins", [m[0] for m in marg],
-   ["0.5500", "0.6000", "0.6500", "0.7000"])
+   ["55% retailer", "60% retailer", "65% retailer", "70% retailer"])
 # /!\ AND 55% IS THE WORKBOOK'S OWN ROW 60 - $0.8798 max FG at a 40% target
 # over the 11% selling-cost stack, which is the figure v12.79 section B pins.
 # v12.110 - /!\ THE TARGET IS A GROSS MARGIN TARGET NOW, so that stack is out
@@ -403,17 +446,27 @@ eq("E11b at the declared margins", [m[0] for m in marg],
 # /!\ FOUND BY INDEX IS FOUND BY LUCK. 55% was the third cell until v12.85
 # moved the strip to 55 / 60 / 65 / 70, and reading marg[2] then quietly
 # compared the workbook figure against the 65% cell.
-c55 = [m for m in marg if m[0] == "0.5500"]
+c55 = [m for m in marg if m[0] == "55% retailer"]
 eq("E11c the 55% cell is in the file", len(c55), 1)
 near("E11d and it is the GM ceiling at the workbook's own price (rows 60 / 66)",
      float(c55[0][1]) if c55 else None, 3.99 * 0.45 * 0.60)
 near("E11d2 while the sheet's own after-deduction ceiling is $0.8798",
      3.99 * 0.45 * (1 - .11 - .40), 0.8798, 0.0005)
 
-# /!\ THE FLAT TABLE IS KEPT. The workbook has no row for a per-route target,
-# a deduction source, a unit-cost source or a gap list - four facts the card
-# shows, and a layout is not worth losing them for.
-ok("channel,basis,retailer_pct" in CSV, "E12 every route is still exported in full")
+# /!\ THE CARD'S OWN COLUMNS ARE KEPT. The four-column layout has no row for
+# a per-route target, a deduction source, a unit-cost source or a gap list -
+# four facts the card shows, and a layout is not worth losing them for.
+#
+# v12.159 - /!\ AND THERE IS ONE TABLE, NOT TWO. The file carried the channel
+# table flattened into label/value rows AND again, opt-in, in its own columns.
+# `channels` is the columns now and `Every route, flat` is gone, so a reader
+# cannot be handed two renderings of one table.
+ok("channel,basis,msrp,map,retailer_pct_target" in CSV,
+   "E12 every route is still exported in full, in the card's own order")
+eq("E12a2 and MSRP and MAP are in it, which v12.129 left out",
+   ("msrp" in CSV and "map," in CSV), True)
+eq("E12a3 the channel table is written ONCE", CSV.count("channel,basis,msrp"), 1)
+ok("Every route, flat" not in CSV, "E12a4 and the duplicate section is gone")
 ok("target_gm_pct" in CSV and "unit_cost_source" in CSV and "gaps" in CSV,
    "E12b with the columns the layout has no row for")
 ok("Cat_Treat_Costing.xlsx" in CSV, "E13 and the file says what it is laid out like")
@@ -422,35 +475,38 @@ ok("Cat_Treat_Costing.xlsx" in CSV, "E13 and the file says what it is laid out l
 # should be expanded out from 4, and should be exportable if the channel is
 # showing for the product." It was the hole v12.87 opened and every release
 # since carried on its Still-open list (RULES.md #12).
-ROWLAB = ("Selling cost", "Total cost", "GM $/u", "GM %",
-          "Contribution $/u", "Contribution %")
-ladder, last, inlad = {}, None, False
-for ln in lines:
-    parts = next(csvrow(ln))
-    if len(parts) < 4 or parts[0]:
-        continue
-    lab = parts[1]
-    if lab.startswith("Gross margin by price"):
-        inlad = True; continue
-    if not inlad:
-        continue
-    if lab.endswith(": unit cost"):
-        last = lab[:-len(": unit cost")]
-        ladder[last] = {"unit cost": parts[3]}
-    elif lab in ROWLAB and last:
-        ladder[last][lab] = parts[3]
-    else:
-        inlad = False
+# v12.159 - /!\ AND IT IS A TABLE, ONE ROW PER RUNG. It was eight ROWS per
+# rung with the price in a row LABEL, so no two rungs lined up and a four-rung
+# ladder read as thirty-two label/value lines of a table whose whole point is
+# being scanned across.
+_li = next(i for i, ln in enumerate(lines) if ln.startswith("# Gross margin by price"))
+lhead = next(csvrow(lines[_li + 1]))
+ladder = {}
+for ln in lines[_li + 2:]:
+    if not ln.strip() or ln.startswith("# "):
+        break
+    row = next(csvrow(ln))
+    ladder[row[0] + " " + row[1]] = dict(zip(lhead, row))
 ok(len(ladder) >= 3, "E14  the ladder is in the file, rung by rung", sorted(ladder))
+eq("E14a the rung's price is a COLUMN, not a row label", lhead[0], "our_price")
+for c in ("unit_cost", "selling_cost", "total_cost",
+          "contribution_per_unit", "contribution_pct"):
+    ok(c in lhead, "E14a2 the rung carries %s" % c)
 # v12.111 - /!\ AND EVERY RUNG CARRIES THE GM PAIR NOW, because the panel
 # card 4 expands to shows seven figures and the file carried five. A gross
 # margin is price less the UNIT cost (v12.92) and nothing in the three rows
 # above it makes that subtraction without the price.
-ok(all("GM $/u" in v for v in ladder.values()),
+ok(all(v.get("gm_per_unit") not in (None, "") for v in ladder.values()),
    "E14b every rung carries GM $/u", sorted(ladder))
-ok(all("GM %" in v for v in ladder.values()), "E14c and GM %")
-ok(all("Selling cost" in v for v in ladder.values()),
-   "E14d and the Selling cost above Contribution")
+ok(all(v.get("gm_pct") not in (None, "") for v in ladder.values()),
+   "E14b2 and GM %, which needs no route", sorted(ladder))
+# v12.159 - /!\ THESE TWO READ THE OLD ROW LABELS. The same guarantee is
+# E14b2 and E14a2 now, off the COLUMN names, so they are re-pointed rather
+# than left matching strings the file no longer contains.
+ok(all(v.get("selling_cost") not in (None, "") for v in ladder.values()),
+   "E14c every rung carries its Selling cost", sorted(ladder))
+ok(all(v.get("total_cost") not in (None, "") for v in ladder.values()),
+   "E14d and the Total cost it adds up to", sorted(ladder))
 # /!\ THE RUNG SUBTRACTS ACROSS ITSELF, OUT OF THE FILE. Unit cost + Selling
 # cost IS Total cost, and price less Total cost IS Contribution - which is the
 # guarantee the two cards broke before v12.105 and this release carries up.
@@ -471,7 +527,7 @@ ok(cell("Selling cost ($/unit)") is not None, "E14h and its flat total")
 # labelled after a route is COSTED as that route - its COGS field, its
 # deduction source and its rates - so the two cards cannot quote one price
 # two ways. Driven out of the file rather than asserted.
-fi = lines.index([ln for ln in lines if ln.startswith("channel,basis,retailer_pct")][0])
+fi = lines.index([ln for ln in lines if ln.startswith("channel,basis,msrp,map,")][0])
 # v12.121 - /!\ BY NAME, NEVER BY INDEX. This read r[6] / r[7] / r[9] / r[12]
 # off the flat table, so inserting `retailer_pct_actual` at position 3 shifted
 # every column after it and the loop paired ZERO routes - while every E15
@@ -485,19 +541,23 @@ paired = 0
 for r in frows:
     if len(r) < len(fhead):
         continue
-    key = "$%s %s %s" % (r[FC["our_price"]], MDOT, r[FC["channel"]])
+    # v12.159 - the ladder is keyed on its own two columns now, not on a
+    # row label the price was interpolated into.
+    key = "%s %s" % (r[FC["our_price"]], r[FC["channel"]])
     if key not in ladder:
         continue
     paired += 1
     nm = r[FC["channel"]]
     near("E15  %s: the rung costs on the route's own COGS" % nm,
-         float(ladder[key]["unit cost"]), float(r[FC["unit_cost"]]), 0.005)
+         float(ladder[key]["unit_cost"]), float(r[FC["unit_cost"]]), 0.005)
     near("E15b %s: and deducts what the route deducts" % nm,
-         float(ladder[key]["Selling cost"]),
+         float(ladder[key]["selling_cost"]),
          float(r[FC["fees_and_deductions_per_unit"]]), 0.005)
     near("E15c %s: so the two cards agree on contribution" % nm,
-         float(ladder[key]["Contribution $/u"]),
+         float(ladder[key]["contribution_per_unit"]),
          float(r[FC["contribution_per_unit"]]), 0.005)
+    near("E15c2 %s: and on the gross margin above it" % nm,
+         float(ladder[key]["gm_per_unit"]), float(r[FC["gm_per_unit"]]), 0.005)
 ok(paired >= 2, "E15d and more than one route was paired", paired)
 
 # ══════════════════════════════════════════════════════════════════════
@@ -577,16 +637,25 @@ eq("I3  the reason is spelled once",
    js.count("const COSTING_LADDER_NOCH = "), 1)
 ok("esc2(COSTING_LADDER_NOCH)" in LR, "I3b the tooltip reads it")
 EM = fn_flat("costingExportModel")
-ok("noCh ? COSTING_LADDER_NOCH : null" in EM, "I3c and so does the export")
+# v12.159 - the ladder is a TABLE in the file now, one row per rung, so the
+# reason rides in the four route-dependent CELLS rather than in four rows.
+ok("const na = o.ch ? null : COSTING_LADDER_NOCH;" in EM,
+   "I3c and so does the export")
 # /!\ AND THE FILE IS IN THE SCREEN'S ORDER (RULES.md #12) - GM beside the
-# unit cost it comes off, the selling half after it.
-_lad = EM[EM.index("sect('ladder'"):]
+# unit cost it comes off, the selling half after it. Off the table's own head.
+_lad = EM[EM.index("key: 'ladder'"):]
 _i = [_lad.index("'%s'" % _l) for _l in
-      ("GM $/u", "GM %", "Selling cost", "Contribution $/u")]
+      ("gm_per_unit", "gm_pct", "selling_cost", "contribution_per_unit")]
 eq("I4  GM rows precede the selling half in the export", _i, sorted(_i))
-ok("na || (lr.dedDol" in EM, "I4b and a routeless rung exports the reason")
+eq("I4b and all four route-dependent cells carry the reason",
+   _lad[:_lad.index("sections.push(lad)")].count("na || "), 4)
+# /!\ AND THE GM PAIR MUST NOT. They are the half that is still true.
+ok("na || n4(lr.gm)" not in _lad, "I4b2 and the GM pair does not")
 # /!\ A REASON IS NOT A NUMBER, so it cannot carry a money format (v12.132).
-ok("na ? TXT : undefined" in EM, "I4c carried as text, not as money")
+# The table writer decides that from the CELL, which is what makes it hold for
+# every table section rather than for the one that was written with it.
+ok("if (!isFinite(num)) return false;" in fn_flat("costingXlsxKind"),
+   "I4c carried as text, not as money")
 ok(len("no route on this rung, so no fees or deductions apply") < 60,
    "I5  and the sentence is short enough to sit in a cell")
 

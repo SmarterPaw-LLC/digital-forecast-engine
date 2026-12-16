@@ -338,15 +338,26 @@ print("\nF. the export follows the cards (RULES.md #12)")
 EX = fn_flat("costingExportModel")
 eq("F1  the product-level roll-up section is gone", EX.count("sect('rollup'"), 0)
 eq("F1b the five rates are a section", EX.count("sect('standard'"), 1)
-eq("F1c the ladder is still one", EX.count("sect('ladder'"), 1)
+# v12.159 - the ladder is a TABLE now, one row per rung, so it is declared
+# rather than built by `sect`. Still exactly one of it.
+eq("F1c the ladder is still one", EX.count("key: 'ladder'"), 1)
+eq("F1c2 and it is not also a layout section", EX.count("sect('ladder'"), 0)
 ok(EX.count("costingTermVal(l.key)") >= 1,
    "F2  the rates come off the store", EX.count("costingTermVal(l.key)"))
 ok(EX.count("costingTermsPct()") >= 1 and EX.count("costingTermsFlat()") >= 1,
    "F2b with both totals",
    (EX.count("costingTermsPct()"), EX.count("costingTermsFlat()")))
 # /!\ AND EVERY RUNG CARRIES ALL SEVEN FIGURES THE PANEL SHOWS.
-for f in ("GM $/u", "GM %", "Contribution $/u", "Contribution %", "Total cost"):
+# v12.159 - as COLUMNS of the rung's own row, not as rows under its price.
+for f in ("gm_per_unit", "gm_pct", "contribution_per_unit",
+          "contribution_pct", "total_cost"):
     ok("'" + f + "'" in EX, "F3  the rung carries %s" % f)
+# /!\ AND THE PRICE IS A COLUMN, so two rungs line up against each other -
+# which is the whole of what a ladder is read for.
+_lad = EX[EX.index("key: 'ladder'"):]
+ok(_lad.index("'our_price'") < _lad.index("'unit_cost'"),
+   "F3a2 the rung's price leads its own row")
+eq("F3a3 one row per rung", _lad.count("lad.rows.push(["), 1)
 eq("F3b off the rung's own calc", EX.count("costingLadderCalc(o.price, inp, o.ch)"), 1)
 
 # ══════════════════════════════════════════════════════════════════════

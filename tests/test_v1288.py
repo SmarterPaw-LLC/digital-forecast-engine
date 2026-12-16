@@ -64,7 +64,7 @@ _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # /!\ ONE LIFT FOR TEN SUITES (RULES.md #24). A helper the shipped
 # costing calc starts calling is one line in _costingcore.py now, not
 # one edit per harness - which is what v12.96 and v12.98 each cost.
-from _costingcore import SPINE
+from _costingcore import SPINE, const_block
 
 CORE = (chr(10)).join([
     SPINE,
@@ -237,30 +237,57 @@ ok("costingWriteCsv(" in dlg and "costingWriteXlsx(" in dlg, "C5c offering both 
 ok("if (!keys.length) return;" in dlg, "C6  no sections ticked writes no file")
 ok("if (pick !== 'go') return;" in dlg, "C6b and Cancel writes no file")
 
+# v12.159 - /!\ costingPicked ORDERS BY THE PAGE'S CARDS NOW, so the map and
+# both readers are lifted beside it. SHIPPED, not stubbed (RULES.md #24) - an
+# order a stand-in invented would pass here and write the file in another.
 C = run_node("csv", DOM + NL.join([
+    const_block("COSTING_EXPORT_CARDS", "];"),
+    fn_flat("costingCardOf"),
+    fn_flat("costingCardOrder"),
     fn_flat("costingPicked"),
 ]) + r"""
 const out = {};
-// the nine sections the model declares, as a stand-in - this section is about
-// WHICH of them reach the file, which is costingPicked's whole job.
-const model = { sections: ['inputs','waterfall','persize','alt','channels','ceiling','margins','minrun']
-  .map(k => ({ key: k, rows: [] })), flat: { key: 'flat', rows: [] } };
+// the sections the model declares, as a stand-in - this section is about
+// WHICH of them reach the file and in WHAT ORDER, which is costingPicked's job.
+// Deliberately handed in the order the MODEL builds them, which is not the
+// order the page reads them in.
+const model = { sections: ['inputs','waterfall','standard','ladder','persize',
+  'channels','ceiling','margins','minrun','cogs'].map(k => ({ key: k, rows: [] })) };
 out.all = costingPicked(model, null).map(x => x.key);
-out.two = costingPicked(model, ['waterfall', 'flat']).map(x => x.key);
+out.two = costingPicked(model, ['waterfall', 'channels']).map(x => x.key);
 out.none = costingPicked(model, []).map(x => x.key);
 out.ghost = costingPicked(model, ['nonesuch']).map(x => x.key);
+// a section no card names must still reach the file, at the end
+const extra = { sections: model.sections.concat([{ key: 'brandnew', rows: [] }]) };
+out.extra = costingPicked(extra, null).map(x => x.key);
+out.cards = ['inputs','cogs','waterfall','minrun','channels','margins','brandnew']
+  .map(k => k + '=' + costingCardOf(k));
 console.log(JSON.stringify(out));
 """)
 # /!\ NO PICK AT ALL IS EVERY SECTION, because downloadCostingCSV still calls
 # the writer with null and must keep writing the whole file.
-eq("C7  no pick is every section, flat table last",
-   C["all"], ["inputs", "waterfall", "persize", "alt", "channels", "ceiling",
-              "margins", "minrun", "flat"])
-eq("C7b a pick of two is two, in the model's order", C["two"], ["waterfall", "flat"])
+#
+# v12.159 - /!\ AND THE ORDER IS THE PAGE'S, NOT THE MODEL'S. `standard`,
+# `ladder` and the two sensitivity blocks all belong to card 3 and the model
+# builds them among card 2's, so a file in model order read as two cards
+# interleaved.
+eq("C7  no pick is every section, in CARD order",
+   C["all"], ["inputs", "cogs", "waterfall", "persize", "minrun",
+              "channels", "standard", "ladder", "ceiling", "margins"])
+eq("C7b a pick of two is two, in card order", C["two"], ["waterfall", "channels"])
 # /!\ AND AN EMPTY PICK IS EMPTY, NOT EVERYTHING. `pick || all` would have made
 # "untick them all" write the whole file - the worst possible reading of it.
 eq("C7c an empty pick is EMPTY, not everything", C["none"], [])
 eq("C7d a key the model has not got brings nothing", C["ghost"], [])
+# /!\ A SECTION NO CARD NAMES IS NOT DROPPED. It lands at the end under the
+# card that says so, because a section silently absent from the export is the
+# one failure nobody can see in the dialog (RULES.md #11).
+eq("C7e a section no card names still reaches the file, last",
+   C["extra"][-1], "brandnew")
+eq("C7f and every section is still in it", len(C["extra"]), 11)
+eq("C7g the map puts each section on the card it is read on", C["cards"],
+   ["inputs=c1", "cogs=c1", "waterfall=c2", "minrun=c2",
+    "channels=c3", "margins=c3", "brandnew=other"])
 
 # the workbook writes real numbers, or not one cell in it can be summed
 cellf = fn_flat("costingXlsxCell")
@@ -444,9 +471,29 @@ ok("not touched" in fn_flat("costingDefReset"),
 ok("Settings" in fn_flat("costingChanReset"),
    "E8b and the card's reset says where the defaults live")
 
-# RULES.md #1 - no sentence in a tick label
-flat_lbl = re.search(r"label: 'Every route[^']*'", js).group(0)
-ok(len(flat_lbl) < 40, "E9  the flat section's dialog label is a name, not a sentence", flat_lbl)
+# RULES.md #1 - no sentence in a tick label.
+# v12.159 - /!\ AND IT IS EVERY LABEL, NOT THE ONE SECTION THAT HAD ONE.
+# This pinned `Every route, flat`, which v12.159 folded into `channels` - so
+# the guarantee was about a section rather than about the dialog. Every tick
+# the dialog can draw is walked now: the section labels AND the card labels,
+# each a name and none of them a sentence.
+# /!\ SCOPED TO THE TWO MODEL BUILDERS. A bare search over the file is the
+# v10.53 wrong-haystack trap - every view label in the app says `label:`.
+_models = fn_flat("costingExportModel") + fn_flat("costingCatalogModel")
+sec_lbls = re.findall(r"label: '([^']{1,120})'", _models)
+ok(len(sec_lbls) >= 5, "E9  the model declares its tick labels", len(sec_lbls))
+for L in sec_lbls:
+    ok(len(L) < 40 and not L.endswith('.'),
+       "E9b a tick label is a name, not a sentence: " + L[:46])
+card_lbls = re.findall(r"label: '([^']+)',\s*\n?\s*secs:", js)
+ok(len(card_lbls) == 5, "E9c five cards are declared", card_lbls)
+for L in card_lbls:
+    ok(len(L) < 40 and not L.endswith('.'),
+       "E9d a card label is a name, not a sentence: " + L[:46])
+# /!\ AND THE SECTION TITLE IS NOT THE TICK LABEL. `title` is the file's own
+# comment line and may be a sentence; `label` is what a human ticks.
+ok(js.count("title: 'Every route to market") == 1,
+   "E9e the channel table's file comment is its title, not its label")
 
 MDOT = chr(0x00B7)
 chip = re.search(r"v(\d+\.\d+) " + MDOT + r" (\d{4}-\d{2}-\d{2})", s)

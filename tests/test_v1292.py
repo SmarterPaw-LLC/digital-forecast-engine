@@ -276,13 +276,22 @@ for lbl in ("'GM $/u'", "'GM %'", "'Contribution $/u'", "'Contribution %'"):
 # the catalog writes the same eighteen facts about the same row object. Same
 # guarantee, re-pointed onto where it lives.
 COLS = re.search(r"const COSTING_FLAT_COLS = \[([\s\S]*?)\];", js).group(1)
-flat = re.search(r"'gm_per_unit', 'gm_pct', 'contribution_per_unit', 'contribution_pct'", COLS)
-ok(flat, "E2  the flat table declares all four in order")
-ok("COSTING_FLAT_COLS" in exp, "E2b and the model's flat section reads that one list")
+# v12.159 - /!\ THE ORDER IS CARD 3'S OWN NOW. The table is the card's
+# columns rather than a second flat rendering beside it, so `target_gm_pct`
+# and `max_cost_at_target` sit between the GM pair and the contribution pair,
+# which is where the card reads them. Same four facts, same list.
+_ix = [COLS.index("'%s'" % c) for c in
+       ("gm_per_unit", "gm_pct", "contribution_per_unit", "contribution_pct")]
+ok(_ix == sorted(_ix), "E2  the flat table declares all four in order", _ix)
+ok("COSTING_FLAT_COLS" in exp, "E2b and the model's channel section reads that one list")
 # /!\ A HEAD THAT IS NOT THE ROW'S LENGTH SILENTLY SHIFTS EVERY COLUMN AFTER IT.
 n_head = len(re.findall(r"'[a-z_]+'", COLS))
 # v12.121 - /!\ EIGHTEEN: `retailer_pct` became the target and the actual.
-eq("E3  the flat head is 18 columns", n_head, 18)
+# v12.159 - /!\ TWENTY: MSRP and MAP, which the card has shown since v12.129
+# and the file did not carry. Its own Still-open list said so.
+eq("E3  the flat head is 20 columns", n_head, 20)
+for _c in ("'msrp'", "'map'"):
+    ok(_c in COLS, "E3a2 and %s is in it" % _c)
 row = fn_flat("costingFlatRow")
 eq("E3b and the builder writes exactly that many cells",
    row[row.index("return ["):row.index("\n  ];")].count("\n    "), n_head)
