@@ -59,7 +59,8 @@ print("=" * 70)
 # ===========================================================================
 print("\nA. /!\\ A CLICK IS A COMMITTED EDIT, NOT AN IDLE TIMER")
 # ===========================================================================
-STRUCTURAL = ["costingLineSetBasis", "costingLineSetLabel", "costingLineSetShared",
+# v12.162 - costingLineSetShared went with the tick Jason ruled out.
+STRUCTURAL = ["costingLineSetBasis", "costingLineSetLabel",
               "costingLineLibRemove", "costingLineMove", "costingLinePush",
               "costingLineRemove", "costingLinesPreset"]
 for f in STRUCTURAL:
@@ -69,12 +70,16 @@ for f in STRUCTURAL:
 eq("A2  one writer for every structural change",
    js.count("function costingLinesWrite("), 1)
 
-# /!\ AND THE RATE BOX KEEPS THE DEBOUNCE, because typing is not a click.
-# This is the v12.78 rule - one write per COMMITTED edit - and a rate being
-# typed is not committed until the keystrokes stop.
+# /!\ AND A RATE IS COMMITTED ON CHANGE, NOT DEBOUNCED INTO THE SHARED ROW.
+# This is still the v12.78 rule - one write per COMMITTED edit - and v12.162
+# is what changed WHERE the write goes: the rate is this product's, so it
+# rides down with the quote on the box's own onchange. A debounced write into
+# app_settings would be one product's figure written over everyone else's.
 rate = fn_flat("costingLineEdit")
-ok("costingSaveSoon()" in rate and "costingLinesWrite(" not in rate,
-   "A3  /!\\ the rate editor still debounces - typing is not a click")
+ok("costingSaveSoon()" not in rate and "costingLinesWrite(" not in rate,
+   "A3  /!\\ the rate editor queues no shared write at all")
+ok("costingQuoteSave()" in fn_flat("costingRenderLines"),
+   "A3b and the box commits through the quote instead")
 
 # ===========================================================================
 print("\nB. /!\\ A WRITE THAT DID NOT LAND PUTS THE LINE BACK")
