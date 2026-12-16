@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.170** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.171** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,56 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.171 - the ladder's reference rung is full retail
+
+- **Jason, 2026-12-16**, over `$3.99 MAP` on the first row of GROSS MARGIN BY
+  PRICE: *"this should show msrp, not map for the first line"*
+
+      was:  OUR PRICE
+            $3.99 MAP
+            $2.00 Discount retailers
+      is:   $5.99 MSRP
+            $3.99 Amazon (3P)
+            $2.00 Discount retailers
+
+This table asks what the margin is **at a price**, so its top rung is the
+price the shopper pays at full price - which is card 1's own words for the
+MSRP (rule #9). v12.134 pointed the seed at `costingBaseOf`, and that is how
+the rung came to read MAP.
+
+### /!\ AND `costingBaseOf` IS NOT TOUCHED
+
+It answers a different question - **what the margin chain works back FROM** -
+and v12.129 made that MAP deliberately: a retailer margin taken off the MSRP
+overstates what we can invoice by the whole gap between the two. Its other
+two readers are `costingRowCalc` and the catalog export's `base.from`, so
+folding the two would have moved **every route's price on the card**.
+
+`costingLadderTop` is the rung's own resolver, MSRP first and MAP only where
+no MSRP is on file - so a product priced with one of the two still gets a
+rung rather than none.
+
+- /!\ **AND NO FIGURE LEFT THE TABLE.** Driven: the MAP $3.99 is still a rung,
+  carried by **Amazon (3P)**, which prices at it. A price already on the
+  ladder as a route's is one rung, not two - `seen` is keyed on the price and
+  the routes are put first.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **Driven in the live page** on MSRP `5.99` / MAP `3.99`: the two resolvers
+  answering **differently and both right** - `costingLadderTop` **MSRP 5.99**
+  against `costingBaseOf` **MAP 3.99** - with the routes still priced off MAP
+  (Pet specialty at `3.99 x 0.40 = 1.60`).
+- **The first row hand-checked**: `$5.99 MSRP | $0.9700 | $5.0200 | 83.8%`,
+  which is `5.99 - 0.97` over `5.99`.
+- **And the three shapes**: no MSRP falling back to **MAP**; neither on file
+  leaving **no reference rung**; and an MSRP equal to a route's price giving
+  **one** rung, the route's.
+- **It was looked at** - `$5.99 MSRP` over `$3.99 Amazon (3P)`, with the
+  channel table above it unmoved.
+
+### Still open
+- Everything on the v12.170 list.
 ## v12.170 - the product on the card is marked on the catalog strip
 
 - **Jason, 2026-12-16:** *"the product selected should be hilighted green in
