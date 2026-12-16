@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.164** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.165** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,64 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.165 - the scenario is named when it is made
+
+- **Jason, 2026-12-16:** *"allow me to name the scenarios"* / *"and set which
+  is default"*
+
+Both controls existed and neither said so.
+
+      SCENARIOS  [Shenzhen quote ●][KC Treats quote][Vietnam]
+                 [+ Add][★ Make default][✎ Rename][✕ Delete]
+                 3 scenarios · KC Treats quote open · Shenzhen quote is the default
+
+### /!\ `+ Add` HANDED HIM `B` AND LEFT HIM TO FIND THE PENCIL
+
+Two acts for one. It asks now, **with the next free letter already in the
+box**, so Enter still gives the lettered set and nobody who does not want to
+name one has to type anything.
+
+- /!\ **AND THE FIRST ADD NAMES WHAT IS ALREADY ON SCREEN TOO.** That scenario
+  is the quote he has been working in; calling it `A` and leaving him to
+  rename it is the same two acts one tab over. Asked first, in the order the
+  two appear on the strip.
+- /!\ **THE SUGGESTION COUNTS FROM WHERE THE LIST IS, not from `A`.** Once the
+  first is called `Shenzhen quote` no letter is taken, so scanning from the
+  start offered **`A` for the second one** - a label that says *first* about a
+  tab that is not. Found by driving it, not by reading it.
+- /!\ **AND ONE SPELLING OF WHETHER A NAME CAN BE USED**, read by the add and
+  by the rename. Two copies is how one of them comes to accept a duplicate,
+  and a duplicate is two tabs that cannot be told apart on screen **or in the
+  workbook they each write a sheet to**.
+
+### /!\ AND `★ Default` READ AS A STATE, BESIDE A TAB CARRYING THE `●`
+
+It is an act, so it says the act: **`★ Make default`**. The button is live
+only when the open scenario is not already the default, and the disabled
+tooltip names which one is.
+
+### /!\ A LONG NAME DOES NOT STRETCH THE STRIP
+`max-width:150px` with an ellipsis and the full name on hover - eight tabs of
+free text would otherwise push the four buttons off the card.
+`costingXlsxSheetName` already caps at 28 and strips `: \ / ? * [ ]`, which
+is what a typed name needed and a letter never did.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **Driven in the live page** against a stubbed writer: the lettered path
+  suggesting `A` then `B` then `C` and giving `A / B / C`; the named path
+  asking **`Name the cost on screen:`** then **`Name the new scenario:`** and
+  giving `Shenzhen quote ● / KC Treats quote`, with the third suggesting
+  **`C`**; `$0.50` and `$0.80` still held apart across a switch; a duplicate
+  `shenzhen QUOTE` **refused by name** with the set unchanged; and
+  `★ Make default` moving the ● onto `KC Treats quote`.
+- /!\ **AND THE WORKBOOK'S SHEETS CARRY THE NAMES**: `["Shenzhen quote",
+  "KC Treats quote", "Vietnam"]`, read back out of its own buffer.
+- **And it was looked at.** Console clean but for the pane's 401s.
+
+### Still open
+- /!\ **A SCENARIO IS STILL NOT IN THE URL** (v12.163).
+- Everything on the v12.164 list.
 ## v12.164 - an empty box looks empty
 
 - **Jason, 2026-12-16:** *"i don't like the grayed out helper text, it makes
