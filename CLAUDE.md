@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.167** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.168** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,78 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.168 - a cost line can be forgotten from the chip that offers it
+
+- **Jason, 2026-12-16**, over the add strip: *"how do i remove unit cost
+  items from here? fulfill out is a selling cost, not a unit cost"*
+
+### /!\ THE ANSWER WAS THAT HE COULD NOT
+
+The chip strip has carried an `×` beside each offer since v12.112 - but only
+where `lib >= 0`, which is a name in the saved **library**. Measured on his
+own `costing_lines` row:
+
+| | |
+|---|---|
+| catalog lines | **14** |
+| library entries | **0** |
+| chips that could draw an `×` | **none, ever** |
+
+And a line on the offer strip is by definition **off the product**, so the
+row's own `✕` is not reachable either. A line he did not want could be added
+back and never taken away.
+
+      was:  [+ Inbound freight][+ Import duty] … [+ Fulfill Out]
+      is:   [+ Inbound freight ×][+ Import duty ×] … [+ Fulfill Out ×]
+
+### /!\ AND THE CATALOG REMOVAL ALREADY EXISTED
+
+Inside `costingLineRemove`'s no-product branch. A second one on the chip
+would be two ways to forget a line (hard rule #1), so that branch is lifted
+into **`costingLineCatForget`** and the row's `✕` calls it.
+
+- /!\ **IT ASKS, BECAUSE IT IS COMPANY-WIDE.** `costingLines` is the catalog
+  filtered by membership, so a line that leaves the catalog **leaves every
+  product with it** - the opposite of the per-product removal beside it,
+  which asks nothing (v12.104: a confirm belongs in front of exactly the act
+  that one visible click cannot undo).
+- **The two tooltips say which store they reach** - *"It leaves the catalog
+  for everyone signed in"* against *"Forget this name"* - because the same
+  glyph over two stores is the one thing the operator has to be able to tell
+  apart.
+
+### /!\ AND `Fulfill Out` IS HIS TO REMOVE, NOT MINE
+
+It is in his catalog at `basis=unit`, and he is right that it is a selling
+cost: the standard cost-out already charges **OH / handling** and **Freight
+(outbound)** on every wholesale route, so a `Fulfill Out` line in card 2
+charges the same dollar in the unit cost. **`Discount` and `Freight` (pct)
+are the same class**, sitting in the catalog beside it.
+
+Nothing is deleted here. The control is what was missing (*give the control,
+not the explanation*), and which lines leave is his call on his data.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **Driven in the live page** on his own 14-line catalog with two lines on
+  the product: the strip drawing **4 of 4** offers with an `×` where it drew
+  **0**, each pointing at `costingLineCatForget('<its own key>')` -
+  `freight`, `duty`, `jar_bottle`, `fulfill_out`, never one key twice.
+- **The forget driven end to end**: `Fulfill Out` asked for by name, gone
+  from the catalog and from the strip; and a **refused** confirm leaving all
+  five standing.
+- **And it was looked at** - every chip carrying its `×`.
+- `test_v12112` D3f **inverted, not loosened**: it pinned *"no dead forget on
+  a catalog line"* on the reasoning that there was nothing to forget. The
+  catalog entry is the thing to forget. D3f2–D3f5 pin the library path, that
+  there is one forget, that the row reaches it, and that it asks.
+
+### Still open
+- /!\ **A FORGOTTEN LINE'S RATES STAY IN THE PRODUCTS' SAVED QUOTES.** They
+  stop rendering because the catalog no longer carries the key, and come
+  back with the line if it is added again. Nothing reads them meanwhile, and
+  nothing says they are there.
+- Everything on the v12.167 list.
 ## v12.167 - the standard cost-out is set in the channel defaults, and nowhere else
 
 - **Jason, 2026-12-16:** *"i don't know why this 'standard cost-out' is here.

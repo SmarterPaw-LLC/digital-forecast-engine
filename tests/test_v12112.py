@@ -274,9 +274,25 @@ ok("costingLineLib().forEach" in OFFER,
 eq("D3d one way in", js.count("function costingLineAddOffer("), 1)
 eq("D3e and the library-only entry point is gone",
    js.count("costingLineAddFromLib"), 0)
-# /!\ A FORGET IS DRAWN ONLY WHERE THERE IS SOMETHING TO FORGET
-# (RULES.md #10): a catalog line off this product has no library entry.
-ok("x.lib < 0 ?" in ADD, "D3f no dead forget on a catalog line")
+# v12.168 - /!\ AND EVERY OFFER CAN BE FORGOTTEN, which is the inversion of
+# what D3f used to pin. It read "a catalog line off this product has no
+# library entry", so nothing to forget - but the CATALOG entry is the thing
+# to forget, and Jason's own library is empty, so on his data not one chip
+# on that strip had ever drawn an x. "how do i remove unit cost items from
+# here? fulfill out is a selling cost, not a unit cost" (2026-12-16).
+ok("costingLineCatForget(" in ADD,
+   "D3f a catalog line can be forgotten from its chip")
+ok("costingLineLibRemove(" in ADD,
+   "D3f2 and a library name still is, by its own path")
+eq("D3f3 one catalog forget, not two",
+   js.count("function costingLineCatForget("), 1)
+# /!\ AND costingLineRemove's no-product branch READS it rather than
+# spelling the splice a second time.
+_rm = fn_flat("costingLineRemove")
+ok("costingLineCatForget(" in _rm,
+   "D3f4 the row's own removal reaches the same forget")
+ok("confirm(" in fn_flat("costingLineCatForget"),
+   "D3f5 and it asks, because it is company-wide")
 # it is `+ Add channel`'s own strip, not a second pattern (hard rule #1)
 CHAN = fn_flat("costingChanAddRender")
 for bit in ("display:flex;align-items:center;gap:6px;flex-wrap:wrap;",
