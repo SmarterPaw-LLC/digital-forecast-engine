@@ -505,8 +505,15 @@ eq("E4b typed rates are kept", E["typed"], {"freightPerCbm": 200, "dutyPct": 7})
 # the QUOTE - costingQuoteSave, on the box's own change handler - so a shared
 # settings write here would be this product's figure written over everyone's.
 eq("E4c a typed rate queues no shared save", E["saves"], 0)
+# v12.163 - /!\ AND THE COMMIT IS ROUTED BY THE OPEN SCENARIO. A rate typed
+# under a non-default scenario must NOT reach product_cogs: B is a quote being
+# tried, and writing it there would move the FG every channel P&L costs on
+# while nobody was looking at this card. costingScenCommit is the one place
+# that decides, and on the default it calls costingQuoteSave as before.
 _rowf = fn_flat("costingRenderLines")
-ok("costingQuoteSave()" in _rowf, "E4c2 the rate box commits through the quote")
+ok("costingScenCommit()" in _rowf, "E4c2 the rate box commits on change")
+ok("costingQuoteSave()" in fn_flat("costingScenCommit"),
+   "E4c3 and the default scenario is the product's own cost")
 eq("E5  a cleared rate is a gap again", E["cleared"], None)
 eq("E5b junk is a gap, not NaN", E["junk"], None)
 # v12.162 - /!\ A RATE BOX TAKES WHAT IS TYPED. The >= 0 refusal lived in

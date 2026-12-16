@@ -97,8 +97,18 @@ for fid in ("cst-size", "cst-upc", "cst-cbm", "cst-run", "cst-size-uom", "cst-ru
     # keystroke, which is the v12.78 rule on the same card.
     ok('onchange="costingQuoteSave()"' in blk, "A4b and on change, not input: %s" % fid)
 
+# v12.163 - /!\ AND THE COMMIT IS ROUTED BY THE OPEN SCENARIO. A rate typed
+# under a non-default scenario must NOT reach product_cogs: B is a quote being
+# tried, and writing it there would move the FG every channel P&L costs on
+# while nobody was looking at this card. costingScenCommit is the one place
+# that decides, and on the default it calls costingQuoteSave as before.
 rl = fn_flat("costingRenderLines")
-eq("A5  a generated rate box saves on change", rl.count("'costingQuoteSave()'"), 2)
+eq("A5  a generated rate box commits on change", rl.count("'costingScenCommit()'"), 2)
+_sc = fn_flat("costingScenCommit")
+ok("costingQuoteSave()" in _sc, "A5b and the default still goes to the product")
+ok("costingScenIsDefault(" in _sc, "A5c routed by which scenario is open")
+ok("costingQuoteSave" not in fn_flat("costingScenApply"),
+   "A5d and switching scenario writes nothing to the product")
 ok("onc ? ' onchange=\"' + onc" in rl, "A5b through the one input builder")
 
 # ══════════════════════════════════════════════════════════════════════

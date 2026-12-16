@@ -78,8 +78,11 @@ eq("A2  one writer for every structural change",
 rate = fn_flat("costingLineEdit")
 ok("costingSaveSoon()" not in rate and "costingLinesWrite(" not in rate,
    "A3  /!\\ the rate editor queues no shared write at all")
-ok("costingQuoteSave()" in fn_flat("costingRenderLines"),
-   "A3b and the box commits through the quote instead")
+ok("costingScenCommit()" in fn_flat("costingRenderLines"),
+   "A3b and the box commits on change instead")
+# v12.163 - and that commit is what reaches product_cogs, on the default only.
+ok("costingQuoteSave()" in fn_flat("costingScenCommit"),
+   "A3c which reaches the product on the default scenario")
 
 # ===========================================================================
 print("\nB. /!\\ A WRITE THAT DID NOT LAND PUTS THE LINE BACK")

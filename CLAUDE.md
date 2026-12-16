@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.162** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.163** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,124 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.163 - cost scenarios A..N, as tabs above card 1
+
+- **Jason, 2026-12-16:** *"i also need a way to do cost scenarios A, B, C,
+  ...N. The scenario will sit as tabs above the 'product & cost' section. i
+  should be able to set a scenario as default and when i export, i should be
+  able to export all scenarios or only the default. this means on the export,
+  one scenario should map to one tab/sheet - no sprawl across sheets."*
+
+      SCENARIOS  [A ●][B]          [+ Add][★ Default][✎ Rename][✕ Delete]
+                 2 scenarios · B open · A is the default
+
+### /!\ A SCENARIO IS CARD 2'S INPUTS, AND NOTHING ABOVE IT
+
+The rates, the line membership, the size, the carton, the run and the
+alternate supplier - the figures a different quote changes. **MSRP, MAP and
+the COGS on file are the PRODUCT's**: one product does not have two MSRPs
+because somebody priced two factories, and a scenario carrying them would let
+this card show a price the rest of the app has never heard of.
+
+### /!\ AND THE DEFAULT IS WHAT OPENS AND WHAT `Default only` EXPORTS
+
+That is what he asked the default FOR, in the same sentence. It deliberately
+does **not** change what the rest of the app costs on: `product_cogs` stays
+the product's established quote, so a scenario tried on this card can never
+move a margin on a P&L nobody is looking at.
+
+- /!\ **SO A RATE TYPED UNDER A NON-DEFAULT SCENARIO DOES NOT REACH THE
+  PRODUCT.** That is the whole of what makes a scenario a scenario.
+  `costingScenCommit` is the one place that decides - on the default it calls
+  `costingQuoteSave` exactly as before, and on B it writes the scenario and
+  says so: `✓ saved to scenario B · not to the product`.
+- **The first `+ Add` declares the set**, so what is on screen becomes `A` and
+  the new one is `B`. Otherwise the product's own saved cost would vanish from
+  the strip the moment a second scenario existed.
+- /!\ **AND THE PRODUCT'S SAVED COST IS A TAB EVEN WITH NONE DECLARED.** The
+  strip always says what is on screen rather than going blank on every product
+  nobody has scenarioed.
+- `.subtab` is the app's own tab strip (hard rule #1), not a fifth shape for
+  one; `COSTING_SCEN_MAX` is 8 and the `+ Add` says so when it is reached.
+
+### /!\ TWO DEFECTS FOUND BY DRIVING IT, EITHER OF WHICH LOSES A FIGURE
+
+Typed $0.50 into A's FOB, added B, typed $0.80, switched back to A -
+**A read 0.80**, and the stored set had A carrying `fob 0.8` and B `{}`.
+
+| | |
+|---|---|
+| the capture read `_costingLineVals` | that is the **saved** store; a rate being typed is in its **box** and nowhere else until a rebuild folds it in (the v12.79 rule from the wrong side), so the scenario recorded the last figure SAVED |
+| the apply set `_costingLineVals` and rebuilt | `costingRenderLines`' keep-loop reads every box back over it, so the scenario's rates were overwritten by the boxes still holding the one being left |
+
+`costingScenCapture` reads through **`costingLineRate`**, the shipped reader,
+and `costingScenApply` **empties the rate boxes first** - which is what
+`costingOnProduct` already does when the product changes, and a scenario
+change is the same act.
+
+### /!\ AND THE EXPORT IS ONE SCENARIO, ONE SHEET
+
+`costingWriteXlsx` takes a **list** and loops `costingXlsxPage`, so a second
+scenario is a second sheet of the same shape - never one page's tables
+scattered across tabs, which is the thing his own sentence ruled out.
+
+    SCOPE  (o) Default scenario only (Crunchie Munchies · B)
+           ( ) All scenarios (2 sheets · A, B)
+
+- /!\ **A SHEET NAME IS EXCEL'S TO ACCEPT.** It caps at 31 characters, refuses
+  `: \ / ? * [ ]` and throws on a duplicate, so a name a human typed cannot be
+  handed to `addWorksheet` as it was typed.
+- /!\ **AND THE SCENARIO SCOPE TICKS THE PRODUCT'S SECTIONS**, because they
+  ARE the product's sections. A panel of its own would be a second copy of one
+  list - and the first cut read a `scens` panel that is never rendered, so
+  Export was handed an empty pick and **quietly wrote nothing**.
+- **A CSV has no sheets, so a scenario is a banner** - `# SCENARIO B` leads
+  its own block rather than being left to the reader to infer from the order.
+- /!\ **AND EVERY SCENARIO IS MODELLED THROUGH THE CARD'S OWN BOXES**, because
+  `costingLandedCalc` reads them - a second derivation would be two answers to
+  one unit cost (the v12.156 rule). The boxes are put back exactly as they
+  were, open scenario included, in a `finally`.
+
+### /!\ ONE WRITER, GUARDED ON THE READ
+`costing_scenarios` is asked for in the settings read's own `in('key', ...)`
+list (v12.112's lesson), guarded by `_costingScensLoaded`, verified with
+`.select('key')` because **a 204 is not a save** (v12.60), and **put back on a
+refusal** rather than left describing a state nobody stored (v12.133). A
+failed read leaves the flag false, so a save after it refuses by name instead
+of writing an empty set over everyone's.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**, and the fifteen
+  costing suites green.
+- **Driven in the live page**, every act, against a stubbed writer so his own
+  `app_settings` was never touched: no product reading `Pick a product first.`
+  with all four buttons disabled and named; one tab reading
+  `1 scenario · A open · default · this product's saved cost`; `+ Add`
+  copying A's `0.50` into B; B edited to `0.80` with a 36-count carton;
+  **A still at `0.50 / 24` and B at `0.80 / 36` after switching both ways**;
+  `★ Default` moving the ● to B; and `✕ Delete` removing B, making A the
+  default again at its own `0.50`, and going disabled at one scenario.
+- **And the stored set read back**: `{def:'B', list:[A{fob:0.5,upc:24},
+  B{fob:0.8,upc:36}]}`.
+- /!\ **AND THE WORKBOOK WAS READ BACK OUT OF ITS OWN BUFFER**: sheets
+  `["A","B"]`, banners `… · scenario A` / `… · scenario B`, and the FG row
+  **0.5 on one sheet and 0.8 on the other** - two scenarios, not one figure
+  twice. The CSV carried `# SCENARIO A` / `# SCENARIO B` over the same pair.
+- **The dialog driven end to end**: the two radios, picking `All scenarios`
+  keeping the product's section panel shown, the subtitle reading
+  `Costing · Crunchie Munchies · 2 scenarios`, and **the writer handed 2
+  models** carrying the ticked section keys.
+- Console clean but for the pane's 401s.
+
+### Still open
+- /!\ **A SCENARIO IS NOT IN THE URL.** `#pnl/pricing?mid=SP-0683` names one
+  product (v12.122); there is no `&scen=B` to point a document at one.
+- /!\ **AND THE GREY PLACEHOLDERS STILL READ AS VALUES.** *"i don't like the
+  grayed out helper text, it makes it look filled."* `Amz COGS` / `DTC COGS` /
+  `Chewy COGS` carry their derived figure as a placeholder (v12.133).
+- /!\ **NO SUITE OF ITS OWN YET** - `tests/test_v12163.py` is owed, as are
+  v12.151 onward.
+- Everything on the v12.162 list.
 ## v12.162 - the SHARED tick is gone, and the export is the page
 
 - **Jason, 2026-12-16**, on a shared rate reaching every product:
