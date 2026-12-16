@@ -211,12 +211,17 @@ eq("C1c one workbook writer", js.count("function costingWriteXlsx("), 1)
 # exporter writes from the stashed chart.
 for fn in ("costingWriteCsv", "costingWriteXlsx"):
     body = fn_flat(fn)
-    for calc in ("costingRowCalc", "costingLandedCalc", "costingSensCalc",
+    for calc in ("costingRowCalc", "costingLandedCalc",
                  "costingPerSizeCalc", "costingAltCalc"):
         eq("C2  %s does not re-derive %s" % (fn, calc), body.count(calc + "("), 0)
 model = fn_flat("costingExportModel")
-for calc in ("costingLandedCalc", "costingPerSizeCalc", "costingAltCalc", "costingSensCalc"):
+for calc in ("costingLandedCalc", "costingPerSizeCalc", "costingAltCalc"):
     ok(calc + "(" in model, "C3  the model reads %s" % calc)
+# v12.161 - /!\ AND IT NO LONGER BUILDS A SECTION FOR A BLOCK THAT IS NOT ON
+# THE PAGE. The strip went, so the two sections describing it went with it -
+# a file carrying them would stop being the page.
+eq("C3b the model does not calculate the strip that is gone",
+   model.count("costingSens"), 0)
 
 csv_w = fn_flat("costingWriteCsv")
 ok("ufeff" in csv_w, "C4  the CSV is led by a BOM, or Excel mojibakes every middot")
@@ -252,7 +257,7 @@ const out = {};
 // Deliberately handed in the order the MODEL builds them, which is not the
 // order the page reads them in.
 const model = { sections: ['inputs','waterfall','standard','ladder','persize',
-  'channels','ceiling','margins','minrun','cogs'].map(k => ({ key: k, rows: [] })) };
+  'channels','minrun','cogs'].map(k => ({ key: k, rows: [] })) };
 out.all = costingPicked(model, null).map(x => x.key);
 out.two = costingPicked(model, ['waterfall', 'channels']).map(x => x.key);
 out.none = costingPicked(model, []).map(x => x.key);
@@ -260,7 +265,7 @@ out.ghost = costingPicked(model, ['nonesuch']).map(x => x.key);
 // a section no card names must still reach the file, at the end
 const extra = { sections: model.sections.concat([{ key: 'brandnew', rows: [] }]) };
 out.extra = costingPicked(extra, null).map(x => x.key);
-out.cards = ['inputs','cogs','waterfall','minrun','channels','margins','brandnew']
+out.cards = ['inputs','cogs','waterfall','minrun','channels','standard','brandnew']
   .map(k => k + '=' + costingCardOf(k));
 console.log(JSON.stringify(out));
 """)
@@ -273,7 +278,7 @@ console.log(JSON.stringify(out));
 # interleaved.
 eq("C7  no pick is every section, in CARD order",
    C["all"], ["inputs", "cogs", "waterfall", "persize", "minrun",
-              "channels", "standard", "ladder", "ceiling", "margins"])
+              "channels", "standard", "ladder"])
 eq("C7b a pick of two is two, in card order", C["two"], ["waterfall", "channels"])
 # /!\ AND AN EMPTY PICK IS EMPTY, NOT EVERYTHING. `pick || all` would have made
 # "untick them all" write the whole file - the worst possible reading of it.
@@ -284,10 +289,10 @@ eq("C7d a key the model has not got brings nothing", C["ghost"], [])
 # one failure nobody can see in the dialog (RULES.md #11).
 eq("C7e a section no card names still reaches the file, last",
    C["extra"][-1], "brandnew")
-eq("C7f and every section is still in it", len(C["extra"]), 11)
+eq("C7f and every section is still in it", len(C["extra"]), 9)
 eq("C7g the map puts each section on the card it is read on", C["cards"],
    ["inputs=c1", "cogs=c1", "waterfall=c2", "minrun=c2",
-    "channels=c3", "margins=c3", "brandnew=other"])
+    "channels=c3", "standard=c3", "brandnew=other"])
 
 # the workbook writes real numbers, or not one cell in it can be summed
 cellf = fn_flat("costingXlsxCell")

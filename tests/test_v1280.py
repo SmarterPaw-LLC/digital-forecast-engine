@@ -107,23 +107,20 @@ print("\nB. Three figures were computed inside renderers, and now are not")
 # /!\ A CSV THAT RE-DERIVES WHAT THE CARD SHOWS CAN PRINT A DIFFERENT NUMBER -
 # the v12.38 rule. Each figure is one function; the renderer formats it and the
 # exporter writes it.
+# v12.161 - the sens pair is gone from the page, so it is gone from here;
+# B1d is what keeps it gone.
 for name, renderer in [("costingPerSizeCalc", "costingPerSizeRender"),
-                       ("costingAltCalc", "costingAltRender"),
-                       ("costingSensCalc", "costingSensRender")]:
+                       ("costingAltCalc", "costingAltRender")]:
     eq("B1  one %s" % name, js.count("function " + name + "("), 1)
     ok(name + "(" in fn_flat(renderer), "B1b and %s reads it" % renderer)
     ok(name + "(" in fn_flat("costingExportModel") + fn_flat("costingWriteCsv"), "B1c and so does the CSV")
 
-# and the renderers no longer do the arithmetic themselves
-sens = fn_flat("costingSensRender")
-eq("B2  the strip does no arithmetic of its own", sens.count("1 - ded / 100"), 0)
-per = fn_flat("costingPerSizeRender")
-eq("B2b nor does the per-size line", per.count("/ r.size"), 0)
+eq("B1d  the sensitivity strip is gone, calculator and all",
+   js.count("costingSens"), 0)
 
-# /!\ AND THE SIZE CEILINGS COME OFF THE SAME CALC AS THE CELLS BESIDE THEM.
-sz = fn_flat("costingSensSizeHtml")
-ok("k.sizes" in sz, "B3  the size ceilings read the shared calc")
-eq("B3b and recompute nothing", sz.count("costingLandedCalc("), 0)
+# and the renderers no longer do the arithmetic themselves
+per = fn_flat("costingPerSizeRender")
+eq("B2b the per-size line does no arithmetic of its own", per.count("/ r.size"), 0)
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nC. The exporter's landed-cost line was DEAD, and is gone")
@@ -163,7 +160,6 @@ CORE = (chr(10)).join([
     re.search(r"const COSTING_RUN_UOM_DEFAULT\s*=\s*[^\n]*;", js).group(0),
     re.search(r"const COSTING_LINE_SEED = \[[\s\S]*?\n\];", js).group(0),
     re.search(r"const COSTING_LINE_PRESETS = \{[\s\S]*?\n\};", js).group(0),
-    re.search(r"const COSTING_SENS_MARGINS = \[[^\]]*\];", js).group(0),
     "let _costingLines = null; let _costingLineVals = null;",
     "let _costingLastRows = [];",
     # v12.159 - card 1's `COGS on file` section is built from the product's
@@ -210,7 +206,6 @@ CORE = (chr(10)).join([
     fn_flat("costingAltLabel"),
     fn_flat("costingPerSizeCalc"),
     fn_flat("costingAltCalc"),
-    fn_flat("costingSensCalc"),
     fn_flat("costingLineTip"),
     fn_flat("costingLineOutHtml"),
     fn_flat("costingLineOut"),
@@ -381,9 +376,7 @@ ok(hdr and hdr[0].endswith("2.25 oz"), "E1b and the value column is headed by th
 # costs and the file had no row for one of them before v12.159.
 SECTIONS = ["Inputs", "COGS on file",
             "Cost waterfall ($/unit)", "Per-oz view", "Minimum run",
-            "Every route to market", "Standard cost-out", "Gross margin by price",
-            "Cost ceiling at target GM %",
-            "Max cost ($/unit) by retailer margin"]
+            "Every route to market", "Standard cost-out", "Gross margin by price"]
 pos = []
 for t in SECTIONS:
     hit = [i for i, ln in enumerate(lines)
@@ -429,33 +422,17 @@ near("E8  consumer price per oz (row 33)",
 near("E9  FG per oz (row 34)", float(cell("FG cost ($/oz)") or 0), 0.3156)
 near("E10 minimum run in units (row 72)", float(cell("Minimum run (units)") or 0), 28444)
 
-# /!\ AND THE FOUR MARGINS ARE THE SENSITIVITY STRIP'S OWN CELLS, so the file
-# and the card cannot name different ceilings.
-# v12.159 - /!\ IT IS ONE ROW ACROSS THE MARGINS NOW, which is the strip on
-# screen. It was one row PER margin under a label repeated verbatim four
-# times; the figures are the same cells and only the shape moved.
-_mi = next(i for i, ln in enumerate(lines)
-           if ln.startswith("# Max cost ($/unit) by retailer margin"))
-mhead = next(csvrow(lines[_mi + 1]))
-mvals = next(csvrow(lines[_mi + 2]))
-marg = list(zip(mhead, mvals))
-eq("E11 four retailer-margin cells, across one row", len(marg), 4)
-eq("E11b at the declared margins", [m[0] for m in marg],
-   ["55% retailer", "60% retailer", "65% retailer", "70% retailer"])
-# /!\ AND 55% IS THE WORKBOOK'S OWN ROW 60 - $0.8798 max FG at a 40% target
-# over the 11% selling-cost stack, which is the figure v12.79 section B pins.
-# v12.110 - /!\ THE TARGET IS A GROSS MARGIN TARGET NOW, so that stack is out
-# of the ceiling and the cell reads 1.7955 x (1 - .40) = $1.0773. The sheet's
-# own figure is pinned beside it rather than dropped.
-# /!\ FOUND BY INDEX IS FOUND BY LUCK. 55% was the third cell until v12.85
-# moved the strip to 55 / 60 / 65 / 70, and reading marg[2] then quietly
-# compared the workbook figure against the 65% cell.
-c55 = [m for m in marg if m[0] == "55% retailer"]
-eq("E11c the 55% cell is in the file", len(c55), 1)
-near("E11d and it is the GM ceiling at the workbook's own price (rows 60 / 66)",
-     float(c55[0][1]) if c55 else None, 3.99 * 0.45 * 0.60)
-near("E11d2 while the sheet's own after-deduction ceiling is $0.8798",
-     3.99 * 0.45 * (1 - .11 - .40), 0.8798, 0.0005)
+# v12.161 - /!\ THE STRIP IS GONE AND SO ARE ITS TWO SECTIONS. Jason,
+# 2026-12-16: "this row isn't helpful - please remove from UI". `Max cost` is
+# a COLUMN on every channel row - E12 walks it - and the strip re-derived
+# that one cell at four margins nobody had asked for. A file carrying a block
+# that is not on the page would stop being the page.
+for gone in ("Cost ceiling at target GM %", "Max cost ($/unit) by retailer margin"):
+    eq("E11 %s is out of the file" % gone,
+       len([1 for ln in lines if ln.startswith("# " + gone)]), 0)
+ok("max_cost_at_target" in lines[next(i for i, ln in enumerate(lines)
+       if ln.startswith("# Every route to market")) + 1],
+   "E11b and the ceiling is still readable, as the channel column it always was")
 
 # /!\ THE CARD'S OWN COLUMNS ARE KEPT. The four-column layout has no row for
 # a per-route target, a deduction source, a unit-cost source or a gap list -
@@ -576,7 +553,7 @@ eq("F1c  one CSV writer", js.count("function costingWriteCsv("), 1)
 eq("F1d  one workbook writer", js.count("function costingWriteXlsx("), 1)
 # /!\ ONE RENDERER PER CONCEPT, each with a caller (the v12.79 rule).
 for name in ("costingLineOut", "costingRenderLines", "costingPerSizeRender",
-             "costingAltRender", "costingSensRender", "costingLineFill"):
+             "costingAltRender", "costingLineFill"):
     eq("F2  one %s" % name, js.count("function " + name + "("), 1)
     ok(js.count(name + "(") >= 2, "F2b and something calls it: %s" % name)
 
@@ -593,7 +570,7 @@ eq("G1  the base is resolved once", js.count("function costingBaseOf("), 1)
 ok("'MAP'" in BASE and "'MSRP'" in BASE,
    "G1b and it is MAP first, MSRP as the fallback")
 ok(BASE.index("map") < BASE.index("msrp"), "G1c in that order")
-for _f in ("costingRowCalc", "costingSensCalc"):
+for _f in ("costingRowCalc", "costingLadderPrices"):
     ok("costingBaseOf(" in fn_flat(_f), "G2  %s asks it" % _f)
 # /!\ AND NEITHER RE-SPELLS THE WALK (hard rule #1).
 eq("G2b no second spelling of the fallback",

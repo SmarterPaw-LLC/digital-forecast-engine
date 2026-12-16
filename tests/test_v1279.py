@@ -94,7 +94,6 @@ CORE = (chr(10)).join([
     one_line("COSTING_RUN_UOM_DEFAULT"),
     const_block("COSTING_LINE_SEED", "];"),
     const_block("COSTING_LINE_PRESETS", "};"),
-    one_line("COSTING_SENS_MARGINS"),
     "let _costingLines = null; let _costingLineVals = null;",
     "function costingSaveSoon() { global.SAVES = (global.SAVES || 0) + 1; }",
     "function costingRenderOut() { global.OUTS = (global.OUTS || 0) + 1; }",
@@ -144,11 +143,8 @@ CORE = (chr(10)).join([
     fn_flat("costingLandedRender"),
     fn_flat("costingPerSizeCalc"),
     fn_flat("costingAltCalc"),
-    fn_flat("costingSensCalc"),
     fn_flat("costingPerSizeRender"),
     fn_flat("costingAltRender"),
-    fn_flat("costingSensRender"),
-    fn_flat("costingSensSizeHtml"),
     fn_flat("costingLandedClear"),
 ])
 
@@ -241,7 +237,11 @@ for fid, what in [("cst-size", "product size"), ("cst-size-uom", "its unit"),
 eq("A2  one line table", s.count('id="cst-line-rows"'), 1)
 eq("A2b one per-size line", s.count('id="cst-persize"'), 1)
 eq("A2c one alternate-supplier line", s.count('id="cst-alt-out"'), 1)
-eq("A2d one sensitivity strip", s.count('id="cst-sens"'), 1)
+# v12.161 - Jason, 2026-12-16: "this row isn't helpful - please remove from
+# UI". Max cost is a COLUMN on every channel row; the strip was that column
+# re-derived at four margins nobody had asked for.
+eq("A2d the sensitivity strip is gone", s.count('id="cst-sens"'), 0)
+eq("A2d2 and so is its calculator", js.count("costingSens"), 0)
 
 # /!\ THE THREE FIXED BOXES ARE GONE, not left beside the general card.
 for gone in ('id="cst-fob"', 'id="cst-frt"', 'id="cst-duty"'):
@@ -290,10 +290,7 @@ out.perSize = document.getElementById('cst-persize').textContent;
 // row 73: the KC Treats run
 set({ 'cst-run': %(MOQ_KC)s });
 out.runKc = costingRunUnits();
-// rows 64-67 and 61
 set({ 'cst-run': %(MOQ_LP)s });
-costingSensRender();
-out.sens = document.getElementById('cst-sens').innerHTML;
 console.log(JSON.stringify(out));
 """ % dict(SIZE=SIZE, MSRP=MSRP, MOQ_LP=MOQ_LP, MOQ_KC=MOQ_KC,
            TOLL=TOLL, NIP=NIP, BAG=BAG, DELIV=DELIV))
@@ -331,20 +328,10 @@ near("B7b KC Treats MOQ in bags (row 73)", B["runKc"], MOQ_KC * 16 / SIZE, 1e-6)
 ok("{:,}".format(int(MOQ_LP * 16 / SIZE)) in B["perSize"],
    "B7c and it is on the card", B["perSize"])
 
-# rows 64-67 are the workbook's 45 / 50 / 55 / 60. v12.85 walks the margins
-# Jason named for pet specialty instead - "more like 60-70%" - so the sheet's
-# own formula is checked at every margin the strip DECLARES, and the two the
-# sheet and the strip still share are what ties it back to the sheet.
-SENS = [int(x) for x in
-        js.split("COSTING_SENS_MARGINS = [")[1].split("]")[0].split(",")]
-for m in SENS:
-    want = MSRP * (1 - m / 100) * (1 - TARGET / 100)
-    ok("$%.4f" % want in B["sens"], "B8  max FG at a %d%% retailer margin" % m)
-ok(55 in SENS and 60 in SENS,
-   "B8a and two of the workbook's four are still walked", SENS)
-# /!\ 55% IS THE ROW THE TABLE ITSELF PRICES, so the strip and the Max cost
-# column may never disagree about it.
-near("B8b and the 55% cell IS the table's Max cost",
+# v12.161 - /!\ THE STRIP IS GONE AND THE DERIVATION IT CHECKED IS NOT. The
+# sheet's row 64-67 formula is the Max cost COLUMN, which is where the figure
+# he reads actually lives, so B8 asks the table rather than the strip.
+near("B8  the 55% cell IS the table's Max cost",
      MSRP * (1 - 0.55) * (1 - TARGET / 100), B["maxCost"])
 
 # row 61
@@ -356,8 +343,6 @@ near("B9  max tolling $/oz at target (row 61, on the sheet's ceiling)",
      (MAXFG - FG + TOLL * SIZE) / SIZE, (MAXFG - NIP - BAG - DELIV) / SIZE)
 near("B9a and the same derivation on the app's", (MAXGM - FG + TOLL * SIZE) / SIZE,
      (MAXGM - NIP - BAG - DELIV) / SIZE)
-ok("Tolling up to $%.4f/oz" % ((MAXGM - NIP - BAG - DELIV) / SIZE) in B["sens"],
-   "B9b and the card says so", B["sens"][-240:])
 
 # ══════════════════════════════════════════════════════════════════════
 print("\nC. The 261027 quotation is unchanged, and duty is still on the FOB")
@@ -634,14 +619,13 @@ print("\nH. Census and the UI-text budget")
 eq("H1  one cost engine", js.count("function costingLandedCalc("), 1)
 eq("H1b one UOM registry", js.count("const COSTING_UOM = {"), 1)
 eq("H1c one basis registry", js.count("const COSTING_LINE_BASES = {"), 1)
-eq("H2  the sensitivity margins are declared once",
-   js.count("COSTING_SENS_MARGINS"), 2)
-ok("const COSTING_SENS_MARGINS = [55, 60, 65, 70];" in js,
-   "H2b and they cover what pet specialty takes (Jason, 2026-12-04)")
-eq("H3  the strip is drawn by the table it belongs to",
-   fn_flat("costingRenderOut").count("costingSensRender()"), 1)
+# v12.161 - /!\ THE CONSTANT LEFT WITH ITS LAST READER. A margin list with
+# nothing reading it is the next copy somebody reaches for (the v12.133 rule).
+eq("H2  the sensitivity margins are gone with the strip",
+   js.count("COSTING_SENS_MARGINS"), 0)
+eq("H2b and nothing calls the renderer", js.count("costingSensRender"), 0)
 # /!\ A RENDERER NOTHING CALLS IS A BLANK PANEL node --check CANNOT SEE.
-for f in ("costingSensRender", "costingPerSizeRender", "costingAltRender",
+for f in ("costingPerSizeRender", "costingAltRender",
           "costingRenderLines", "costingLineFill", "costingLinesFill"):
     eq("H3b %s is called somewhere" % f, js.count(f + "(") >= 2, True)
 

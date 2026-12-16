@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.160** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.161** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,102 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.161 - four things leave the Costing page
+
+- **Jason, 2026-12-16:** *"i don't have a way to create a new catalog"* /
+  *"and i can't clear a catalog from view once it's loaded"* /
+  *"this row isn't helpful - please remove from UI"* / *"the FG says from the
+  landed cost below. the landed cost is empty - this helper text is
+  incorrect. the FG cost is coming from the unit cost table"* / *"setting a
+  landed cost is still not setting the fob cost"*
+
+### /!\ "CLEAR" WAS THE ACT HE WANTED, UNDER A WORD HE COULD NOT FIND
+
+Driven in the live page **before** changing anything: the button already
+emptied the strip AND closed the open catalog, which is exactly "start
+another one". Both of his first two sentences are that one control.
+
+    was:  [+ Add product][💾 Save][↺ Clear]
+    is:   [🆕 New][+ Add product][💾 Save]
+
+- /!\ **ONE DOOR, NOT A SECOND BUTTON BESIDE IT.** A `New` added next to
+  `Clear` would be two controls doing one thing (hard rule #1). Renamed,
+  re-tooltipped, and moved to the front, which is the order the strip is
+  used in.
+- The confirm is unchanged: it asks only when the set is **unsaved**.
+
+### /!\ THE FG BOX NAMED THE ONE FIELD THAT WAS EMPTY
+
+`↙ from the landed cost below` has been under that box since v12.77, and
+v12.160 put a line literally called `Landed` in the stack - so on his
+SP-0689, whose COGS `Landed` is blank, the sentence pointed at an empty box
+while the figure came from the cost lines. It reads **`↙ from the unit
+cost below`**, which is card 2's own name (rule 3a). v12.160's own
+Still-open list, closed.
+
+### /!\ AND THE COGS EDIT WAS A PAINT BEHIND
+
+`costingCogsEdit` redrew the COGS grid and the channel table and **not the
+line table between them**, so typing a landed cost saved it and v12.160's
+`Landed` row did not appear until something else repainted card 2. That is
+*"setting a landed cost is still not setting the fob cost"*: the figure was
+stored and the stack that reads it was stale. `costingRenderLines()` +
+`costingLandedApply()` now run on the save.
+
+### Two rows leave card 3's footer
+
+| | why |
+|---|---|
+| `N routes not on this product · add all N back` | the **same count and the same act** as `+ Add channel (N)` above the table - two doors to one thing. The button keeps the count; its tooltip keeps the names. |
+| `Max cost by retailer margin · <route> at N%` | `Max cost` is already a **column on every channel row**. The strip re-derived that one cell at four margins nobody asked for. |
+
+- /!\ **AND THE CALCULATOR LEFT WITH ITS LAST READER.** `costingSensCalc`,
+  `costingSensRender`, `costingSensSizeHtml` and `COSTING_SENS_MARGINS` are
+  deleted, and with them the export's `ceiling` and `margins` sections - a
+  file carrying a block that is not on the page would stop being the page.
+- /!\ **THE FIRST SPLICE TOOK TWO FUNCTIONS THAT STAY.**
+  `costingPerSizeRender` and `costingAltRender` sit BETWEEN `costingSensCalc`
+  and `costingSensRender`, so one span from the first to `costingLandedClear`
+  removed both. **`node --check` was clean** and the card threw
+  `ReferenceError: costingPerSizeRender` on its first paint - RULES.md #24
+  from the other direction, caught by driving the page. Two spans now, each
+  ending at the next function that stays.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **Driven in the live page**: the chip at `v12.161 · 2026-12-16`; the
+  strip's buttons in the order `🆕 New / + Add product / 💾
+  Save`; a catalog loaded at `2 products · Feline Good 2027` with its
+  chip lit, then the button clicked - `empty`, `No products on it yet.`,
+  **the chip unlit**, the open name cleared and the button **disabled**.
+- **His own FG case driven**: COGS `Landed` **empty**, three cost lines
+  typed, the box reading `0.6500` over **`↙ from the unit cost below`**.
+- **And the footer**: a route removed leaving the line **empty** while the
+  button reads `+ Add channel (1)` and carries
+  `Not costed for this product: Pet specialty retail.` on hover.
+- Console clean but for the pane's 401s and v12.159's S3 refusals.
+
+### Still open
+- /!\ **THE EXPORT IS STILL NOT THE PAGE.** Jason, 2026-12-16: *"this export
+  is still not even close to what i want... the gross margin by channel looks
+  nothing like the app, and loads in rows that aren't even needed."* Read out
+  of his own workbook: the channel table is on a **separate sheet** under its
+  twenty **storage keys** (`retailer_pct_target`), the cost lines are in the
+  file **twice** (once in `Inputs`, once in the waterfall), `COGS on file` is
+  a sheet with **no data row**, `Minimum run` is a section of two empty rows,
+  `Standard cost-out` is nine rows of zeros, and three lines of prose sit
+  under a duplicated title. **v12.162.**
+- /!\ **AND HE WANTS SCENARIOS.** *"cost scenarios A, B, C, ...N ... tabs
+  above the 'product & cost' section ... set a scenario as default ... export
+  all scenarios or only the default ... one scenario should map to one
+  tab/sheet - no sprawl across sheets."* That last clause settles the export
+  layout: **one page, one sheet.**
+- /!\ **THE SHARED TICK IS NOT UNDERSTOOD.** *"i do not understand the shared
+  setting. if it saves to the product card, it should be all or nothing."*
+- /!\ **AND THE GREY PLACEHOLDERS READ AS VALUES.** *"i don't like the
+  grayed out helper text, it makes it look filled."* `Amz COGS` / `DTC COGS`
+  / `Chewy COGS` carry their derived figure as a placeholder (v12.133).
+- Everything on the v12.160 list.
 ## v12.160 - the established landed cost is a line in the stack
 
 - **Jason, 2026-12-16:** *"if a landed cost is set it should be added as a
