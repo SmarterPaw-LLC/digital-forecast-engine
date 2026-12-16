@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.163** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.164** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,61 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.164 - an empty box looks empty
+
+- **Jason, 2026-12-16:** *"i don't like the grayed out helper text, it makes
+  it look filled."*
+
+Two kinds of grey figure were sitting INSIDE a box on the Costing page.
+
+### /!\ EIGHT OF THEM WERE EXAMPLES
+
+`3.99`, `3.49`, `0.71`, `2.25`, `50`, `0.063488`, `4000`, `4.19`. A grey
+`3.99` in a money box is indistinguishable from a typed `3.99` at a glance,
+and **every one of those boxes already carries a hint line under it** saying
+what the figure is. The examples are deleted; nothing was moved anywhere.
+
+- /!\ **A NAME IS AN EXAMPLE TOO.** `Alternate supplier` read `KC Treats`,
+  which looks like a supplier already named. It reads `supplier name`.
+
+### /!\ AND THREE WERE REAL FIGURES IN THE WRONG PLACE
+
+`Amz COGS` / `DTC COGS` / `Chewy COGS` are derived from the blocks, and
+v12.133 put the derived figure in as the **placeholder** so that clearing the
+box could mean *go back to derived*. The mechanism is right and the place was
+wrong: the one state this grid has to show - *nobody has overridden this* -
+read as *somebody typed it*.
+
+    was:   AMZ COGS ƒ   [ 1.1000 ]        <- grey, inside the box
+    is:    AMZ COGS ƒ   [        ]
+                        ƒ 1.1000          <- under it
+
+- /!\ **IT KEEPS THE LABEL'S OWN GLYPH.** The heading already carries `ƒ` for
+  a derived total, so the line under it says the same thing the same way
+  rather than coining a second mark for one concept (rule #7).
+- /!\ **AND AN OVERRIDDEN TOTAL HAS NO LINE AT ALL**, because there is no
+  derived figure in effect on it. Typed and derived are now two different
+  pictures rather than the same one.
+- Clearing the box still means *go back to derived* - `costingCogsEdit` is
+  untouched.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **Driven in the live page** on a product carrying a landed cost and nothing
+  else: every box on cards 1 and 2 reading a **real value or nothing**, with
+  `placeholder` empty on all eight; the three totals at `value ''` over
+  `ƒ 1.1000`; `landed_cost` showing `1.1` in the box with **no line**, because
+  it is a block and not a total; and an overridden `Amz COGS` at `9.99` with
+  **no line** under it.
+- **And it was looked at**, not only measured.
+
+### Still open
+- /!\ **THIRTY-NINE NUMERIC PLACEHOLDERS ARE LEFT ELSEWHERE IN THE APP.** Most
+  are `0.00` format hints, and a few - Inventory Planning's `60` / `14` / `90`
+  - are DOCUMENTED DEFAULTS whose tooltip says *"Blank = 60"*, which is a
+  different thing and honest. Jason named the Costing page; the rest is not
+  ridden in behind it (the v12.55 rule).
+- Everything on the v12.163 list.
 ## v12.163 - cost scenarios A..N, as tabs above card 1
 
 - **Jason, 2026-12-16:** *"i also need a way to do cost scenarios A, B, C,
