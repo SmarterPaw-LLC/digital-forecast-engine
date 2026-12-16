@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.169** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.170** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,62 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.170 - the product on the card is marked on the catalog strip
+
+- **Jason, 2026-12-16:** *"the product selected should be hilighted green in
+  the catalog (the same green as the active catalog)"*
+
+Nine chips, one of them loaded into the card below, and nothing on the strip
+said which.
+
+      was:  [SP-0687 - Feline Good 5 Oz Catnip Bubbles x][SP-0686 - ... x]
+      is:   [● SP-0687 - Feline Good 5 Oz Catnip Bubbles x][SP-0686 - ... x]
+            SAVED  [● Feline Good 2027 · 9][↻][✎][✕]
+
+### /!\ THE GREEN IS THE OPEN CATALOG'S OWN
+
+He named it, and it is one line below on the same strip:
+`var(--sp-green)` behind `#fff` at weight 700 with a leading `●` - read off
+`costingCatSavedRender` rather than picked again, so a strip whose two rows
+both mean *this is the one in view* cannot drift into two greens (rule #7).
+Measured: `rgb(58,125,44)` / `rgb(255,255,255)` / `700` on both.
+
+- **The `×` keeps `var(--surface2)`**, exactly as the saved chip's three
+  action buttons do when it is the open one. The mark is on the chip, not on
+  the act beside it.
+- **And the tooltip stops offering what already happened** - *"This product
+  is on the card below"* where an unmarked chip says *"Load this product into
+  the card below"*.
+
+### /!\ THE CHIPS ARE PAINTED ON THEIR OWN
+
+`costingOnProduct` repaints the photo, the COGS grid and the scenario strip;
+the catalog strip was not among them, so the mark would have stood on
+whichever product happened to be loaded when the strip was last drawn.
+
+Calling `costingCatRender` there would have fixed the mark and **wiped the
+add box**: `costingCatAddRender` rebuilds that input and SEEDS it from the
+current product, so a half-typed name would vanish every time somebody
+clicked a chip. `costingCatChipsRender` is the chip loop alone, read by the
+full render and by the product change. Driven: `half typed name` still in
+the box after the product moved.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **Driven in the live page** on a four-product catalog: `SP-0687` loaded
+  marking **chip 1 only**, at the saved chip's exact three values; switching
+  to `SP-0681` through `costingOnProduct` **alone** moving the mark to chip 3
+  with no `costingCatRender` call; clearing the product leaving **none**
+  marked; and all four `×` buttons still on `rgb(28,36,20)`.
+- **And it was looked at** - the marked chip and the open catalog reading as
+  one pair.
+
+### Still open
+- /!\ **A PRODUCT NOT ON THE CATALOG IS STILL UNMARKED, WHICH IS CORRECT AND
+  SILENT.** Costing something off-catalog leaves every chip dark and nothing
+  says the card is on a product the strip does not carry. The add box's
+  `N not on it` is the nearest thing.
+- Everything on the v12.169 list.
 ## v12.169 - a cell with no BOM line says why it has none
 
 - **Jason, 2026-12-16**, over a bundle row: *"why is the BOM not summing the
