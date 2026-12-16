@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.168** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.169** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,63 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.169 - a cell with no BOM line says why it has none
+
+- **Jason, 2026-12-16**, over a bundle row: *"why is the BOM not summing the
+  fulfill costs AMZ, CHwy, and others?"*
+
+**Because a bundle ships as ONE unit**, so Amazon charges one fee for the
+bundle rather than one per component - v10.44 / v10.48, which he flagged -
+and `bundleCogsFromBom` returns null on those four fields rather than summing
+them. The arithmetic is right. **The cell said nothing.**
+
+| of the eight building blocks | |
+|---|---|
+| summed from the BOM | `landed_cost`, `overhead_dtc`, `fulfillment_dtc`, `production_labor` |
+| **flat per bundle** | `fulfillment_amazon`, `fulfillment_chewy`, `fulfillment_walmart`, `shipping_cost` |
+
+So his row carried four cells reading `BOM: …` and four reading a bare `—`
+beside them. **A blank next to four explained neighbours reads as a roll-up
+that failed** (RULES.md #11) - and the three `$0.00 (partial)` cells beside
+them are what a failed roll-up actually looks like, one column over.
+
+      was:   $2.58          —              —
+             BOM: $2.58 ✓
+      is:    $2.58          —              —
+             BOM: $2.58 ✓   flat per bundle  flat per bundle
+
+- **`flat per bundle` is the file's own words for it**, lifted off
+  `COGS_FLAT_PER_BUNDLE` rather than coined at the cell (rule #9). Three
+  words in the slot the BOM line uses, at the same 9px.
+- **And the tooltip carries the derivation** - *"charged once for the bundle,
+  not summed from its components"* - which is what the note is short for.
+- /!\ **IT IS DRAWN ONLY ON A BUNDLE.** On a single product nothing on the
+  row is BOM-summed, so there is no neighbour for the blank to be read
+  against and the note would be noise on 500 rows.
+
+### /!\ AND THE THREE `(partial)` CELLS ARE WORKING
+
+`fulfillment_dtc`, `overhead_dtc` and `production_labor` ARE summed, and read
+`$0.00 (partial)` because **no component carries a figure** for them. That is
+the gap stating itself, unchanged by this release.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **Driven in the live page** on a 2-pack bundle of one component: the bundle
+  row at **4 BOM lines and 4 flat notes**, the component row at **0 and 0**;
+  each note's cell carrying the tooltip naming its own field
+  (`fulfillment amazon` / `chewy` / `walmart` / `shipping cost`).
+- **And it was looked at**: `$2.58 / BOM: $2.58 ✓` beside `— / flat per
+  bundle`, `— / flat per bundle`, `$0.10 / flat per bundle`.
+- Nothing was summed that was not summed before: the four BOM fields and the
+  four flat fields are unchanged, and `bundleCogsFromBom` is untouched.
+
+### Still open
+- /!\ **THE NOTE OVERFLOWS A 90px CELL** on the narrow columns, which is what
+  made the three `(partial)` labels look like they sat under the wrong
+  headings in his screenshot. Pre-existing - `BOM: $0.00 (partial)` is wider
+  still.
+- Everything on the v12.168 list.
 ## v12.168 - a cost line can be forgotten from the chip that offers it
 
 - **Jason, 2026-12-16**, over the add strip: *"how do i remove unit cost
