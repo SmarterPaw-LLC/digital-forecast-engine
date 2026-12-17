@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.171** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.172** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,78 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.172 - a catalog export is the summary AND a sheet per product
+
+- **Jason, 2026-12-17**, over a two-sheet workbook: *"when i export a
+  catalog, it should export a summary page and then each sheet should be a
+  product"*
+
+### /!\ v12.166 BUILT THE WALK AND HUNG IT OFF THE WRONG RADIO
+
+`Catalog, every scenario` writes exactly what he describes - and it is drawn
+**only where a product carries a second scenario**. His Feline Good 2027 is
+nine products at one scenario each, so that radio was never offered and the
+only catalog option wrote the two summary tables and stopped.
+
+      was:  [Products][GM by product and route]
+      is:   [Products][GM by product and route]
+            [Feline Good 5 Oz Catnip - A][Feline Good 4 Oz Catnip - A]
+            [Feline Good Paper Cat Tu - A]
+
+- **`Catalog` itemises now**, each product at its **default** scenario, and
+  the radio says how many pages that is.
+- **`Catalog, every scenario` is what it says**: the same pages with every
+  scenario's sheet instead of one. It is drawn exactly when the two differ -
+  `catScen.length > catDef.length` - where the old guard compared against
+  `mids.length - 1` and so was true on every catalog that had any products at
+  all (RULES.md #10, from the wrong side).
+
+### /!\ ONE WALK, TWO QUESTIONS
+
+`costingCatScenModels(defOnly)` is the one walker, because it is the
+expensive half - it drives the card through every product on the strip and
+puts it back in a `finally`. A second walk would be a second answer to what a
+catalog's pages are (hard rule #1).
+
+- /!\ **THE DEFAULT IS THE DEFAULT**, not whichever scenario is first.
+  `costingScenDefault` is the one place that decides (v12.163), and a product
+  with none declared has exactly one model to take.
+
+### /!\ AND THE SUBTITLE WAS WRITTEN TWICE
+
+Once in the shell's markup and once in the scope handler, so the line the
+dialog **opened** on and the line a click produced were two different
+sentences - the first carried no page count. `costingExpSub` is the one
+speller. Driven: `… · 3 pages` on open, `… · 4 pages` after switching.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- /!\ **THE WORKBOOK WAS READ BACK OUT OF ITS OWN BUFFER**, 18,709 bytes:
+
+| sheet | rows | FG |
+|---|---|---|
+| `Products` | 4 | |
+| `GM by product and route` | 22 | |
+| `Feline Good 5 Oz Catnip - A` | 63 | **1.44** |
+| `Feline Good 4 Oz Catnip - A` | 63 | **1.16** |
+| `Feline Good Paper Cat Tu - A` | 63 | **4.39** |
+
+  **Three distinct figures against the three landed costs** - three products,
+  not one product three times - and each page's banner naming its own.
+- **The dialog driven**: `Catalog (Feline Good 2027 · 3 products · 3 pages)`
+  with **no** fourth radio on a one-scenario catalog; and with a second
+  scenario on SP-0686, `Catalog, every scenario (4 pages)` coming back while
+  `Catalog` stays at 3.
+- **And the card came back on `SP-0687`**, the product it started on.
+- /!\ **THE FIRST DRIVE READ `New product - A 2` / `A 3`** - the fixture was
+  seeded in one call and exported in the next, and `costingOnProduct` writes
+  the URL param, whose re-init 401s and empties `allProducts`. The v12.163
+  trap; driven in one execution after that.
+
+### Still open
+- /!\ **A CATALOG'S PAGES ARE STILL CAPPED AT 40** (v12.166), and the cap now
+  bites `Catalog` as well as `Catalog, every scenario`.
+- Everything on the v12.171 list.
 ## v12.171 - the ladder's reference rung is full retail
 
 - **Jason, 2026-12-16**, over `$3.99 MAP` on the first row of GROSS MARGIN BY
