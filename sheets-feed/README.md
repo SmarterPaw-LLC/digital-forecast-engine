@@ -15,6 +15,7 @@ is one copy of each query:
 | Amazon | `query_amazon_breakeven_acos.sql` |
 | Chewy | `query_chewy_breakeven_acos.sql` |
 | Walmart | `query_walmart_breakeven_acos.sql` |
+| Ads Daily | `query_ads_daily.sql` |
 
 Changing a query is a git push. The Sheet picks it up on the next refresh,
 with no edit here and no second copy to drift.
@@ -40,6 +41,31 @@ with no edit here and no second copy to drift.
 6. Share the Sheet **view-only** with whoever needs it.
 
 A **Break-even -> Refresh now** menu appears on the Sheet for a manual pull.
+
+## The Ads Daily tab
+
+Ad results by item and day across all three channels on one tab, with a
+Channel column. Per Blake, 2026-12-19: one row per item per day, last 90
+days, only days that had spend or sales.
+
+`Date` is a real date column, so 7 / 30 / 60 / 90 day views are the reader's
+own filter rather than four tabs.
+
+- **It is not a `CHANNELS` entry.** That loop writes one tab per channel; this
+  is one tab across all three.
+- **It gets no History tab.** The three channel tabs are a snapshot of today,
+  so history preserves each pull. This tab is already a time series, so
+  appending each pull would duplicate every row once a week.
+- **Account-level spend is not an item and stays out**, which is the Amazon
+  break-even query's own rule. Amazon's `sponsored_brands` and `sponsored_tv`
+  attribute to no ASIN; Walmart's item 1001 is the Sponsored Video and
+  Sponsored Brands bucket. Measured over 90 days that is $8,385 on Amazon and
+  $333 on Walmart, readable only in the app's per-brand and per-campaign
+  roll-ups.
+- **Amazon total sales is weekly**, from `sku_economics`, which is keyed on a
+  Monday `week_start`. There is no daily Amazon sales feed, so the figure sits
+  on the week-start row only, with its date beside it. Repeating it across
+  seven days would sum to seven times the truth.
 
 ## History
 

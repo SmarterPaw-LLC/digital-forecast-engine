@@ -2,6 +2,7 @@
  * SmarterPaw break-even feed -> Google Sheet
  *
  * Writes one tab per channel (Amazon, Chewy, Walmart), one row per item,
+ * plus an "Ads Daily" tab of ad results by item and day across all three,
  * refreshed on a weekly trigger.
  *
  * /!\ THE SQL IS NOT IN THIS FILE. It is fetched from the published repo, so
@@ -22,6 +23,28 @@ const CHANNELS = [
   { tab: 'Amazon',  sql: 'query_amazon_breakeven_acos.sql' },
   { tab: 'Chewy',   sql: 'query_chewy_breakeven_acos.sql' },
   { tab: 'Walmart', sql: 'query_walmart_breakeven_acos.sql' },
+];
+
+/* Ad results by item and day, all three channels on ONE tab with a Channel
+ * column. Per Blake, 2026-12-19.
+ *
+ * /!\ NOT A CHANNELS ENTRY. That loop is one tab per channel; this is one
+ *     tab across all three, so a fourth entry there would write three
+ *     identical daily tabs.
+ *
+ * /!\ AND NO HISTORY TAB. The other three tabs are a snapshot of today, so
+ *     history is what preserves each pull. This tab IS a time series - every
+ *     pull restates the same 90 days - so appending it would duplicate every
+ *     row once a week. */
+const DAILY = { tab: 'Ads Daily', sql: 'query_ads_daily.sql' };
+
+/* Its own lead order, because it is a different shape. Sharing LEAD_COLUMNS
+ * would drag SKU and Product Title to the front of a tab whose first columns
+ * are the ones the request asked to lead with. */
+const DAILY_LEAD = [
+  'Date', 'Channel', 'Item ID', 'SKU', 'Product Title',
+  'Ad Spend', 'Ad Sales retail', 'Ad Units',
+  'Total Sales Week', 'Sales Week Start',
 ];
 
 /* The columns the Sheet leads with, in the order the request asked for them.
@@ -61,6 +84,13 @@ function refreshAll() {
       markTabStale_(ss, ch.tab, e.message);
     }
   });
+
+  try {
+    writeTab_(ss, DAILY.tab, runSql_(token, fetchSql_(DAILY.sql)), DAILY_LEAD);
+  } catch (e) {
+    problems.push(DAILY.tab + ': ' + e.message);
+    markTabStale_(ss, DAILY.tab, e.message);
+  }
 
   if (problems.length) {
     throw new Error('refresh incomplete -> ' + problems.join(' | '));
@@ -131,14 +161,14 @@ function runSql_(token, sql) {
   return rows;
 }
 
-function orderedKeys_(rows) {
+function orderedKeys_(rows, leadList) {
   const present = Object.keys(rows[0]);
-  const lead = LEAD_COLUMNS.filter(function (k) { return present.indexOf(k) > -1; });
+  const lead = (leadList || LEAD_COLUMNS).filter(function (k) { return present.indexOf(k) > -1; });
   const rest = present.filter(function (k) { return lead.indexOf(k) < 0; });
   return lead.concat(rest);
 }
 
-function writeTab_(ss, tab, rows) {
+function writeTab_(ss, tab, rows, leadList) {
   const sh = ss.getSheetByName(tab) || ss.insertSheet(tab);
   /* /!\ clear() DOES NOT REMOVE A FILTER, and createFilter() throws on a
    *     sheet that already has one - so the first run succeeded and every
@@ -156,16 +186,22 @@ function writeTab_(ss, tab, rows) {
     return;
   }
 
-  const keys = orderedKeys_(rows);
+  const keys = orderedKeys_(rows, leadList);
   /* /!\ THE SPAN ACROSS EVERY ROW, NEVER ROW 1's OWN WINDOW. Each item
    *     carries the window ITS data covers, so the first row - whichever
    *     the sort happens to put there - was being printed as if it were
    *     the tab's. Chewy read "to 2026-11-09" off one product while the
    *     feed ran to 2026-12-13. */
+  /* /!\ AND A TAB WITH NO Window COLUMNS SPANS ITS OWN Date. The daily tab
+   *     carries one date per row and no window pair, so reading only the
+   *     window pair printed a bare " to " over 6,500 dated rows. */
+  const hasWindow = ('Window Start' in rows[0]) || ('Window End' in rows[0]);
+  const loKey = hasWindow ? 'Window Start' : 'Date';
+  const hiKey = hasWindow ? 'Window End' : 'Date';
   let wStart = '', wEnd = '';
   rows.forEach(function (r) {
-    const a = r['Window Start'] ? String(r['Window Start']).slice(0, 10) : '';
-    const b = r['Window End'] ? String(r['Window End']).slice(0, 10) : '';
+    const a = r[loKey] ? String(r[loKey]).slice(0, 10) : '';
+    const b = r[hiKey] ? String(r[hiKey]).slice(0, 10) : '';
     if (a && (!wStart || a < wStart)) wStart = a;
     if (b && (!wEnd || b > wEnd)) wEnd = b;
   });
