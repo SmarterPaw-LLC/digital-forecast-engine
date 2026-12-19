@@ -44,7 +44,7 @@ const DAILY = { tab: 'Ads Daily', sql: 'query_ads_daily.sql' };
 const DAILY_LEAD = [
   'Date', 'Channel', 'Item ID', 'SKU', 'Product Title',
   'Ad Spend', 'Ad Sales retail', 'Ad Units',
-  'Total Sales (week of)', 'Sales Week Start',
+  'Total Sales (Amazon week)', 'Sales Week Start', 'Sales Week End',
 ];
 
 /* The columns the Sheet leads with, in the order the request asked for them.

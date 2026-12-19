@@ -51,12 +51,19 @@ days, only days that had spend or sales.
 `Date` is a real date column, so 7 / 30 / 60 / 90 day views are the reader's
 own filter rather than four tabs.
 
-**`Total Sales (week of)` is weekly, and the name says so.** Amazon's only
+**`Total Sales (Amazon week)` is weekly, and the name says so.** Amazon's only
 per-ASIN sales feed is `sku_economics`, which is weekly, so this is the one
-column on the tab that cannot be daily. It carries the week's figure on the
-**Monday row only** and is blank on the other six days and on Chewy and
-Walmart. Repeating it across seven days would make any filtered sum read
-seven times the truth.
+column on the tab that cannot be daily. It carries the week's figure on one
+row per week and is blank on the other six days and on Chewy and Walmart.
+Repeating it across seven days would make any filtered sum read seven times
+the truth.
+
+`Sales Week Start` and `Sales Week End` bracket the period that figure
+covers. **Amazon files a Sunday-Saturday week under the Monday inside it**, so
+the figure sits on the Monday row while the week itself runs Sunday through
+Saturday - a row dated 2026-12-07 carries the week 2026-12-06 .. 2026-12-12.
+Verified 2026-12-19 against daily Sponsored Products spend across six weeks;
+see `FEED_CALENDAR.md` in the repo root for every feed's calendar.
 
 A genuinely daily figure needs Amazon's Sales & Traffic report at day grain,
 one download per day through Business Reports or one call through SP-API.

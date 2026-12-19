@@ -38,6 +38,18 @@ I have to remember to look up is a rule I skip.
 14. **Measure it against the live database before saying it.** If I have not
     measured the cause, say so instead of naming one.
 15. **Every figure carries its explicit date range.** MTD is not 30d rolling.
+15a. **Read `FEED_CALENDAR.md` before writing any query, column label or
+    freshness rule that touches a feed's dates. Never re-derive a feed's week
+    from the data, and never ask Jason again.** Jason, 2026-12-19, after we
+    had circled this several times: *"can you please create some kind of
+    system to remember what dates the reports pull using?"* A stored date is
+    a LABEL and not always the first day of its period — Amazon files a
+    Sunday–Saturday week under the **Monday inside it**, Chewy's `week_start`
+    really is the first day, and eight month-grain feeds store the period
+    **end**. If something there is wrong, fix the registry in
+    `feed_calendar.py` and re-run it, so the answer moves for everybody at
+    once. `python feed_calendar.py` re-checks every claim the database can
+    confirm.
 16. **Jason's business data is never committed** — this repo is served
     publicly.
 
