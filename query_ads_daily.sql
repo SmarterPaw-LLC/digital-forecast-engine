@@ -132,26 +132,7 @@ select
   pr.title                                            as "Product Title",
   s.ad_spend                                          as "Ad Spend",
   s.ad_sales                                          as "Ad Sales retail",
-  s.ad_units                                          as "Ad Units",
-  -- /!\ THE MONDAY KEY IS OURS, NOT AMAZON'S. Amazon ships a Sunday-Saturday
-  -- week; parseSkuEconomics maps its Sunday start forward one day because the
-  -- dashboard keys every weekly feed on a Monday.
-  -- sku_economics.week_start is always a Monday (43,406 rows), and the week
-  -- it stands for runs week_start-1 .. week_start+5. Proved 2026-12-19 against
-  -- amazon_ad_spend daily sponsored_products over six weeks; see
-  -- FEED_CALENDAR.md. So the figure lands on the Monday row and the two
-  -- columns beside it state the REAL period rather than restating the Date.
-  case when s.channel = 'Amazon'
-            and s.date = date_trunc('week', s.date)::date
-       then aw.total_sales_week end                   as "Total Sales (Amazon week)",
-  case when s.channel = 'Amazon'
-            and s.date = date_trunc('week', s.date)::date
-            and aw.total_sales_week is not null
-       then s.date - 1 end                            as "Sales Week Start",
-  case when s.channel = 'Amazon'
-            and s.date = date_trunc('week', s.date)::date
-            and aw.total_sales_week is not null
-       then s.date + 5 end                            as "Sales Week End"
+  s.ad_units                                          as "Ad Units"
 from stacked s
 left join products pr on pr.master_id = s.master_id
 left join amz_week aw

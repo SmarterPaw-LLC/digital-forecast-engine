@@ -51,23 +51,9 @@ days, only days that had spend or sales.
 `Date` is a real date column, so 7 / 30 / 60 / 90 day views are the reader's
 own filter rather than four tabs.
 
-**`Total Sales (Amazon week)` is weekly, and the name says so.** Amazon's only
-per-ASIN sales feed is `sku_economics`, which is weekly, so this is the one
-column on the tab that cannot be daily. It carries the week's figure on one
-row per week and is blank on the other six days and on Chewy and Walmart.
-Repeating it across seven days would make any filtered sum read seven times
-the truth.
-
-`Sales Week Start` and `Sales Week End` bracket the period that figure
-covers. **Amazon files a Sunday-Saturday week under the Monday inside it**, so
-the figure sits on the Monday row while the week itself runs Sunday through
-Saturday - a row dated 2026-12-07 carries the week 2026-12-06 .. 2026-12-12.
-Verified 2026-12-19 against daily Sponsored Products spend across six weeks;
-see `FEED_CALENDAR.md` in the repo root for every feed's calendar.
-
-A genuinely daily figure needs Amazon's Sales & Traffic report at day grain,
-one download per day through Business Reports or one call through SP-API.
-Until then the readable number is weekly TACOS, not daily.
+**Total sales is not on this tab.** Amazon's only per-ASIN sales feed is
+weekly, so a total-sales column here was populated on 6.7% of rows and read
+as broken data. It is the `Amazon Weekly` tab instead - see below.
 
 - **It is not a `CHANNELS` entry.** That loop writes one tab per channel; this
   is one tab across all three.
@@ -147,3 +133,25 @@ moving between them does not meet two spellings of the same measure.
 - **Nothing upstream is automatic.** These queries read what has been uploaded
   to Supabase by hand. A weekly Sheet is only as fresh as the weekly uploads;
   `walmart_sales_weekly` is currently five weeks behind.
+
+## The Amazon Weekly tab
+
+One row per ASIN per week, last 90 days, weeks that sold. Week Start / Week
+End / ASIN / SKU / Product Title / Total Sales / Units Sold / Ad Spend / Ad
+Sales retail / Ad Units / TACOS pct.
+
+**This is the TACOS tab.** Ad spend beside total sales is what says whether
+ads are moving the whole business rather than just attributing to themselves,
+and it needs both numbers at the same grain. Amazon's sales feed is weekly, so
+the week is the grain.
+
+- **Every column is populated on every row**, which is the whole point of it
+  being its own tab. The only blank is TACOS on a week whose net sales went
+  negative from returns.
+- **The week is Sunday-Saturday.** `Week Start` and `Week End` are real dates
+  bracketing it, and the ad spend is summed over exactly those days. See
+  `FEED_CALENDAR.md`.
+- **No ACOS column.** It was null on 68% of rows, and it is Ad Spend over Ad
+  Sales, both of which are on the tab.
+- **No History tab**, for the same reason as Ads Daily: it is already a time
+  series.

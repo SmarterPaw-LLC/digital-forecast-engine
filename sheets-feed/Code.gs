@@ -47,6 +47,17 @@ const DAILY_LEAD = [
   'Total Sales (Amazon week)', 'Sales Week Start', 'Sales Week End',
 ];
 
+// /!\ ONE GRAIN PER TAB. Amazon's per-ASIN sales feed is WEEKLY, so a total
+// sales column on the per-day tab was populated on 6.7% of rows and read as
+// broken data. It is its own tab, where every row carries every column and
+// TACOS is readable in the row. Also not a CHANNELS entry, also no History.
+const WEEKLY = { tab: 'Amazon Weekly', sql: 'query_amazon_weekly.sql' };
+const WEEKLY_LEAD = [
+  'Week Start', 'Week End', 'ASIN', 'SKU', 'Product Title',
+  'Total Sales', 'Units Sold', 'Ad Spend', 'Ad Sales retail', 'Ad Units',
+  'TACOS pct',
+];
+
 /* The columns the Sheet leads with, in the order the request asked for them.
  * Anything else the query returns follows, so a new column in the SQL shows up
  * without an edit here. A name absent from a channel's query is skipped, not
@@ -90,6 +101,12 @@ function refreshAll() {
   } catch (e) {
     problems.push(DAILY.tab + ': ' + e.message);
     markTabStale_(ss, DAILY.tab, e.message);
+  }
+  try {
+    writeTab_(ss, WEEKLY.tab, runSql_(token, fetchSql_(WEEKLY.sql)), WEEKLY_LEAD);
+  } catch (e) {
+    problems.push(WEEKLY.tab + ': ' + e.message);
+    markTabStale_(ss, WEEKLY.tab, e.message);
   }
 
   if (problems.length) {
