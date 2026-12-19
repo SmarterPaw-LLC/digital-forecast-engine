@@ -84,10 +84,10 @@ moving between them does not meet two spellings of the same measure.
   since Blake asked for it.
 - **Break Even ACOS pct** is stated on the **retail** shelf price for Chewy and
   Walmart, because that is the basis their ad dashboards report sales at.
-- **Break Even ACOS pct invoice** is the same margin over the dollar we
-  actually collect as a 1P vendor. The app's own Walmart Break-Even tab shows
-  this basis. Both are here so the Sheet and the app never disagree.
-- Amazon has no invoice column. We are 3P there, so retail **is** our revenue.
+- **There is one break-even ACoS per tab**, on retail. The invoice-basis
+  column was dropped in `3a8f76e`; `Wholesale per Each`, and Chewy's
+  `Net Invoice per Unit`, are what state the dollar we collect.
+- Amazon is 3P, so retail **is** our revenue and the two never diverge there.
 - **Window Start / Window End** are per row, from that item's own data.
 
 ## Known gaps, as of 2026-12-13
