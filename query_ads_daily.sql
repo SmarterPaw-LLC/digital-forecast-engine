@@ -135,7 +135,7 @@ select
   s.ad_units                                          as "Ad Units",
   case when s.channel = 'Amazon'
             and s.date = date_trunc('week', s.date)::date
-       then aw.total_sales_week end                   as "Total Sales Week",
+       then aw.total_sales_week end                   as "Total Sales (week of)",
   case when s.channel = 'Amazon'
             and s.date = date_trunc('week', s.date)::date
             and aw.total_sales_week is not null

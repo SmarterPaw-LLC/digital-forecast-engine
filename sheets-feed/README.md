@@ -51,6 +51,17 @@ days, only days that had spend or sales.
 `Date` is a real date column, so 7 / 30 / 60 / 90 day views are the reader's
 own filter rather than four tabs.
 
+**`Total Sales (week of)` is weekly, and the name says so.** Amazon's only
+per-ASIN sales feed is `sku_economics`, which is weekly, so this is the one
+column on the tab that cannot be daily. It carries the week's figure on the
+**Monday row only** and is blank on the other six days and on Chewy and
+Walmart. Repeating it across seven days would make any filtered sum read
+seven times the truth.
+
+A genuinely daily figure needs Amazon's Sales & Traffic report at day grain,
+one download per day through Business Reports or one call through SP-API.
+Until then the readable number is weekly TACOS, not daily.
+
 - **It is not a `CHANNELS` entry.** That loop writes one tab per channel; this
   is one tab across all three.
 - **It gets no History tab.** The three channel tabs are a snapshot of today,
