@@ -16,9 +16,18 @@ Run it:   python feed_calendar.py            (check the registry against the DB)
 /!\ THE TWO FACTS THAT KEEP BITING
 
 1. A STORED DATE IS A LABEL, NOT NECESSARILY THE FIRST DAY OF THE PERIOD.
-   Amazon files a SUNDAY-SATURDAY week under the MONDAY inside it. So a row
-   reading week_start = 2026-12-07 covers 2026-12-06 .. 2026-12-12, and
+   A row reading week_start = 2026-12-07 covers 2026-12-06 .. 2026-12-12, so
    calling it "week of Dec 7" names a day the week did not start on.
+
+   /!\ AND THAT IS OUR CHOICE, NOT AMAZON'S. Amazon's SKU Economics report
+   is Sunday-Saturday and parseSkuEconomics REFUSES a file whose range is
+   not - but the dashboard keys every weekly feed on a Monday, Chewy and
+   Walmart included, so the importer maps Amazon's Sunday start forward one
+   day. Its own comment records why: ISO 8601 treats Sunday as the LAST day
+   of its week, which filed a Sun-May-3 upload under week_start = Apr 27,
+   a different month from the one the uploader looked in. One consistent
+   Monday key across every feed, at the cost of the key sitting one day
+   INSIDE the Amazon period.
 
 2. "VERIFIED" AND "ASSUMED" ARE DIFFERENT THINGS and the difference is the
    whole point of this file. Chewy ships its own week_end, so its span is a
@@ -57,7 +66,8 @@ CALENDAR = {
     # ---- Amazon weekly: a Sun-Sat week filed under the Monday inside it ---
     'sku_economics': dict(
         col='week_start', grain='week', dow=1, start_off=-1, end_off=5,
-        means='the Monday INSIDE a Sunday-Saturday Amazon week',
+        means='the Monday INSIDE a Sunday-Saturday Amazon week - OUR key, '
+              'mapped forward one day from Amazon\'s Sunday start',
         proof='VERIFIED 2026-12-19. Jason: "the sku economics has always been '
               'sun-sat". Proved against amazon_ad_spend daily sponsored_products '
               'over the 6 most recent weeks: the Sun-before..Sat window matches '
@@ -384,10 +394,14 @@ def emit_md():
     out.append('remember what dates the reports pull using? you keep running into')
     out.append('this over and over"*\n')
     out.append('## /!\\ A STORED DATE IS A LABEL, NOT ALWAYS THE FIRST DAY\n')
-    out.append('Amazon files a **Sunday-Saturday** week under the **Monday inside**')
-    out.append('it. A row reading `week_start = 2026-12-07` covers **2026-12-06 ..')
+    out.append('A row reading `week_start = 2026-12-07` covers **2026-12-06 ..')
     out.append('2026-12-12**, so "week of Dec 7" names a day the week did not start')
     out.append('on. Chewy is different: its `week_start` really is the first day.\n')
+    out.append('**That Monday is our convention, not Amazon\'s.** Amazon ships a')
+    out.append('Sunday-Saturday week and `parseSkuEconomics` refuses a file whose')
+    out.append('range is not - but the dashboard keys every weekly feed on a Monday,')
+    out.append('so the importer maps the Sunday start forward one day. ISO 8601 would')
+    out.append('map it six days BACK, which filed a Sun-May-3 upload under Apr 27.\n')
     out.append('`Period` below is relative to the stored date: `-1 .. +5` means the')
     out.append('period runs from one day before through five days after.\n')
     out.append('| Feed | Column | Grain | Lands on | Period | What the date means |')

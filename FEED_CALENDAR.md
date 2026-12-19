@@ -9,10 +9,15 @@ this over and over"*
 
 ## /!\ A STORED DATE IS A LABEL, NOT ALWAYS THE FIRST DAY
 
-Amazon files a **Sunday-Saturday** week under the **Monday inside**
-it. A row reading `week_start = 2026-12-07` covers **2026-12-06 ..
+A row reading `week_start = 2026-12-07` covers **2026-12-06 ..
 2026-12-12**, so "week of Dec 7" names a day the week did not start
 on. Chewy is different: its `week_start` really is the first day.
+
+**That Monday is our convention, not Amazon's.** Amazon ships a
+Sunday-Saturday week and `parseSkuEconomics` refuses a file whose
+range is not - but the dashboard keys every weekly feed on a Monday,
+so the importer maps the Sunday start forward one day. ISO 8601 would
+map it six days BACK, which filed a Sun-May-3 upload under Apr 27.
 
 `Period` below is relative to the stored date: `-1 .. +5` means the
 period runs from one day before through five days after.
@@ -39,7 +44,7 @@ period runs from one day before through five days after.
 | `fba_shipments` | `created_date` | event | - | that day | the day the shipment was created |
 | `sales_weekly` | `week_start` | week | Mon | -1 .. +5 | the Monday INSIDE a Sunday-Saturday Amazon week |
 | `shopify_sales_daily` | `day` | day | - | that day | the day of the order |
-| `sku_economics` | `week_start` | week | Mon | -1 .. +5 | the Monday INSIDE a Sunday-Saturday Amazon week |
+| `sku_economics` | `week_start` | week | Mon | -1 .. +5 | the Monday INSIDE a Sunday-Saturday Amazon week - OUR key, mapped forward one day from Amazon's Sunday start |
 | `sku_economics_eu` | `week_start` | week | Mon | -1 .. +5 | the Monday INSIDE a Sunday-Saturday Amazon week |
 | `walmart_ad_campaign` | `reporting_date` | month | - | ends ON that date | the LAST day of the reporting month. /!\ start_date and end_date beside it are the CAMPAIGN FLIGHT, not the report period |
 | `walmart_ad_campaign_daily` | `date` | day | - | that day | the day the spend occurred |
