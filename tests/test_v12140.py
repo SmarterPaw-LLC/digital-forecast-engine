@@ -124,9 +124,12 @@ for f in NEW:
 # anchor on the way in (`downloadSalesGridCSV` wrote its own Blob with no
 # BOM). Counting callers would have gone red on the release that reduced the
 # anchors.
-_NAMED = sorted(NEW) + ['downloadChartGridCSV']
-eq('A4 /!\\ every caller of the one writer is a NAMED exporter - a fourth '
-   'caller is fine, a fourth hand-rolled anchor is not',
+# v12.173 - downloadFeedStatusCSV is the fifth caller of the one writer.
+# A fifth caller is fine; a fifth hand-rolled anchor is not, which is
+# what A4 and A4b below actually test.
+_NAMED = sorted(NEW) + ['downloadChartGridCSV', 'downloadFeedStatusCSV']
+eq('A4 /!\\ every caller of the one writer is a NAMED exporter - a fifth '
+   'caller is fine, a fifth hand-rolled anchor is not',
    sorted(f for f in _NAMED if 'exportSimpleCsv({' in fn(f)), sorted(_NAMED))
 eq('A4a ...and there is no caller the census has not got',
    js.count('exportSimpleCsv({'), len(_NAMED))
@@ -191,21 +194,24 @@ RUNS = re.findall(r"^\s*'([a-z0-9/-]+)':[^\n]*run:", REG, re.M)
 # count was taken by hand instead of off the file. It is read here now, so
 # the two cannot drift again, and the list is NAMED rather than counted: a
 # gap closed quietly in the wrong place would otherwise keep the total right.
-eq('C2 /!\\ TEN GAPS LEFT. This is the count that has to fall release by '
-   'release', len(GAPS), 10)
+# v12.173 - AND IT FELL. data/uploads was the Feed Status section's own
+# view; it now runs downloadFeedStatusCSV. 10 -> 9. Bumped, never
+# loosened to a <=: the point is that closing one is a decision.
+eq('C2 /!\\ NINE GAPS LEFT. This is the count that has to fall release '
+   'by release', len(GAPS), 9)
 # v12.147 - the Walmart Break-Even tab is a NEW view that shipped WITH its
 # exporter, so it joins RUNS and the total without touching the gap list.
 # 37 -> 38 and 47 -> 48, bumped rather than loosened: a >= here would stop
 # catching a view that arrives with no exporter at all, which is the whole
 # reason this registry exists.
-eq('C2b and 38 views run a real exporter', len(RUNS), 38)
+eq('C2b and 39 views run a real exporter', len(RUNS), 39)
 eq('C2c every one of the 48 views is one or the other', len(GAPS) + len(RUNS), 48)
 # /!\ AND THE GAP LIST DID NOT MOVE. A new view that shipped exportable must
 # not quietly change the number still owed one - C2d names them, and this is
 # the count beside it.
-eq('C2c2 the ten gaps are untouched by it', len(GAPS), 10)
-eq('C2d /!\\ AND THESE ARE THE TEN STILL OWED AN EXPORTER, by name', GAPS,
-   ['data/uploads', 'digital-sales/grid', 'digital-sales/reports',
+eq('C2c2 the nine gaps are untouched by it', len(GAPS), 9)
+eq('C2d /!\\ AND THESE ARE THE NINE STILL OWED AN EXPORTER, by name', GAPS,
+   ['digital-sales/grid', 'digital-sales/reports',
     'pnl/amazon/ads/uploads', 'pnl/amazon/diagnostics',
     'pnl/amazon/opportunities', 'pnl/pricing/chewy', 'pnl/pricing/existing',
     'pnl/pricing/new', 'settings'])

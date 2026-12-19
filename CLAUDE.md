@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.172** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.173** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,132 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.173 - the feeds that need feeding are a table, and it names the ones the Sheet reads
+
+- **Jason, 2026-12-19:** *"i need a section in the forecast app where i can re
+  pull the report and see what feeds need updated"*
+- then: *"i want it clear the feeds that need updating for the sheet pull"*
+
+### /!\ THE SECTION ALREADY EXISTED, AND I NEARLY BUILT A SECOND ONE
+
+`#up-attention` has carried a "N feeds need feeding" chip strip since v11.81,
+off `uploadFreshDays` / `uploadDataThru`. A Feed Status tab beside it would
+have been the design-pattern rule broken by the release that quotes it, so
+the box is **upgraded in place**.
+
+      was:  [Chewy Sales Actuals 20 days late][Amazon Ads 19 days late]
+      is:   WARN 4 feeds need feeding . 2 of them feed the Sheet  [Re-check][CSV]
+            FEED                     DATA THRU    LATE  LATE AFTER  SHEET TAB
+            Chewy - Weekly Sales     2026-11-29    20d      7d        -
+            Amazon Ads - Unified     2026-11-30    19d     10d      Amazon, Ads Daily
+
+- /!\ **A CURRENT FEED IS DRAWN NOW, WHERE THE CHIPS DROPPED IT.** A section
+  whose job is *what needs updating* has to be able to say *nothing does*, and
+  a box that hides itself cannot host the re-check button he asked for. The
+  resting look is green; orange stays the LATE colour (rule #2).
+- /!\ **AND STILL NO SECOND OPINION ABOUT LATE.** The same three functions
+  decide, so a row and the group it points at cannot disagree (the v11.81
+  rule, unchanged).
+
+### /!\ `SHEET_FEEDS` IS READ OFF THE FOUR QUERIES, NOT OFF MEMORY
+
+A stale feed on that list is a stale COLUMN in a Google Sheet somebody
+outside the company reads, which is a different cost from a stale tab in
+here. The cell **names the tabs** - `Amazon, Ads Daily` - because *"feeds the
+Sheet"* and *"feeds the Amazon tab and Ads Daily"* are different facts and
+the second is the one that says what goes stale.
+
+### /!\ AND THE FIRST CUT LEFT `upAttentionWorstPerRow` WITH NO CALLER
+
+I inlined the group dedupe into the renderer, which is a second copy of a
+decision that already had a function (the v12.161 rule). Folding back turned
+up a **real defect in the shipped one**: its test was
+`cur.state === it.state && age >` plus a never-beats-all clause, so `late`
+against `current` matched **neither** branch and arrival order decided - a
+row with one late feed and one current feed could render current. It ranks
+now. **Its existing caller's answer is identical**, because that caller has
+only ever passed late and never.
+
+### /!\ `sales_weekly` WAS IN NO REGISTRY AT ALL
+
+12,508 rows, written by `parseSkuEconomics` alongside `sku_economics`, and
+absent from `UH_SOURCES` - so no Upload History row and no coverage rail.
+Registered.
+
+- /!\ **AND I OVERSTATED IT TO JASON FIRST.** I said it was invisible to the
+  attention banner too. It is not: the banner discovers feeds through
+  `DZ_RECENT_SOURCES`, which is dz-to-one-table, and `sales_weekly` shares
+  both its uploader and its group with `sku_economics`, so the group row
+  already covered it. The History and coverage gap is real; the banner gap
+  was not.
+
+### /!\ AND THE GLOBAL `td { text-align: right }` BIT A THIRD SURFACE
+
+Line 290, which the file already carries two comments about. Every feed name
+rendered hard against the right edge under a left-aligned header. Found by
+**looking at it**, not by measuring it.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**, every free name
+  in the new code confirmed module-scope (RULES #24).
+- **Driven in the live page** against a stubbed `getSB` seeded with the real
+  measured dates: 16 rows, 4 late, header
+  `4 feeds need feeding . 2 of them feed the Sheet`, and the Sheet cell
+  naming `Amazon, Ads Daily` / `Chewy, Ads Daily`.
+- **The resting state driven too**: every feed current reading
+  `every feed current . 16 checked`, the green class on, **0** late rows, and
+  **both buttons still there** - which is the whole reason the box no longer
+  hides.
+- **The CSV driven against a stubbed writer**: 7 columns, 16 rows, the 4 late
+  ones carrying their tabs as `Amazon + Ads Daily`, and **no** spurious alert.
+- **And it was looked at.** Console clean.
+
+### Still open
+- /!\ **A MONTHLY FEED READS `Data thru 2026-12-31`**, a date in the future,
+  because a month's period end is its last day. Correct for *"the December
+  report"* and odd in a freshness column. Pre-existing in `uploadDataThru`,
+  newly VISIBLE because current rows are drawn now.
+- /!\ **AND `walmart_sales_weekly` HAS NO `Data thru` AT ALL.** Its dateField
+  is the fiscal week code `202650`, which cannot say when its own data stops
+  (the v11.47 fallback), so the cell is a dash that does not name its reason.
+- /!\ **THE UPLOAD DATE IS NOT A COLUMN.** The table answers *how far does
+  the data reach*; *when did you last run the pull* is the other half, and it
+  needs a second read per feed. `feed_freshness.py` reports both.
+- /!\ **AND `walmart_cost_per_each` IS READ BY THE WALMART QUERY AND NAMED
+  NOWHERE.** The C4 guard turned it up. It carries no `uploaded_at`, so it
+  can never be behind and a row for it would be a permanent dash - it is the
+  33-row manual ledger, not a feed anybody re-pulls. Excluded by name rather
+  than by silence.
+- /!\ **v12.151 ONWARD ARE STILL OWED** suites of their own.
+- Everything on the v12.172 list.
+
+### The suite
+`tests/test_v12173.py`, **65 assertions**. C re-derives `SHEET_FEEDS` from the
+four `.sql` files' own FROM/JOIN lists rather than trusting the literal, so a
+feed that joins a query without joining the list fails the build - which is
+the one drift that would go stale in a Sheet read outside the company. D
+**drives** `upAttentionWorstPerRow` in node over both arrival orders, which is
+the only way the late-vs-current defect shows.
+
+- /!\ **AND THREE OF ITS OWN ASSERTIONS WERE WRONG FIRST.** The CTE regex read
+  `wmt` as a table; SQL prose carrying the words *"from the"* read `the`,
+  `amazon` and `v1` as tables; and `[^}]*` over an `EXPORT_VIEWS` entry stopped
+  inside the emoji escape `\u{1f4e5}`. A guard that fails on correct code is
+  the same cost as one that passes on broken code.
+
+### Counts this release moved, bumped rather than loosened
+| suite | was | is |
+|---|---|---|
+| `test_v1175` A7 sources registered | 23 | **24** |
+| `test_v1175` E6 week-end offsets declared | 3 | **4** |
+| `test_v12140` C2 / C2c2 views owed an exporter | 10 | **9** |
+| `test_v12140` C2b views running one | 38 | **39** |
+| `test_v12140` A4a callers of the one writer | 4 | **5** |
+
+- /!\ **AND `test_v1086` / `test_v1100` / `test_v1181` DID NOT MOVE.** Checked
+  against `dd48503~1`, not assumed: their VIEW-slice counts are byte-identical
+  across this commit. Pre-existing, and not re-pointed to make a sweep look
+  clean.
 ## v12.172 - a catalog export is the summary AND a sheet per product
 
 - **Jason, 2026-12-17**, over a two-sheet workbook: *"when i export a

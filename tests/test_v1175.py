@@ -223,7 +223,10 @@ ok(set(A["grains"].values()) <= {"day", "week", "month", "year"},
 # every daily feed late every single day.
 # v12.07 - 23: two Walmart ad feeds retired (walmart_ad_campaign and
 # walmart_ad_daily), one added back in v12.05.
-eq("A7  23 sources registered", len(A["grains"]), 23)
+# v12.173 - sales_weekly joined the registry. 12,508 rows written by
+# parseSkuEconomics beside sku_economics, and in NO registry at all, so
+# it had no Upload History row and no coverage rail. 23 -> 24.
+eq("A7  24 sources registered", len(A["grains"]), 24)
 eq("A7b /!\\ the campaign x day feed resolves as a DAY, not a period code",
    A["grains"].get("walmart_ad_campaign_daily"), A["grains"].get("shopify_sales_daily"))
 
@@ -568,7 +571,9 @@ for site in ("uploadDataThru('sku_economics', wk)",
     ok(site in js, "E5  converted: %s" % site)
 
 offs = re.findall(r"weekEndOffset:\s*(\d+)", js)
-eq("E6  exactly three sources declare a week-end offset", len(offs), 3)
+# v12.173 - sales_weekly is the fourth: Amazon ships Sun-Sat weeks that
+# land on a Monday week_start, which is offset 5, not the default 6.
+eq("E6  exactly four sources declare a week-end offset", len(offs), 4)
 ok(set(offs) == {"5"}, "E7  ... and all three declare the Sun-Sat convention", offs)
 REG = const_obj("UH_SOURCES")
 for t in ("sku_economics:", "sku_economics_eu:", "amazon_sales_traffic:"):

@@ -1,26 +1,40 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Which uploaded feeds are behind. Read-only.
+"""Which uploaded feeds are behind. Read-only; writes nothing.
 
 Jason, 2026-12-19: "i don't know that i updated all the reports for the most
 recent pull. how can i tell?"
 
-For every table carrying uploaded_at, reports the newest DATA date and the
-newest UPLOAD time. Those are two different questions: a feed can be
-uploaded today and still end three weeks ago.
-"""
-import os, io, json, urllib.request, urllib.error
+Two different questions, two columns:
+  LAST DATA  - how far the report itself reaches
+  UPLOADED   - whether you ran the pull
+A feed can be uploaded today and still stop three weeks back.
 
-HERE = r'C:\Users\Jason\digital-forecast-engine'
+The app's own Data -> Uploads page answers the same question for the feeds it
+has dropzones for. This covers every table carrying uploaded_at, including
+the ones with no card.
+
+/!\\ ONE QUERY PER TABLE, NOT ONE UNION. A single union of max() over every
+    table seq-scans ~300k rows on amazon_ad_spend alone and tipped the whole
+    statement past Supabase's timeout - so ONE slow table returned nothing
+    for ALL of them. Per table, a timeout costs that row and no other, and
+    `order by ... desc limit 1` uses an index where one exists.
+"""
+import os, io, json, datetime, urllib.request, urllib.error
+
+HERE = os.path.dirname(os.path.abspath(__file__)) or '.'
 URL = 'https://yjcnuyoaemlipvuinptp.supabase.co'
 ANON = ('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
         'eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlqY251eW9hZW1saXB2dWlucHRwIiwicm9sZSI6ImFub24i'
         'LCJpYXQiOjE3NzgyNTY4NjcsImV4cCI6MjA5MzgzMjg2N30.'
         'CACwOGjnC370ZPjKlXG4dDpU9bVwCP4JDBD451WvwaM')
 
+TODAY = datetime.date.today()
+
 
 def load_env():
-    for line in io.open(os.path.join(HERE, '.env'), encoding='utf-8-sig'):
+    p = os.path.join(HERE, '.env')
+    for line in io.open(p, encoding='utf-8-sig'):
         line = line.strip()
         if line and not line.startswith('#') and '=' in line:
             k, v = line.split('=', 1)
@@ -31,76 +45,110 @@ def sign_in(email, pw):
     req = urllib.request.Request('%s/auth/v1/token?grant_type=password' % URL,
                                  data=json.dumps({'email': email, 'password': pw}).encode(),
                                  method='POST')
-    req.add_header('apikey', ANON); req.add_header('Content-Type', 'application/json')
+    req.add_header('apikey', ANON)
+    req.add_header('Content-Type', 'application/json')
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read().decode())['access_token']
 
 
 def q(token, sql):
     req = urllib.request.Request('%s/rest/v1/rpc/exec_sql' % URL,
-                                 data=json.dumps({'query': sql.strip()}).encode(), method='POST')
-    req.add_header('apikey', ANON); req.add_header('Authorization', 'Bearer %s' % token)
+                                 data=json.dumps({'query': sql.strip()}).encode(),
+                                 method='POST')
+    req.add_header('apikey', ANON)
+    req.add_header('Authorization', 'Bearer %s' % token)
     req.add_header('Content-Type', 'application/json')
     try:
-        with urllib.request.urlopen(req, timeout=240) as r:
-            return json.loads(r.read().decode())
+        with urllib.request.urlopen(req, timeout=90) as r:
+            return json.loads(r.read().decode()), None
     except urllib.error.HTTPError as e:
-        return [{'ERROR': e.read().decode()[:400]}]
+        body = e.read().decode()[:200]
+        return None, ('timeout' if '57014' in body else 'error')
+    except Exception:
+        return None, 'error'
 
 
-load_env()
-tok = sign_in(os.environ['SUPABASE_EMAIL'], os.environ['SUPABASE_PASSWORD'])
+def newest(token, table, col):
+    """The newest non-null value of one column, as text."""
+    rows, err = q(token, "select %s::text as v from %s where %s is not null"
+                         " order by %s desc limit 1" % (col, table, col, col))
+    if err:
+        return None, err
+    return ((rows[0]['v'] if rows else None), None)
 
-# Which tables have uploaded_at, and which date-ish column is their data grain.
-cols = q(tok, """
-select json_agg(x) from (
-  select c.table_name,
-         bool_or(c.column_name='uploaded_at')                      as has_upl,
-         max(case when c.column_name in ('date','week_start','week_ending','day')
-                  then c.column_name end)                          as datecol
-  from information_schema.columns c
-  join information_schema.tables t
-    on t.table_name=c.table_name and t.table_schema='public' and t.table_type='BASE TABLE'
-  where c.table_schema='public'
-  group by c.table_name
-  having bool_or(c.column_name='uploaded_at')
-  order by c.table_name
-) x
-""")
-tabs = (cols[0] or {}).get('json_agg') or []
 
-parts = []
-for t in tabs:
-    name, dc = t['table_name'], t.get('datecol')
-    if dc:
-        parts.append(
-            "select '%s' as feed, max(%s)::text as last_data, "
-            "max(uploaded_at)::date::text as last_upload, count(*) as rows from %s"
-            % (name, dc, name))
-    else:
-        parts.append(
-            "select '%s', null, max(uploaded_at)::date::text, count(*) from %s"
-            % (name, name))
+def main():
+    load_env()
+    token = sign_in(os.environ['SUPABASE_EMAIL'], os.environ['SUPABASE_PASSWORD'])
 
-rows = q(tok, "select json_agg(x) from (\n" + "\nunion all\n".join(parts)
-         + "\norder by 2 nulls last\n) x")
-data = (rows[0] or {}).get('json_agg') if (rows and isinstance(rows[0], dict)) else None
-if not data or not isinstance(data, list) or not isinstance(data[0], dict) or 'feed' not in data[0]:
-    print('RAW:', json.dumps(rows, indent=1, default=str)[:2000]); raise SystemExit(1)
+    # Every table carrying uploaded_at, with whichever date column it keeps.
+    cols, err = q(token, """select json_agg(x) from (
+      select c.table_name,
+             max(case when c.column_name in
+                   ('date','week_start','week_ending','day','month',
+                    'snapshot_date','created_date','invoice_date','upload_date')
+                 then c.column_name end) as datecol
+      from information_schema.columns c
+      join information_schema.tables t
+        on t.table_name = c.table_name and t.table_schema = 'public'
+       and t.table_type = 'BASE TABLE'
+      where c.table_schema = 'public'
+      group by c.table_name
+      having bool_or(c.column_name = 'uploaded_at')
+      order by c.table_name
+    ) x""")
+    if err or not cols:
+        print('could not list the feeds (%s)' % (err or 'no rows'))
+        return 1
+    feeds = cols[0].get('json_agg') or []
 
-print('today: 2026-12-19\n')
-print('%-32s %-12s %-12s %10s %7s' % ('FEED', 'LAST DATA', 'UPLOADED', 'ROWS', 'LAG'))
-print('-' * 78)
-for r in sorted(data, key=lambda z: (z.get('last_data') or '9999')):
-    ld = r.get('last_data') or '(no date col)'
-    lag = ''
-    if r.get('last_data'):
-        import datetime as dt
+    out = []
+    for f in feeds:
+        t, dc = f['table_name'], f.get('datecol')
+        last_data, e1 = (newest(token, t, dc) if dc else (None, None))
+        last_upl, e2 = newest(token, t, 'uploaded_at')
+        out.append({'feed': t, 'last_data': last_data, 'dc': dc,
+                    'last_upload': (last_upl or '')[:10],
+                    'err': e1 or e2})
+
+    def lag_of(r):
+        if not r['last_data']:
+            return None
         try:
-            d = dt.date.fromisoformat(r['last_data'][:10])
-            lag = '%dd' % (dt.date(2026, 12, 19) - d).days
+            return (TODAY - datetime.date.fromisoformat(r['last_data'][:10])).days
         except Exception:
-            lag = ''
-    print('%-32s %-12s %-12s %10s %7s'
-          % (r['feed'][:32], ld[:12], (r.get('last_upload') or '')[:12],
-             r.get('rows'), lag))
+            return None
+
+    out.sort(key=lambda r: (r['last_data'] or '9999'))
+
+    print('today: %s\n' % TODAY)
+    print('%-32s %-12s %-12s %7s' % ('FEED', 'LAST DATA', 'UPLOADED', 'LAG'))
+    print('-' * 68)
+    behind = []
+    for r in out:
+        lag = lag_of(r)
+        # /!\\ A TABLE THAT COULD NOT BE READ IS NOT A TABLE WITH NO DATA.
+        #     It says so, rather than printing a dash that reads as empty.
+        if r['err']:
+            shown = '(' + r['err'] + ')'
+        elif not r['dc']:
+            shown = '(no date col)'
+        else:
+            shown = r['last_data'] or '(never)'
+        print('%-32s %-12s %-12s %7s'
+              % (r['feed'][:32], shown[:12], r['last_upload'][:12],
+                 ('%dd' % lag) if lag is not None else ''))
+        if lag is not None and lag > 10:
+            behind.append((r['feed'], lag))
+
+    if behind:
+        print('\n%d feed(s) more than 10 days behind:' % len(behind))
+        for name, lag in sorted(behind, key=lambda x: -x[1]):
+            print('  %-30s %dd' % (name, lag))
+    else:
+        print('\nNo feed is more than 10 days behind.')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
