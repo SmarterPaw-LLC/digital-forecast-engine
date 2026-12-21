@@ -322,7 +322,7 @@ console.log(JSON.stringify(out));
 near("D1  a wholesale route deducts the Selling cost stack", D["terms"]["pct"], 11)
 # v12.83 renamed the card the rates live on, and v12.84 made the origin say
 # whether the route is on it or on its own rates.
-eq("D1b and names it", D["terms"]["origin"], "the standard cost-out above")
+eq("D1b and names it", D["terms"]["origin"], "the standard cost-out set in the channel defaults")
 near("D2  a marketplace deducts its own typed fee", D["own"]["pct"], 15)
 near("D3  Chewy prefers the rate the invoices carry", D["fromInvoices"]["pct"], 24.5)
 ok("chewy_rebates" in D["fromInvoices"]["origin"] and "365" in D["fromInvoices"]["origin"],

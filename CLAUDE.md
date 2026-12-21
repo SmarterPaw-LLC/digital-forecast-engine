@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.173** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.174** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,77 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.174 - the Fees-from cell counts overrides against the five it names
+
+- **Jason, 2026-12-21**, over a Feline Good catalog export whose Fees-from
+  cell read `this route's own rates, 1 of 5 overridden`: *"what does this cell
+  text mean? what is overridden?"*
+
+### /!\ NOTHING WAS, AND THE SENTENCE SAID OTHERWISE
+
+Measured on his own saved config before touching anything:
+
+| | |
+|---|---|
+| `costing_terms` | all five standard lines stored at **0**, none overridden on any route |
+| the Discount route | `terms {line_1: {v:0.1, basis:'unit'}}`, `lines [Fulfill Out]` |
+| the Shopify route | two own lines, Fullfillment `$0.85` and Shipping `$5.99` |
+
+`costingChanDed(ch)` walks the WHOLE stack - the five standard lines PLUS the
+route's own added ones - and counts `own` across all of it, while the sentence
+divided that count by `COSTING_TERM_LINES.length`. So **a line the route ADDED
+read as an override of a line it is not one of**, and `of 5` was a denominator
+the numerator never came from. Shopify read `2 of 5` the same way.
+
+      was:  this route's own rates, 1 of 5 overridden
+      is:   the standard cost-out set in the channel defaults, plus 1 named line
+
+- /!\ **AND `costingChanStack`'s OWN COMMENT ALREADY SAID IT** - *"an own-line
+  route inherits nothing ... there is nothing for it to be an override OF."*
+  The stack knew; the counter did not ask.
+
+### /!\ THE FIX IS NOT A SECOND COUNT, IT IS THE ONE SPELLER
+
+`costingDedPct` already writes `, plus N named lines` for every other source.
+The terms branch early-returned past it **only because the base double-counted**
+(v12.127's own guard), which left `terms` the one source that never named its
+added lines. The base is the five standard lines now and `costingDedPct` adds
+the route's own, on all four sources - so there is still one place the two
+halves are summed and one place they are worded.
+
+- /!\ **AND NOT ONE FIGURE MOVED**, because `base(the five)` plus
+  `costingChanLineDed(the route's own)` **IS** the whole stack. Section F
+  drives the **pre-fix pair, lifted verbatim**, against the shipped one over
+  thirteen route shapes: % and $ equal on every one.
+- /!\ **AND THE v12.127 CENSUS IS UNMOVED** - still two `costingChanDed(`
+  calls across the four functions, which is `test_v1284` D2.
+
+### /!\ AND `the standard cost-out above` WAS STALE SINCE v12.167
+
+That release moved the editor off card 3 into the channel defaults and
+re-pointed the route box's tooltip, and left this origin pointing at a card it
+is no longer on. It converges on the tooltip's own words - *"the standard
+cost-out set in the channel defaults"* - rather than coining a third spelling
+of where those rates live (hard rule #4).
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **`tests/test_v12174.py`, 65 assertions.** C drives **his own route shape**
+  read out of `app_settings`: `the standard cost-out set in the channel
+  defaults, plus 1 named line`, with the word *overridden* **absent** and the
+  `$0.10` still charged. D proves a real override still reads `1 of 5`, that a
+  deliberate `0` still counts as one, and that **both halves at once** read
+  `1 of 5 overridden, plus 1 named line`. E pins the other three sources
+  unchanged. **F is the equality above.**
+- `test_v1274` D1b and `test_v1293` C2c **re-pointed onto the new string**, not
+  loosened - each still requires the origin to name where the editor is.
+
+### Still open
+- /!\ **`test_v1278` AND `test_v1280` THROW ReferenceError**, on
+  `costingScenRender` and `costingFlatLabel`. **Checked against `HEAD`, not
+  assumed**: both fail identically on the pre-change file. RULES.md #24, owed
+  by v12.163 / v12.166, and not re-pointed to make this sweep look clean.
+- Everything on the v12.173 list.
 ## v12.173 - the feeds that need feeding are a table, and it names the ones the Sheet reads
 
 - **Jason, 2026-12-19:** *"i need a section in the forecast app where i can re

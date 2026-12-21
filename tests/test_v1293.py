@@ -283,7 +283,7 @@ eq("C2  and the gap names itself",
 # for a trade route that IS the rate.
 near("C2b a wholesale route with no rate of its own reads the standard",
      C["trade"]["ded"], 11)
-eq("C2c and says which", C["trade"]["origin"], "the standard cost-out above")
+eq("C2c and says which", C["trade"]["origin"], "the standard cost-out set in the channel defaults")
 # /!\ A NAMED LINE WITH NO RATE IS NOT THE SAME GAP. The route HAS a cost-out;
 # that one line charges nothing yet, which is what a blank box means everywhere
 # else on this tab.
