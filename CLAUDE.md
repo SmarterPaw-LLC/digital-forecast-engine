@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.174** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.175** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,104 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.175 - one break-even rule, on the price the ad platform counts
+
+- **Jason, 2026-12-22**, over a KKZ campaign reading 2.84x on the Ads tab
+  against a 1.74x bar on the Break-Even tab: *"the break-even and the ads
+  dashboard report different bases... How do i set performance when this is
+  the case?"*
+- then: *"I need a simple, straightforward way to measure break-even ROAS. i
+  need this same basis to exist across all reports, even if others also
+  exist. don't give me a lot of jargon and excuses."*
+
+### The rule, and it is one line
+
+      break-even ROAS = the sales price the ad platform counts / gross profit per unit
+
+| | |
+|---|---|
+| Amazon's query | `price / (price - total_cost)` |
+| Chewy's query | `chewy_list_price / contribution_per_unit` |
+| the **Sheet's** Walmart tab | `retail_pu / contrib_pu` |
+| this tab | `price_per_each / gm_per_unit` /!\ **the odd one out** |
+
+/!\ **THREE OF THE FOUR WERE ALREADY RIGHT.** v12.152 moved this tab onto the
+invoice basis and left the Sheet query, both sibling channels **and this
+file's own header comment** describing the retail one - so the basis drifted
+with nothing in the repo disagreeing out loud. Dividing by the invoice price
+instead of the shelf price understates the bar by the whole retail markup,
+which on a typical KKZ unit is a factor of roughly two and a half.
+
+### /!\ AND THE REALISED SIDE MOVES WITH THE BAR
+
+A bar at the shelf price read against a realised ROAS restated at the invoice
+price is the same two-bases defect pointing the other way.
+`walmartBeRealised` returns what Walmart Connect itself reports - attributed
+sales plus in-store attributed sales, over spend - which is the Ads tab's own
+figure, so the three surfaces cannot disagree about one campaign.
+
+- /!\ **THE RESTATEMENT MACHINERY LEFT WITH ITS LAST READER.**
+  `wholePerUnit`, `wholeSales` and `roasRetail` are **gone from the file**, so
+  there is no second price for a caller to reach for (the v12.168 rule). Three
+  signatures narrowed: `walmartBeAdRoas(ad)`, `walmartBeRealised(from, to,
+  brand)`, `_walmartBeAdCells(ad, beRoas)`.
+- **The portfolio bar is weighted by RETAIL sell-through dollars**, which is
+  the mix the ad dollars actually bought and the basis the bar is stated in.
+
+### /!\ GM % IS NOT TOUCHED, AND THAT IS THE POINT
+
+It is our margin on OUR revenue and is correctly taken over Price/ea. Under
+the old basis `GM %` and `BE ACOS %` printed the **identical number on every
+row** - two labels, one measure, which is rule 3a from the wrong side. They
+are different figures now, on every row, because they always were different
+questions.
+
+### /!\ THE SHEET WAS NEVER CHANGED
+
+Jason, 2026-12-22: *"dont' change the sheet - that is just a question for
+clarification."* It was already on the retail basis - its own header even
+records that the app shows the invoice one - so this is the app converging on
+**it** (hard rule #4), not the reverse. Section F pins it untouched.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **`tests/test_v12175.py`, 79 assertions.** C walks **all four surfaces** -
+  the two SQL bodies, the Sheet's `.sql` and the shipped JS - so a guard that
+  only checked this tab would not pass on the day another drifts. D lifts the
+  **shipped** `walmartBeOf` / `walmartBeBlended` / `walmartBeAdRoas` and
+  drives them on a synthetic unit - **never a real SKU's costs in a repo that
+  is served publicly** (RULES.md #16) - at `10.00` retail over `4.00` invoice
+  and `1.50` COGS: `2.50` GM, a **`4.00x`** bar, `25.0%` ACOS, with D2b
+  requiring the answer **not** to be the `1.60x` the invoice basis gives on
+  the same unit.
+- **Driven in the live page** besides: the blend at `6000 / 1900 = 3.1579`
+  sitting between its two members; realised at `450 / 200 = 2.25` with a
+  December row and the other brand excluded; the brand table at a negative
+  headroom and `over: true`; a brand that spent with no sell-through still
+  listed with a **null** bar and a **null** headroom (the v12.149 rule); and
+  the stubbed cache restored.
+- **Every gap re-driven**: no COGS, not on the ledger, no sell-through, and a
+  negative GM - each naming itself, with the **loss still shown** and only the
+  bar withheld.
+- Console clean.
+- /!\ **AND `test_v12147` / `test_v12148` / `test_v12149` DID NOT MOVE.**
+  Checked against `HEAD`, not assumed: **65/6, 85/2, 77/9 on both trees**,
+  byte-identical. Pre-existing, and not re-pointed to make this sweep look
+  clean.
+
+### Still open
+- /!\ **THE ADS TAB DE-RATES FOR ATTRIBUTION AND THIS TAB DOES NOT.**
+  `adsRoasFloor` divides its floor by the over-claim (Walmart attribution
+  claims ~176% of what the channel sold); the Break-Even tab takes attributed
+  sales at face value. The two are on one **basis** now and still on two
+  **populations**, so this tab reads the kinder of the pair. His call.
+- /!\ **WALMART ALLOWANCES ARE STILL NOT DEDUCTED** - the agreement has never
+  been loaded, so every break-even here reads optimistic. The Sheet query says
+  so in its own header; the app does not.
+- /!\ **SPEND WITH NOTHING ATTRIBUTED READS `$0.00` AND A NULL ROAS.** The
+  zero is a real measurement and the null is a missing one, one cell apart.
+  Pre-existing (v12.152 did the same), pinned by E5c rather than changed.
+- Everything on the v12.174 list.
 ## v12.174 - the Fees-from cell counts overrides against the five it names
 
 - **Jason, 2026-12-21**, over a Feline Good catalog export whose Fees-from
