@@ -81,7 +81,11 @@ eq(SRC.count('//   BE ACOS % = GM $/u / Walmart RETAIL price x 100'), 1, 'A3b he
 eq(SRC.count("src: '\\u0192 Retail $ \\u00f7 GM $'"), 1, 'A4 BE ROAS card src')
 eq(SRC.count("src: '\\u0192 GM $ \\u00f7 Retail $'"), 1, 'A4b BE ACOS card src')
 
-eq(SRC.count('v12.175 \u00b7 2026-12-22'), 1, 'A5 version chip')
+# /!\ NOT PINNED TO THIS RELEASE'S OWN NUMBER. The chip bumps on every
+# release, so a past suite asserting its own version goes red on correct
+# code the next time anything ships. test_v1274 I8b is what holds the chip
+# and CLAUDE.md to the SAME release; this only requires one well-formed chip.
+ok(len(re.findall(r'>v12\.\d+ \u00b7 20\d\d-\d\d-\d\d<', SRC)) == 1, 'A5 one version chip')
 
 
 # ════════════════════════════════════════════════════════════════════════

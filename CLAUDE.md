@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.175** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.176** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,85 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.176 - the SP Campaign Snapshot reads the country, the currency and the budget
+
+- **Jason, 2026-12-22**, having uploaded eleven months of the Sponsored
+  Products Campaign Snapshot by hand: *"i have to manually upload each one so
+  please don't make me do this again."*
+
+### /!\ SIX DEFECTS, AND THEY WERE MEASURED ON THOSE ELEVEN MONTHS
+
+The export carries five marketplaces in one file, 279 campaign rows a month,
+and the parser read it as one.
+
+| | |
+|---|---|
+| 1 | `num()` strips `$ GBP EUR` and **not a currency PREFIX**, so `CA$9,999.99` -> `parseFloat('CA9999.99')` -> **null**. Every non-US money cell landed empty. |
+| 2 | the region was the **operator's pick**, applied to every row, while `Campaign country` sits on each one. The Canadian campaigns were filed as US. |
+| 3 | the delete that precedes the insert was keyed on that one region, so a multi-region file could not replace its own earlier rows. |
+| 4 | `dailyBudget` matched `'daily budget'` / `'budget'` and the column is called **`Campaign budget amount`**. `ci` is an EXACT matcher, so `daily_budget` was null on **every row of all eleven months** - and the budget is the one thing this export carries that `amazon_ad_spend` does not. |
+| 5 | the native-currency columns won over the `(converted)` USD ones, so one column held dollars on one row and Canadian dollars on the next. |
+| 6 | `acos_pct` and `ctr_pct` stored Amazon's **fraction** (`0.7741`) in a field named `_pct`, beside `top_of_search_impression_share_pct` holding a real percent because its source carries a `%` sign. |
+
+### /!\ THE FILE SAYS WHICH MARKETPLACE EACH CAMPAIGN IS IN
+
+`AMZ_COUNTRY_REGION` + `amzCountryRegion(v, fallback)` - declared at module
+scope above the parser that reads them (RULES.md #24). The operator's pick is
+the **fallback** and never the override, and an unknown country **falls back
+rather than vanishing**: a row filed under the wrong region is visible, a row
+that was dropped is not (RULES.md #11).
+
+- /!\ **AND THE DELETE FOLLOWS THE ROWS.** `regionsInFile` is collected off
+  the parsed rows, and the result **names the regions that landed** - the
+  operator picked one and the file decided otherwise, and a silent difference
+  between those two is the whole of defect 2.
+
+### /!\ `<5%` IS STILL A NULL
+
+Amazon suppresses a low impression share into that string. The old `num()`
+returned null for it by accident - `parseFloat('<5')` is NaN - and the new one
+keeps that on purpose, because reading it as `5` would state a number nobody
+measured. `pct()` scales a fraction and leaves an already-`%`-signed value
+alone, so no value is scaled twice.
+
+### /!\ AND THE ELEVEN MONTHS WERE REPAIRED FROM THE FILES, NOT RE-UPLOADED
+
+He asked not to do it again, so the exports still in `Downloads` were re-run
+through the **shipped** parser with the Supabase client stubbed, and the 3,069
+rows replaced in place, scoped to that one advertiser and those eleven months.
+
+| after | |
+|---|---|
+| regions | **US / CA / MX / AU / JP**, separated |
+| `daily_budget` | filled on **3,069** rows, where it was **0** |
+| `spend` / `sales` | filled on **3,069**, where they were 2,728 |
+| US spend against `amazon_ad_spend` | **to the cent in nine of eleven months** |
+
+- /!\ **OCTOBER IS SHORT AGAINST THE DAILY FEED** and no day boundary explains
+  it. August and September differ by under two dollars, which is attribution
+  drift; October is a tenth of the month. **That one month is a re-pull.**
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **`tests/test_v12176.py`, 50 assertions.** C and D lift the **shipped**
+  `num()`, `pct()` and the country resolver and drive them in node over the
+  shapes the real export carries - `CA$`, `MX$`, `A$`, `NZ$`, `US$`, a bare
+  integer, a real zero, `<5%`, a `%`-signed value - rather than re-spelling
+  them.
+- A4b and E4 are **scoped to this parser**: other uploaders legitimately write
+  `region,` shorthand and the single-region delete, because their files carry
+  one marketplace each. A guard that fails on correct code costs what one that
+  passes on broken code costs.
+
+### Still open
+- /!\ **OCTOBER 2026 HAS TO BE RE-PULLED.**
+- /!\ **ONLY MEOWIJUANA IS LOADED.** Doggijuana and Kitty Ka-Zoom have no SP
+  Campaign Snapshot for any month.
+- /!\ **AND `impression_share_lost_to_budget_pct` IS STILL NULL ON EVERY ROW.**
+  The v8.65 comment is right: the full IS metrics are API-only for Sponsored
+  Products and are not in the UI export. `top_of_search_impression_share_pct`
+  is the one that lands, and it reads `<5%` - a null - on most spending rows.
+- Everything on the v12.175 list.
 ## v12.175 - one break-even rule, on the price the ad platform counts
 
 - **Jason, 2026-12-22**, over a KKZ campaign reading 2.84x on the Ads tab
