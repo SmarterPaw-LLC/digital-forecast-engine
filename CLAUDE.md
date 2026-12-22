@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.176** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.177** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,82 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.177 - AMAZON_CA is AMAZON.CA
+
+- **Jason, 2026-12-22**, re-pulling October because I told him its export was
+  short: *"i told you this export would have us and canada. the uploader
+  require a region selector, so i had to select us"*
+
+### /!\ THE EXPORT WAS NEVER SHORT, AND I SAID IT WAS
+
+v12.176's own entry says October *"is short against the daily feed"* and calls
+it a re-pull. **He re-pulled it and it carries the same figures to the cent**.
+the same US total, the same 248 campaigns, byte-identical to the first pull. The export was
+right both times. The missing dollars were misfiled on the OTHER side.
+
+      amazon_ad_spend, October, campaigns the export does not list:
+        four campaigns whose names END IN "CANADA"
+      ---------------------------------------------------------------
+        together, exactly the gap, to the cent
+
+### /!\ A DOT AGAINST AN UNDERSCORE, AND A DEFAULT THAT CLAIMS WHAT IT CANNOT READ
+
+`adsMarketplaceToRegion` matches `AMAZON.CA`. Amazon now writes **`AMAZON_CA`**.
+The underscored spelling matched none of the six branches, and it did not reach
+the Country fallback either - that only runs when the marketplace is **blank**,
+and this one is filled. So it landed on `return 'US'`, the safe default.
+
+| as stored | | |
+|---|---|---|
+| `AMAZON.COM` -> US | the bulk of the feed | correct, the dotted spelling still matches |
+| **`AMAZON_CA` -> US** | **183 rows** | **2026-10-01 .. 2026-10-24** |
+| `(none)` -> US / CA / MX | | resolved off Country, correct |
+
+- /!\ **THE FIX IS ONE NORMALISER, NOT A BRANCH PER SPELLING.** `.`, `_` and
+  `-` collapse before the compare, so the next time Amazon moves the separator
+  there is nothing to forget. A second literal beside the first is how this
+  one got a month old (hard rule #1). A2 pins that **no** underscored literal
+  was added.
+- **`AMAZON.COM.AU` and `AMAZON.CO.JP` joined the map**, with Australia and
+  Japan on the Country fallback - this advertiser's own export carries both and
+  neither was mapped.
+- **The 183 rows were corrected to `CA`.** October's Meowijuana SP now reads
+  the same figure his export carries, to the cent.
+
+### /!\ ALL ELEVEN MONTHS RECONCILE NOW
+
+Nine exact, August and September off by **under two dollars** - attribution
+drift between a campaign snapshot taken today and a daily feed, not a defect.
+That reconciliation is what found this, and it is the only thing standing
+between a new Amazon spelling and a silently wrong regional total.
+
+### /!\ AND THE DEFAULT IS PINNED, NOT FIXED
+
+An unmapped marketplace still reads as American rather than naming itself
+(RULES.md #11). Changing it to a null means every reader of `region` has to
+handle one first, which is its own release. C1/C2 pin it **as it stands**, so
+the next person reads that it is a decision rather than an oversight.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **`tests/test_v12177.py`, 33 assertions.** B lifts the **shipped** resolver
+  and drives it over **both spellings of every marketplace** plus the hyphen,
+  lowercase, padding, and the whole Country fallback - 21 cases, including the
+  exact row that started this (`AMAZON_CA` with `United States` in the Country
+  column, which must read **CA**).
+- **The delivered CSVs were rebuilt** off the corrected data:
+  `amazon-ad-spend-brand-month-2025-01-to-2026-11.csv` went from 80 rows to
+  **81** - the Canadian October row that did not exist before.
+- `test_v12176` A6 **re-pointed off its own version number**, the same way
+  v12.175's A5 was: a past release's suite that pins the live chip goes red on
+  correct code the next time anything ships. `test_v1274` I8b is what holds the
+  chip and this file to the same release.
+
+### Still open
+- /!\ **ONLY MEOWIJUANA HAS A CAMPAIGN SNAPSHOT.** Doggijuana and Kitty Ka-Zoom
+  have none for any month, so neither can be reconciled this way.
+- /!\ **AND THE SQP BRAND VIEW IS STILL MISSING JULY, OCTOBER AND NOVEMBER.**
+- Everything on the v12.176 list, less the October re-pull, which is closed.
 ## v12.176 - the SP Campaign Snapshot reads the country, the currency and the budget
 
 - **Jason, 2026-12-22**, having uploaded eleven months of the Sponsored
@@ -116,7 +192,8 @@ rows replaced in place, scoped to that one advertiser and those eleven months.
   passes on broken code costs.
 
 ### Still open
-- /!\ **OCTOBER 2026 HAS TO BE RE-PULLED.**
+- /!\ **OCTOBER WAS NOT SHORT** - I said it was and it was not. The gap was
+  `amazon_ad_spend` filing Canadian spend as American; see v12.177.
 - /!\ **ONLY MEOWIJUANA IS LOADED.** Doggijuana and Kitty Ka-Zoom have no SP
   Campaign Snapshot for any month.
 - /!\ **AND `impression_share_lost_to_budget_pct` IS STILL NULL ON EVERY ROW.**

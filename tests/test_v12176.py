@@ -66,7 +66,9 @@ eq(len(re.findall(r'^\s+region,\s*$', SPFN, re.M)), 0, 'A4b the blanket region i
 ok("ctr_pct:                    col.ctr >= 0 ? pct(cells[col.ctr]) : null," in SRC, 'A5 ctr via pct()')
 ok("acos_pct:                   col.acos >= 0 ? pct(cells[col.acos]) : null," in SRC, 'A5b acos via pct()')
 
-eq(SRC.count('v12.176 \u00b7 2026-12-22'), 1, 'A6 version chip')
+# /!\ NOT PINNED TO THIS RELEASE'S OWN NUMBER - the chip bumps on every
+# release. test_v1274 I8b holds the chip and CLAUDE.md to the SAME one.
+ok(len(re.findall(r'>v12\.\d+ \u00b7 20\d\d-\d\d-\d\d<', SRC)) == 1, 'A6 one version chip')
 
 
 # ════════════════════════════════════════════════════════════════════════
