@@ -50,7 +50,7 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
   Products Campaign Snapshot by hand: *"i have to manually upload each one so
   please don't make me do this again."*
 
-### /!\ SIX DEFECTS, AND THEY WERE MEASURED ON THOSE ELEVEN MONTHS
+### /!\ SEVEN DEFECTS, AND THEY WERE MEASURED ON THOSE ELEVEN MONTHS
 
 The export carries five marketplaces in one file, 279 campaign rows a month,
 and the parser read it as one.
@@ -63,6 +63,7 @@ and the parser read it as one.
 | 4 | `dailyBudget` matched `'daily budget'` / `'budget'` and the column is called **`Campaign budget amount`**. `ci` is an EXACT matcher, so `daily_budget` was null on **every row of all eleven months** - and the budget is the one thing this export carries that `amazon_ad_spend` does not. |
 | 5 | the native-currency columns won over the `(converted)` USD ones, so one column held dollars on one row and Canadian dollars on the next. |
 | 6 | `acos_pct` and `ctr_pct` stored Amazon's **fraction** (`0.7741`) in a field named `_pct`, beside `top_of_search_impression_share_pct` holding a real percent because its source carries a `%` sign. |
+| 7 | the Type column reads the **abbreviation** `SP`, and `_amzAdProduct` matched only the spelled-out form - so every row fell through to the slug branch and stored the literal **`sp`**, where `amazon_ad_spend` beside it stores `sponsored_products`. **Found by a query returning zero rows against a table holding 3,069 of them**, not by a test. The abbreviation branches are ANCHORED: an unanchored `/sp/` would claim `display` and `sponsored brands` both. |
 
 ### /!\ THE FILE SAYS WHICH MARKETPLACE EACH CAMPAIGN IS IN
 
@@ -104,7 +105,7 @@ rows replaced in place, scoped to that one advertiser and those eleven months.
 
 ### Verification
 - `node --check` clean, `grep -ac '\U000' index.html` **0**.
-- **`tests/test_v12176.py`, 50 assertions.** C and D lift the **shipped**
+- **`tests/test_v12176.py`, 67 assertions.** C and D lift the **shipped**
   `num()`, `pct()` and the country resolver and drive them in node over the
   shapes the real export carries - `CA$`, `MX$`, `A$`, `NZ$`, `US$`, a bare
   integer, a real zero, `<5%`, a `%`-signed value - rather than re-spelling

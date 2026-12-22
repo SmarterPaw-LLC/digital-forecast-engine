@@ -10514,6 +10514,15 @@ function _amzAdProduct(raw) {
   if (/sponsored\s*brand/.test(t))   return 'sponsored_brands';
   if (/sponsored\s*display/.test(t)) return 'sponsored_display';
   if (/sponsored\s*tv|streaming\s*tv/.test(t)) return 'sponsored_tv';
+  // v12.176b - /!\ AND THE CAMPAIGN MANAGER EXPORT USES THE ABBREVIATION.
+  // Its Type column reads `SP`, which fell through to the slug branch below
+  // and stored the literal `sp` - so the snapshot could not be joined to
+  // amazon_ad_spend, which spells the same thing out. ANCHORED: an
+  // unanchored /sp/ would claim `display` and `sponsored brands` too.
+  if (/^sp$/.test(t.trim()))         return 'sponsored_products';
+  if (/^sb(v)?$/.test(t.trim()))     return 'sponsored_brands';
+  if (/^sd$/.test(t.trim()))         return 'sponsored_display';
+  if (/^stv$/.test(t.trim()))        return 'sponsored_tv';
   if (/display|video|audio/.test(t)) return 'sponsored_display';
   return t.trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'sponsored_products';
 }

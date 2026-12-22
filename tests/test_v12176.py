@@ -215,6 +215,59 @@ ok("return { rows: rows.length, region, regions: regionsInFile, reportingMonth, 
    'E5 the result names the regions')
 
 
+
+# ════════════════════════════════════════════════════════════════════════
+print('F  SP is Sponsored Products')
+# ════════════════════════════════════════════════════════════════════════
+# /!\ FOUND BY A QUERY RETURNING ZERO ROWS, not by a test. The export's Type
+# column reads the ABBREVIATION `SP`, _amzAdProduct matched only the
+# spelled-out form, and every row fell through to the slug branch and stored
+# the literal `sp` - so the snapshot could not be joined to amazon_ad_spend,
+# which spells the same thing out.
+for pat in ["if (/^sp$/.test(t.trim()))         return 'sponsored_products';",
+            "if (/^sb(v)?$/.test(t.trim()))     return 'sponsored_brands';",
+            "if (/^sd$/.test(t.trim()))         return 'sponsored_display';",
+            "if (/^stv$/.test(t.trim()))        return 'sponsored_tv';"]:
+    ok(pat in SRC, 'F1 ' + pat.split('/')[1])
+
+AP = SRC[SRC.index('function _amzAdProduct('):]
+AP = AP[:AP.index('\n}') + 2]
+PROBE3 = AP + r"""
+console.log(JSON.stringify({
+  sp: _amzAdProduct('SP'), sp_lc: _amzAdProduct('sp'), sp_pad: _amzAdProduct('  SP  '),
+  sb: _amzAdProduct('SB'), sbv: _amzAdProduct('SBV'),
+  sd: _amzAdProduct('SD'), stv: _amzAdProduct('STV'),
+  spelled: _amzAdProduct('Sponsored Products'),
+  brands:  _amzAdProduct('Sponsored Brands'),
+  display: _amzAdProduct('Sponsored Display'),
+  blank:   _amzAdProduct(''), nul: _amzAdProduct(null),
+  other:   _amzAdProduct('Some New Format'),
+}));
+"""
+fd, path = tempfile.mkstemp(suffix='.js')
+os.close(fd)
+io.open(path, 'w', encoding='utf-8').write(PROBE3)
+try:
+    A = json.loads(subprocess.check_output(['node', path], stderr=subprocess.STDOUT).decode().strip().splitlines()[-1])
+finally:
+    os.unlink(path)
+
+eq(A['sp'], 'sponsored_products', 'F2 SP')
+eq(A['sp_lc'], 'sponsored_products', 'F2b lowercase')
+eq(A['sp_pad'], 'sponsored_products', 'F2c padded')
+eq(A['sb'], 'sponsored_brands', 'F2d SB')
+eq(A['sbv'], 'sponsored_brands', 'F2e SBV')
+eq(A['sd'], 'sponsored_display', 'F2f SD')
+eq(A['stv'], 'sponsored_tv', 'F2g STV')
+# /!\ AND THE ABBREVIATIONS DID NOT EAT THE SPELLED-OUT FORMS. An unanchored
+# /sp/ would claim `display` and `sponsored brands` both.
+eq(A['spelled'], 'sponsored_products', 'F3 spelled-out still works')
+eq(A['brands'], 'sponsored_brands', 'F3b brands not claimed by /sp/')
+eq(A['display'], 'sponsored_display', 'F3c display not claimed by /sd/')
+eq(A['blank'], 'sponsored_products', 'F4 blank defaults')
+eq(A['nul'], 'sponsored_products', 'F4b null defaults')
+eq(A['other'], 'some_new_format', 'F5 an unknown format still slugs')
+
 print()
 print('%d passed, %d failed' % (_p, _f))
 sys.exit(1 if _f else 0)
