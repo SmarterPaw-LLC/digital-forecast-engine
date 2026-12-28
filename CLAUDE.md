@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.177** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.178** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,98 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.178 - a parent ASIN can be marked before it is a product
+
+- **Jason, 2026-12-28**, on an ASIN the Sales & Traffic uploader left as
+  `1 ASINs not in catalog (stored unlinked; no auto-create)`: *"i can't figure
+  out what this is. there is no product created, and no amazon listing for
+  this asin. i believe it is a parent ASIN but since the uploader doesn't
+  create it, i can't mark it as so"*
+
+### /!\ HE IS RIGHT ON BOTH HALVES, AND IT IS A CLASS RATHER THAN ONE ASIN
+
+It is a variation-family parent - his own Seller Central card says Parent
+ASIN, Parent SKU and Variations - and the feed agrees three ways: it carries
+its own ASIN in both columns, **six other ASINs name it as their parent**, and
+it has **one session and zero units** in each of the two weeks it appears.
+
+| measured on the feed before anything was built | |
+|---|---|
+| ASINs that parent at least one other | **28** |
+| of those, units ever ordered | **0 on every one** |
+| of those, already flagged | 15 |
+| **of those, with NO product row** | **13** - unmarkable, his among them |
+
+### /!\ AND THE MACHINERY ALREADY EXISTED. ONE JOIN STOOD IN THE WAY
+
+v12.73 shipped `products.is_parent_asin`, `prodIsParent`, the Products page's
+`parent_asin` filter and the Settings list. `parentAsinCandidateSql` **INNER
+JOINED products**, so an ASIN the uploader stored unlinked could never appear
+on the list that marks it. Fifteen parents are already flagged product rows,
+so a product row IS this app's answer for a parent (hard rule #4) - what was
+missing was the control that makes one, exactly where the problem is visible.
+
+      was:  [+ flag][SP-0001  ][B0EXAMPLE1][Some Parent        ] 4 children
+      is:   [+ create][no product row][B0EXAMPLE1][Some Parent ] 6 children
+            [+ flag  ][SP-0001       ][B0EXAMPLE2][Another     ] 4 children
+
+- /!\ **A CANDIDATE WITH NO PRODUCT ROW IS ITS OWN STATE.** It is not
+  *"detected, not flagged"* - there is nothing to flag - and counting it as
+  one is what kept it off the list. The head line says all three.
+- /!\ **AND THE TITLE COMES OFF THE FEED**, which is the only place it exists,
+  **passed to the writer rather than scraped back off the row that rendered
+  it**. Five of the thirteen have no title at all, because Amazon never
+  emitted a self-row for them; those fall back to naming the ASIN.
+- /!\ **NOTHING IS WRITTEN TO THE CATALOG BY THIS RELEASE.** The button is per
+  ASIN and he presses it. An auto-create is precisely what the uploader
+  declines to do, and doing it here would be that decision moved rather than
+  made.
+
+### /!\ THE DETECTOR'S OWN COMMENT PROMISED A RAIL THE SQL NEVER HAD
+
+> *"A product qualifies as a CANDIDATE when its ASIN parents at least one
+> OTHER ASIN and it has never sold a unit - the zero-units half is the safety
+> rail, not decoration"*
+
+There is no units clause in the query. **Measured: it excludes 0 rows today**,
+because every parent in the feed has zero units - and without it a SELLING
+product that happens to parent a variation could be offered for flagging,
+which would hide it from every list, forecast and export. The rail is in the
+SQL now, where the comment has claimed it since v12.73.
+
+### /!\ AND THE ID MINTER WAS A CLOSURE INSIDE saveProduct
+
+`prodNextMasterId` is hoisted, so the create cannot mint a second way (hard
+rule #1). **The three bulk importers are left alone and the comment says
+why**: each walks a batch and needs a RUNNING counter, not one id off the
+catalog as it stands.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **The shipped detector was run against the live feed**: 28 rows, 13 with a
+  null `master_id`, the reported ASIN among them, and `detected, not flagged`
+  at **0** - every candidate that has a product row is already flagged.
+- **Driven in the live page** against a **stubbed** client, so his catalog was
+  never touched: the three row shapes rendering `+ create` / `✓ flagged` /
+  `+ flag`, the head reading `1 flagged · 1 detected, not flagged · 1 with no
+  product row`, and the create inserting `active:false, is_parent_asin:true`
+  **in the first write** at the correctly minted next id.
+- **The guards driven too**: an ASIN that gained a product row since the list
+  was drawn **refused by name** with nothing written (the cache is re-asked at
+  the moment of writing, not trusted), a blank ASIN refused, and the row read
+  back before the save is reported (a 204 is not a save, v12.60).
+- Console clean.
+
+### Still open
+- /!\ **THE TWELVE OTHER UNLINKED PARENTS ARE STILL UNLINKED.** The control is
+  per ASIN and the decision is his; nothing on the Uploads card points at the
+  Settings list yet, so the warning is still where he meets the problem and
+  the control is one page away.
+- /!\ **AND THE UPLOADER STILL COUNTS A PARENT AS "not in catalog".** Once a
+  parent is created the warning stops naming it, so this closes the loop
+  without the uploader learning what a parent is - which is the cheaper fix
+  and not the clearer one.
+- Everything on the v12.177 list.
 ## v12.177 - AMAZON_CA is AMAZON.CA
 
 - **Jason, 2026-12-22**, re-pulling October because I told him its export was
