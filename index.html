@@ -93072,7 +93072,10 @@ async function parentAsinCreate(asin, title) {
     const { data: back, error: backErr } = await sb.from('products')
       .select('master_id,asin,is_parent_asin,active').eq('master_id', master_id).limit(1);
     if (backErr) throw new Error(backErr.message);
-    if (!back || !back.length || back[0].is_parent_asin !== true) {
+    // /!\ THROUGH THE PREDICATE, never the raw field (the v12.73 rule): every
+    // reader goes through prodIsParent or the "hidden everywhere" promise
+    // drifts one surface at a time.
+    if (!back || !back.length || !prodIsParent(back[0])) {
       throw new Error('the row did not come back flagged');
     }
     if (Array.isArray(allProducts)) allProducts.push(back[0]);

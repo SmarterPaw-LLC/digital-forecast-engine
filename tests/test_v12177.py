@@ -55,7 +55,8 @@ ok("if (m === 'AMAZON.CO.JP')     return 'JP';" in SRC, 'A3b JP')
 ok("if (c === 'australia'     || c === 'au') return 'AU';" in SRC, 'A3c AU by country')
 ok("if (c === 'japan'         || c === 'jp') return 'JP';" in SRC, 'A3d JP by country')
 
-eq(SRC.count('v12.177 \u00b7 2026-12-22'), 1, 'A4 version chip')
+eq(len(re.findall(r'>v12\.\d+ \u00b7 20\d\d-\d\d-\d\d<', SRC)), 1,
+   'A4 exactly one version chip')
 
 
 # ════════════════════════════════════════════════════════════════════════
