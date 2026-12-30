@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.178** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.179** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,76 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.179 - the open catalog is closed from the chip that says it is open
+
+- **Jason, 2026-12-30:** *"i cannot dismiss"* -> *"no, i can't dismiss it"* ->
+  *"its not that it won't stay dismissed"* -> **"the only close catalog option
+  is to delete it"**
+
+### /!\ HE IS RIGHT, AND IT IS v12.161's DOING
+
+The saved chip carries four controls - the name, the overwrite, the rename
+and the delete. On the chip that is **already open** the name button calls
+`costingCatLoad` on what is already loaded, which is a no-op. So the only
+control on that chip that made the green go away was **DELETE**.
+
+      was:  [* Feline Good 2027 . 9][overwrite][rename][delete]
+              ^ re-opens what is open. nothing on this chip closes it.
+      is:   [* Feline Good 2027 . 9][overwrite][rename][delete]
+              ^ "Close this catalog. The strip is emptied and the
+                 catalog stays saved."
+
+- /!\ **AND v12.161 TOOK THE WORD `CLOSE` OFF THE PAGE.** That release renamed
+  `Clear` to `New` to answer *"i don't have a way to create a new catalog"*,
+  reasoning in its own entry that his two sentences were *"both one act"*. The
+  **mechanism** is one act. The **intent** is two, and the rename left the page
+  with no word for the second one - which is the word he was looking for then
+  and looked for again now.
+- /!\ **ONE ACT, A SECOND DOOR.** The chip calls `costingCatNew`, the same
+  function the toolbar button calls. That is the control put where the problem
+  is visible, not a second copy of the act (hard rule #1) - the thing v12.159
+  deleted was a second *pathway with its own function*, which this is not.
+- **The other three buttons are untouched**, delete included.
+
+### /!\ AND CLOSING AN EDITED CATALOG ASKED NOTHING
+
+Found while reading the act, not reported. The confirm fired on
+`!_costingCatName`, so a **saved** catalog with products added since skipped
+it entirely and the edits went silently.
+
+| closing | was | is |
+|---|---|---|
+| an unsaved set | asks | asks, unchanged |
+| a saved catalog, unchanged | silent | silent, unchanged |
+| **a saved catalog, edited** | **silent** | **asks, naming it** |
+
+`costingCatDirty` has existed since v12.156 and `costingCatLoad` already asks
+with it one act over. This act did not.
+
+- **And the note says which act happened** - `Closed "X". It is still saved.`
+  where it read `New catalog.` A sentence about starting something new, under
+  a chip somebody clicked to close, describes a different act from the one
+  they did.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **Driven in the live page** through the **shipped** `costingCatSavedRender`
+  and `costingCatNew`: the open chip calling `costingCatNew()` under *"Close
+  this catalog..."* while the other chip still calls `costingCatLoad` under
+  *"Open this catalog..."*; **four buttons on both**, the delete among them.
+- **All four closing paths driven**: a clean saved catalog closing with **no
+  ask** and the strip emptied; an **edited** one asking by name; a **refused**
+  confirm leaving all four products and the name standing; and an unsaved set
+  still asking its own question under the note `New catalog.`
+- Console clean.
+
+### Still open
+- /!\ **I DID NOT REPRODUCE THE CATALOG OPENING BY ITSELF.** Nothing in the
+  read path writes `_costingCatName` - the settings read populates the LIST
+  only, and `costingCatLoad` has exactly one caller, the chip. v12.156's own
+  note says the open set is not remembered across a reload. **He saw what he
+  saw and I could not find the path**; it is not closed.
+- Everything on the v12.178 list.
 ## v12.178 - a parent ASIN can be marked before it is a product
 
 - **Jason, 2026-12-28**, on an ASIN the Sales & Traffic uploader left as
