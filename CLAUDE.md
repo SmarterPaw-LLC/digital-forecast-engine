@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.180** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.181** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,99 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.181 - the Walmart 1P row says how far its data reaches
+
+- **Jason, 2026-12-31**, reading the Sheet pull scope v12.180 shipped an hour
+  earlier: *"this doesn't show data for walmart 1p, right?"*
+
+### /!\ RIGHT, AND IT WAS COUNTED AS CURRENT WHILE SAYING NOTHING
+
+      was:  Walmart 1P        -            -     7d   Walmart
+      is:   Walmart 1P     2026-12-26      -     7d   Walmart
+
+`walmart_sales_weekly` keys on `walmart_calendar_week` - a fiscal week **code**
+(`202647`), not a date - and `uploadPeriodEnd` takes `YYYY-MM-DD`, so it
+returned null and the cell was a dash.
+
+| | |
+|---|---|
+| a null `Data thru` | gives a null age |
+| a null age in `upAttentionVerdict` | returns no verdict |
+| no verdict | the row is **current** |
+
+So the header read **`every Sheet feed current . 7 checked`** over a feed
+nobody had measured. RULES.md #11 from the worst side: a bucket with no
+denominator was being counted as a zero, in the one box whose job is to say
+what the Sheet is missing.
+
+- /!\ **THROUGH `walmartWeekToDate`, WHICH `_dzFmtRange` ALREADY CALLS** one
+  card over - so the rail and the freshness line cannot answer differently
+  about the same week (hard rule #1). It returns the week's **Saturday**,
+  which **is** the period end, so no `weekEndOffset` is applied on top.
+  Driven: `202647` -> **2026-12-26**, the date the Walmart group header has
+  been showing all along.
+- /!\ **AND IT IS SCOPED TO WALMART.** A six-digit string on any other feed
+  is not a fiscal week, and reading one as a date would invent a `Data thru`
+  nobody measured. Driven: `amazon_ad_spend` with `202647` still answers null.
+
+### /!\ AND AN UNMEASURED FEED NO LONGER READS LIKE A CURRENT ONE
+
+The rail, not the one feed. A bare dash in the **Late** column is byte-identical
+to the dash a current feed draws, so the row said nothing twice.
+
+      Chewy vendor catalog   -   not measured   7d   Chewy
+      ^ a feed storing no date this page can read
+
+- **The header counts it apart**: `✓ 1 of 2 Sheet feeds current . 1 not
+  measured`, where it said `every Sheet feed current`. A resting state with
+  nothing unmeasured is unchanged.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **Driven in the live page** through the shipped `uploadDataThru` and
+  `upAttentionVerdict`: `202647` -> `2026-12-26` at `freshDays` **7**, no
+  verdict; `202640` -> **late, 54d**, where it read current before.
+- **The box driven at both ends**: a row reading `not measured` under
+  `✓ 1 of 2 Sheet feeds current . 1 not measured`, and the same box with
+  the unmeasured feed removed back to `✓ every Sheet feed current . 1
+  checked`.
+- **And the Walmart feed he asked about reads `2026-12-26 / - / 7d /
+  Walmart`.** Console clean.
+- `test_v1175` A25 and C18 **inverted, not loosened** - both pinned the dash
+  on the reasoning that a code cannot say when its data stops. A26b is new and
+  pins the Walmart scope. C8 / C10 / C12 bumped **because one more mark
+  moves**, and C9 still requires every one to be a check LOST.
+- /!\ **AND FIVE HARNESS LIFTS WERE OWED** - `test_v1175` slices and RUNS
+  `uploadDataThru`, which now reads `uploadDateField`. The **shipped** readers
+  are lifted, never a stand-in: one returning a date would pass every
+  assertion here while the real one put a dash on his row (RULES.md #24).
+
+### The suite
+`tests/test_v12180.py`, **56 assertions**, owed by yesterday's release and
+written against both. /!\ **B IS THE GUARD WHOSE ABSENCE LET v12.180'S
+DEFECT SIT**: every `SHEET_FEEDS` key must be reachable by a freshness surface
+or be an **explicit, named** exception. `test_v12173` C proved the map matched
+the queries; nothing proved an entry could render a row.
+
+- /!\ **AND IT FOUND TWO MORE ON ITS FIRST RUN.** `chewy_rebates` and
+  `chewy_catalog` are read by the Sheet's Chewy tab and are uploaded from the
+  **Chewy P&L page**, not from Uploads - and `upAttentionFeeds` is scoped to
+  `#data-view-uploads` by design (v10.19). They are exempted **by name with
+  their reason**, and B3b caps the exemptions at three, so a fourth fails the
+  build.
+
+### Still open
+- /!\ **SO `Sheet pull` READS 7 WHERE `SHEET_FEEDS` NAMES 10.**
+  `chewy_rebates` and `chewy_catalog` have no dropzone on the Uploads page and
+  `sales_weekly` shares `sku_economics`' row by design. The scope is honest
+  about what it draws and does not say that three feeds are missing from it.
+- **The two feeds v12.180 recorded as behind are caught up** - Jason re-pulled
+  the Walmart Item x Day report at `Date (Day)` after the app refused a month
+  split, and it runs to **2026-12-29** (29 days, 34 items); `chewy_ad_spend`
+  runs to **2026-12-27**. Every measurable Sheet feed is current as of
+  2026-12-31.
+- Everything on the v12.180 list, less `walmart_sales_weekly` having no
+  `Data thru`, which is closed.
 ## v12.180 - the Feed Status box scopes to the Sheet pull
 
 - **Jason, 2026-12-31**, over the Walmart Ad Center card group and the Feed

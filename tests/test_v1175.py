@@ -149,6 +149,15 @@ CORE = (const_obj("UH_SOURCES") + "\n"
         + fn("uploadGrain") + "\n"
         + fn("uploadWeekEndOffset") + "\n"
         + fn("uploadPeriodEnd") + "\n"
+        # v12.181 - /!\ uploadDataThru NOW READS THE FEED'S OWN DATE
+        # COLUMN and converts a Walmart fiscal week code through the
+        # app's one converter. The SHIPPED readers are lifted, never a
+        # stand-in: a stub returning a date would pass every assertion
+        # here while the real one put a dash on the Walmart row
+        # (RULES.md #24).
+        + fn("uploadDateField") + "\n"
+        + fn("walmartWeekToDate") + "\n"
+        + fn("fmtLocalYMD") + "\n"
         + fn("uploadDataThru") + "\n"
         + fn("uploadFreshDays") + "\n")
 
@@ -191,6 +200,7 @@ const out = {
 
   // NOT dates: a fiscal week code and a bare year
   codeWm:   uploadDataThru('walmart_sales_weekly', '202639'),
+  codeAmz:  uploadDataThru('amazon_ad_spend', '202639'),
   yearDst:  uploadDataThru('digital_sales_tracker', '2026'),
 
   // junk never throws and never invents a date
@@ -256,9 +266,20 @@ eq("A22 a LEAP February ends on the 29th", A["mFeb28"], "2028-02-29")
 eq("A23 December rolls the year, not the month", A["mDec"], "2026-12-31")
 eq("A24 a month grain ignores any day part", A["mFromYmd"], "2026-09-30")
 
-# /!\ The whole reason the uploaded_at fallback survives.
-eq("A25 a fiscal week CODE has no period end", A["codeWm"], None)
+# /!\ v12.181 - INVERTED, NOT LOOSENED. This pinned the defect: Walmart
+#     keys on a fiscal week CODE, uploadPeriodEnd takes dates, so Data thru
+#     was a dash - and a null Data thru gives a null age, which
+#     upAttentionVerdict reads as CURRENT. The one Sheet feed nobody could
+#     measure was counted in "every Sheet feed current".
+#     202639 is the week ENDING Saturday 2026-10-31, which is the same date
+#     _dzFmtRange renders one card over - one converter, one answer.
+eq("A25 /!\\ a fiscal week CODE resolves to its Saturday", A["codeWm"], "2026-10-31")
 eq("A26 a bare YEAR has no period end", A["yearDst"], None)
+# /!\ AND THE CONVERSION IS SCOPED TO WALMART. A six-digit string on any
+#     other feed is not a fiscal week, and reading one as a date would
+#     invent a Data thru nobody measured.
+eq("A26b /!\\ a 6-digit code on a NON-Walmart feed is not hijacked",
+   A["codeAmz"], None)
 ok(A["nullIn"] is None and A["blankIn"] is None and A["junkIn"] is None,
    "A27 null / blank / junk answer null rather than throwing",
    [A["nullIn"], A["blankIn"], A["junkIn"]])
@@ -416,17 +437,22 @@ ok(rows["amazon_sales_traffic/US"]["nu"] is True,
    "C7  Sales & Traffic, uploaded the same day, keeps its check")
 
 # /!\ The claim that matters: nothing CURRENT went orange.
-eq("C8  exactly SEVEN marks change", len(C["flips"]), 7)
+# v12.181 - 8. walmart_sales_weekly now RESOLVES its fiscal week code, so
+# the feed that used to answer from its upload date is measured on its own
+# data and its mark moves with the rest. One more check LOST, never one
+# invented - C9 is what holds that.
+eq("C8  exactly EIGHT marks change", len(C["flips"]), 8)
 ok(all(f.endswith("true->false") for f in C["flips"]),
    "C9  every change is a check LOST, never one invented", C["flips"])
-ok(all(f.split("/")[0] in ("sku_economics_eu", "digital_sales_tracker") for f in C["flips"]),
-   "C10 and only on the two feeds that are actually behind", C["flips"])
+ok(all(f.split("/")[0] in ("sku_economics_eu", "digital_sales_tracker",
+                          "walmart_sales_weekly") for f in C["flips"]),
+   "C10 and only on the three feeds that are actually behind", C["flips"])
 # v12.07 - 21: one source retired out of the fixture above.
 eq("C11 checks before", C["oldChecks"], 21)
 # v12.07 - 14, for the same one retired source. The GUARANTEE this pair
 # protects is unchanged: 21 before, 14 after, and all seven differences are
 # checks LOST on feeds that really are behind.
-eq("C12 checks after", C["newChecks"], 14)
+eq("C12 checks after", C["newChecks"], 13)
 
 # Every mark that did NOT move is pinned, so this is a measurement rather
 # than a count. A monthly feed holding last month stays fresh; one holding
@@ -444,8 +470,14 @@ ok(rows["amazon_ad_spend/US"]["old"] is False and rows["amazon_ad_spend/US"]["nu
    "C16 a daily feed 11 days behind was orange and stays orange")
 ok(rows["shopify_sales_daily/"]["nu"] is True,
    "C17 a daily feed loaded today stays a check")
-ok(rows["walmart_sales_weekly/"]["nu"] is True,
-   "C18 a fiscal-week CODE still answers from its upload date")
+# /!\ v12.181 - INVERTED. It answers from its OWN WEEK now, so a Walmart
+#     feed that has not been loaded in two months reads late instead of
+#     riding on whenever somebody last ran the upload.
+ok(rows["walmart_sales_weekly/"]["nu"] is False,
+   "C18 /!\\ a fiscal-week CODE is measured on its own week")
+ok(rows["walmart_sales_weekly/"]["end"] is not None,
+   "C18b and it has a period end at all",
+   rows["walmart_sales_weekly/"]["end"])
 
 # ---------------------------------------------------------------------------
 print("\nD. the real uploadCoverageHtml")
