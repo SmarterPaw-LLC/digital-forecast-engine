@@ -106,10 +106,18 @@ to the dash a current feed draws, so the row said nothing twice.
   on the reasoning that a code cannot say when its data stops. A26b is new and
   pins the Walmart scope. C8 / C10 / C12 bumped **because one more mark
   moves**, and C9 still requires every one to be a check LOST.
-- /!\ **AND FIVE HARNESS LIFTS WERE OWED** - `test_v1175` slices and RUNS
-  `uploadDataThru`, which now reads `uploadDateField`. The **shipped** readers
-  are lifted, never a stand-in: one returning a date would pass every
-  assertion here while the real one put a dash on his row (RULES.md #24).
+- /!\ **AND TWO HARNESSES THREW `ReferenceError: uploadDateField`** -
+  `test_v1175` and `test_v1147` both slice and RUN `uploadDataThru`, which
+  reads it now. The **shipped** readers are lifted into each, never a
+  stand-in: one returning a date would pass every assertion in those suites
+  while the real one put a dash on his row (RULES.md #24). `test_v1147`
+  **94/0**, `test_v1175` **97/0**, `test_v12180` **56/0**, `test_v12173`
+  **67/0**.
+- **Full sweep: 240 suites, 14 not clean, every one of them pre-existing.**
+  `test_v1086` is green where the v12.178 baseline had it red; `test_v1261`
+  C1/C3 were **measured against `HEAD~1` and against v12.178's own tree** and
+  fail identically on both - 24 upload audit paths against a census that says
+  23, stale before this release and not re-pointed to make a sweep look clean.
 
 ### The suite
 `tests/test_v12180.py`, **56 assertions**, owed by yesterday's release and

@@ -83,7 +83,13 @@ def run_node(path, body):
 DEFS = "\n".join(fn(n) for n in (
     # v11.75 - the freshness path gained four helpers. Sliced, so this
     # suite proves the shipped grain rule rather than a copy of it.
-    "uploadGrain", "uploadWeekEndOffset", "uploadPeriodEnd", "uploadDataThru",
+    "uploadGrain", "uploadWeekEndOffset", "uploadPeriodEnd",
+    # v12.181 - /!\ uploadDataThru NOW READS THE FEED'S OWN DATE COLUMN
+    # and converts a Walmart fiscal week code through the app's one
+    # converter. The SHIPPED readers are lifted, never stand-ins: one
+    # returning a date would pass every assertion in here while the real
+    # one put a dash on the Walmart 1P row (RULES.md #24).
+    "uploadDateField", "walmartWeekToDate", "fmtLocalYMD", "uploadDataThru",
     "uploadCoverageAxes", "uploadSqlIdent", "uploadCoverageSql",
     "uploadFreshDays", "uploadRegionHidden",
     # v11.81 - ageOf was promoted out of uploadCoverageHtml; the renderer
