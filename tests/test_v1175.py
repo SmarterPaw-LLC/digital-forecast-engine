@@ -226,7 +226,11 @@ ok(set(A["grains"].values()) <= {"day", "week", "month", "year"},
 # v12.173 - sales_weekly joined the registry. 12,508 rows written by
 # parseSkuEconomics beside sku_economics, and in NO registry at all, so
 # it had no Upload History row and no coverage rail. 23 -> 24.
-eq("A7  24 sources registered", len(A["grains"]), 24)
+# v12.180 - /!\ walmart_ad_item_daily was the same defect on a feed the
+# break-even SHEET reads: named in SHEET_FEEDS since v12.173 and in no
+# freshness registry, so the row that would have said it was three weeks
+# behind could never render. 24 -> 25.
+eq("A7  25 sources registered", len(A["grains"]), 25)
 eq("A7b /!\\ the campaign x day feed resolves as a DAY, not a period code",
    A["grains"].get("walmart_ad_campaign_daily"), A["grains"].get("shopify_sales_daily"))
 

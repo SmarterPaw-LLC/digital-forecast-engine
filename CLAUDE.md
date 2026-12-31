@@ -8,7 +8,7 @@
 
 ## Project Overview
 Single-file HTML dashboard for SmarterPaw LLC (brands: Meowijuana, Doggijuana, Kitty Ka-Zoom).
-File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.179** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
+File: `index.html` (in this repo; was `SmarterPaw_Forecast_v4.html` in the old loose folder) — current version **v12.180** (v11.36's GA4 schema is RUN and 194,977 rows are loaded - Jason ran it; do not re-ask. v11.87's storage columns are RUN and 2,342 rows are loaded - Jason ran it; do not re-ask)
 
 > **Doc backlog:** v9.37 – v9.51 shipped without entries here (Pricing Scenarios OCR iteration, size-normalized market analysis, saved scenarios, Growth Model trend/DN fixes, SKU migration importer). Commit messages carry the summaries; backfill this file when there's a quiet moment.
 
@@ -44,6 +44,128 @@ Jason: *"why is it not part of your method to make sure you aren't adding confus
 
 **Known remaining divergence, deliberately not converted:** Inventory Planning, Demand Forecast, Chewy Forecasts and Digital Sales use the banded `.scorecards` / `.sc-lbl` strip (edge-to-edge, 1px gaps, 28px values, plus Inventory's v4.188 three-row sizing). That is a different layout rather than a drifted copy, and Jason named the P&L. **Converting it is his call, not a silent cleanup.**
 
+## v12.180 - the Feed Status box scopes to the Sheet pull
+
+- **Jason, 2026-12-31**, over the Walmart Ad Center card group and the Feed
+  Status table beside it: *"which of these is for the walmart? i've asked
+  before for a central window where i can see all reports that feed the
+  spreadsheet - this big list is for everything. i need a chip or something
+  that indicates what is needed for the spreadsheet pull"*
+
+### /!\ THE BOX WAS TELLING HIM THE OPPOSITE OF THE TRUTH
+
+It read **`2 feeds need feeding . none of them feed the Sheet`** while the
+one Walmart ad feed the Sheet reads was three weeks behind.
+
+| measured before anything was built | |
+|---|---|
+| `walmart_ad_item_daily` in `SHEET_FEEDS` since v12.173 | **yes** - `Walmart`, `Ads Daily` |
+| in `DZ_RECENT_SOURCES` / `UH_SOURCES` | **neither** |
+| so: Feed Status rows, Upload History rows, coverage rails | **none** |
+| its newest day | **2026-12-10**, 21 days back, late after 10 |
+
+**Every freshness surface skips a table that is not in those registries**, so
+a `SHEET_FEEDS` entry pointing at it could never render. That is the v12.173
+`sales_weekly` defect one feed on, and this time the invisible feed was one
+the Sheet reads. It is registered now - card rail, Upload History and all.
+
+### /!\ AND THE ROW THAT *WAS* DRAWN NAMED THE WRONG REPORT
+
+The Walmart Ad Center group holds **three** different exports. The table
+collapsed a group to one row, worst feed wins - and rendered that feed's
+lateness, its freshness rule **and its Sheet tabs** under the group's name.
+
+      was:  Walmart Ads - Ad Center exports   2026-10-31   61d   31d   -
+              ^ the MONTHLY Keywords export, which no Sheet tab reads
+      is:   Walmart Ads - Keywords            2026-10-31   61d   31d   -
+            Walmart Ads - Item × Day          2026-12-10   21d   10d   Walmart, Ads Daily
+            Walmart Ads - Campaign × Day      2026-12-10   21d   10d   -
+
+**Re-pulling what that row named would not have moved the Sheet by a day.**
+
+- /!\ **THE COLLAPSE EXISTED BECAUSE THE LABELS COLLIDED** - v11.81's own
+  comment says a per-table list draws two rows both reading *"Walmart Ads"*
+  (rule 3a). `upAttentionFeeds` names a row for its **feed** now, falling
+  back to the group, so they do not. `grpId` is untouched: the group is what
+  the row **opens**, and it was never what the row should have been called.
+- /!\ **AND `upAttentionWorstPerRow` LEFT WITH ITS LAST READER**, along with
+  `upAttentionRank` - there is no second answer to what a row is for a caller
+  to reach for (the v12.168 rule). `test_v12173` D is **inverted**, not
+  loosened: it pinned the collapse and now pins that nothing declares or
+  calls it, and that the renderer did not spell it again inline.
+- **SKU Economics splits the same way** - US/CA and EU/UK were one row and
+  are two, at their own dates.
+
+### The chip
+
+      ⚠ 1 of 11 Sheet feeds needs feeding   [All feeds 19][Sheet pull 11][Re-check][CSV]
+
+- /!\ **THE SCOPE FILTERS ROWS THAT ARE ALREADY READ.** Flipping it must not
+  re-query Supabase, so the READ is `renderUploadAttention`'s job and the
+  PAINT is `feedStatusPaint`'s. The chip is instant and **Re-check still
+  means re-read**.
+- /!\ **AND THE HEADER COUNTS INSIDE THE SCOPE.** A count taken over every
+  feed, printed above a table showing eleven of them, is a figure nobody can
+  reconcile against the rows below it (RULES.md #15).
+- /!\ **THE LIT CHIP IS NEUTRAL, NOT ORANGE AND NOT GREEN.** In this box
+  orange means LATE and green means CURRENT, so either hue on a **scope**
+  chip would claim something about the feeds rather than about which set is
+  on screen (rule #7). It takes the emphasis `.subtab.on` uses one strip over.
+- **The CSV follows the scope**, filename and context line included, so the
+  file is what was on screen rather than the other list (RULES.md #12).
+
+### /!\ AND THE FIFTH QUERY HAD NEVER REACHED `SHEET_FEEDS`
+
+`sheets-feed/Code.gs` has fetched **`query_amazon_weekly.sql`** since
+`c01eb8e`; the map was written against four. So no row has ever said a feed
+reaches the **Amazon Weekly** tab - which is the TACOS tab, ad spend beside
+total sales at one grain. `amazon_ad_spend` and `sku_economics` name it now,
+and `test_v12173` C re-derives the map from **five** files.
+
+### Verification
+- `node --check` clean, `grep -ac '\U000' index.html` **0**.
+- **The five queries were driven through `exec_sql` exactly as `Code.gs`
+  runs them** - same header strip, same published bytes: all five return
+  rows, in **2.5s total** against Apps Script's 360s ceiling.
+- **Driven in the live page** on a synthetic set, nothing signed in: the
+  three Walmart reports as **three rows** with their own dates, their own
+  `late after` and their own Sheet cells; `All feeds 5` / `Sheet pull 3`
+  with the lit one marked; the scope flip narrowing to the Sheet rows and
+  back; and the CSV coming back as `feed_status_sheet_...` under *"the feeds
+  the break-even Sheet reads"*.
+- **Every header state driven**: one Sheet feed behind (**`feeds`**, not
+  `feed`), two behind, none behind, every feed current, and every **Sheet**
+  feed current - the singular agreement was wrong in the shipped v12.173
+  string and is fixed.
+- **And `upAttentionFeeds` was driven against the real page**: **19** feeds
+  where the table drew 16 rows, the three Walmart exports carrying their own
+  names and their own tolerances (31d / 10d / 10d).
+- **It was looked at.** Console clean.
+
+### Still open
+- /!\ **THE APPS SCRIPT EDITOR'S COPY OF `Code.gs` IS NOT CHECKED BY
+  ANYTHING.** The SQL is fetched from the published repo at run time, so a
+  query change reaches the Sheet on its own - the **script** does not.
+  `c01eb8e` added the Amazon Weekly tab and reshaped Ads Daily on 2026-12-19;
+  if that paste never happened the Sheet has neither, and nothing in here
+  can tell.
+- /!\ **AND `DAILY_LEAD` IN `Code.gs` NAMES THREE COLUMNS `c01eb8e`
+  REMOVED** - `Total Sales (Amazon week)`, `Sales Week Start`,
+  `Sales Week End`. `orderedKeys_` filters a lead name that is not in the
+  result, so it is harmless at run time and reads as if the daily tab still
+  carried total sales.
+- /!\ **TWO SHEET FEEDS ARE BEHIND**: `chewy_ad_spend` to 2026-12-13 and
+  `walmart_ad_item_daily` to 2026-12-10, while `amazon_ad_spend` runs to
+  2026-12-28. A last-7-day filter on the **Ads Daily** tab returns Amazon
+  only, and nothing on that tab says why.
+- /!\ **`sales_weekly` IS IN `SHEET_FEEDS` AND STILL DRAWS NO ROW.** It is
+  not in `DZ_RECENT_SOURCES` by design (v12.173 E5) - its uploader writes it
+  beside `sku_economics`, whose row carries the same dates - so the entry is
+  correct and unreachable at once.
+- /!\ **AND `Expected Future FBA Fee` IS NULL ON EVERY ROW OF
+  `fba_fee_preview`**, in all three regions, so the Amazon tab's column is
+  blank on every row. Amazon emits it only inside a fee-change window.
+- Everything on the v12.179 list.
 ## v12.179 - the open catalog is closed from the chip that says it is open
 
 - **Jason, 2026-12-30:** *"i cannot dismiss"* -> *"no, i can't dismiss it"* ->

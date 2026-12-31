@@ -16,8 +16,13 @@ Jason, 2026-12-19:
   * C  /!\ SHEET_FEEDS IS RE-DERIVED FROM THE FOUR .sql FILES, not trusted.
        A stale entry here is a stale COLUMN in a Sheet somebody outside the
        company reads.
-  * D  /!\ upAttentionWorstPerRow HAS A CALLER AGAIN, and its late-vs-current
-       defect is fixed. Driven, not read.
+  * D  /!\ v12.180 INVERTED THIS. The one-row-per-GROUP collapse is GONE:
+       it rendered the worst feed's lateness AND Sheet tabs under the
+       group's name, so the Walmart row read 61d off the monthly Keywords
+       export while the Item x Day feed beside it - three weeks behind and
+       feeding two Sheet tabs - was never named. D now pins that the
+       machinery left with its last reader. tests/test_v12180.py drives
+       what replaced it.
   * E  sales_weekly is in UH_SOURCES, at the offset Amazon's weeks need.
   * F  the CSV goes through the one writer, and data/uploads is no longer a
        gap in the export registry.
@@ -74,7 +79,11 @@ def fn(name, src=js):
 
 REN = fn('renderUploadAttention')
 CSV = fn('downloadFeedStatusCSV')
-WORST = fn('upAttentionWorstPerRow')
+PAINT = fn('feedStatusPaint')   # v12.180 - the renderer reads, this paints
+# /!\ THE BOX IS BOTH HALVES NOW. v12.180 split the read from the paint, so
+#     an assertion about what is ON SCREEN has to look at the pair - reading
+#     only the renderer would pass on a paint that stopped drawing.
+BOX = REN + '\n' + PAINT
 
 # ══════════════════════════════════════════════════════════════════════════
 print('== A. /!\\ UPGRADED IN PLACE. ONE HOST, ONE RENDERER. ==')
@@ -100,7 +109,7 @@ ok('freshDays' in REN and 'uploadFreshDays' not in CSV,
 # ══════════════════════════════════════════════════════════════════════════
 print('\n== B. /!\\ A CURRENT FEED IS DRAWN, AND THE BOX DOES NOT HIDE ==')
 # ══════════════════════════════════════════════════════════════════════════
-ok('up-attn-ok' in REN, 'B1  there is a resting state class')
+ok('up-attn-ok' in BOX, 'B1  there is a resting state class')
 ok('.up-attn-ok' in s, 'B1b and CSS behind it')
 # /!\ ORANGE STAYS THE LATE COLOUR (rule #2). The resting look is green; a
 #     green "late" or an orange "current" would be one glyph, two concepts.
@@ -113,15 +122,15 @@ ok(m is not None and ('58,125,44' in m.group(1).replace(' ', '')
    None if m is None else m.group(1).strip()[:70])
 ok(m is not None and '214,63,42' not in m.group(1).replace(' ', ''),
    'B2b and never the loss red either')
-ok('every feed current' in REN,
+ok('every feed current' in BOX,
    'B3  and it can say nothing needs updating')
-ok('checked' in REN, 'B3b naming how many it checked, so an empty check and a '
+ok('checked' in BOX, 'B3b naming how many it checked, so an empty check and a '
                      'clean check are not one picture')
 # /!\ A BOX THAT HIDES ITSELF CANNOT HOST THE RE-CHECK BUTTON HE ASKED FOR.
-ok(re.search(r"display\s*=\s*'none'", REN) is None
-   or 'unread' in REN,
+ok(re.search(r"display\s*=\s*'none'", BOX) is None
+   or 'unread' in BOX or '!all.length' in BOX,
    'B4  /!\\ the box is not hidden on the all-current path')
-ok("renderUploadAttention()" in REN,
+ok('onclick="renderUploadAttention()"' in BOX,
    'B5  /!\\ Re-check calls the renderer itself - one re-read, not a second')
 ok('_feedStatusBusy' in REN,
    'B5b and it is re-entrancy guarded, so a double click is one read')
@@ -129,6 +138,9 @@ ok('_feedStatusBusy' in REN,
 # ══════════════════════════════════════════════════════════════════════════
 print('\n== C. /!\\ SHEET_FEEDS RE-DERIVED FROM THE FOUR QUERIES ==')
 # ══════════════════════════════════════════════════════════════════════════
+# /!\ READ OFF THE .sql FILES Code.gs ACTUALLY FETCHES. CHANNELS + DAILY +
+#     WEEKLY in sheets-feed/Code.gs is the list; a query added there and not
+#     here would re-derive a map that is short by one tab.
 # /!\ THIS IS THE ASSERTION THE CODE COMMENT PROMISES. A feed named here that
 #     no query reads is a column nobody outside the company can see go stale;
 #     a feed a query reads that is NOT named here goes stale silently.
@@ -144,6 +156,9 @@ QUERIES = {
     'query_chewy_breakeven_acos.sql': 'Chewy',
     'query_walmart_breakeven_acos.sql': 'Walmart',
     'query_ads_daily.sql': 'Ads Daily',
+    # v12.180 - /!\ THE FIFTH WAS WRITTEN AFTER SHEET_FEEDS AND NEVER
+    #     REACHED IT. sheets-feed/Code.gs has fetched it since c01eb8e.
+    'query_amazon_weekly.sql': 'Amazon Weekly',
 }
 # /!\ A TABLE WITH NO uploaded_at CAN NEVER BE BEHIND, so naming it would put
 #     a permanent dash on the list. products / product_cogs / app_settings are
@@ -176,7 +191,7 @@ for f, tab in QUERIES.items():
             continue
         derived.setdefault(t, set()).add(tab)
 
-ok(not missing_files, 'C2  all four queries are on disk', missing_files or None)
+ok(not missing_files, 'C2  all five queries are on disk', missing_files or None)
 if not missing_files:
     # Every feed a query reads is named, with the right tabs.
     for tbl, tabs in sorted(derived.items()):
@@ -191,59 +206,39 @@ ok('sheetFeedTabs' in REN,
    'C5  the row reads the tabs through the one resolver')
 # /!\ "feeds the Sheet" and "feeds the Amazon tab and Ads Daily" are different
 #     facts, and the second is the one that says what goes stale.
-ok(re.search(r"join\('[^']*'\)|\.join\(", fn('sheetFeedTabs') + REN) is not None,
+ok(re.search(r"join\('[^']*'\)|\.join\(", fn('sheetFeedTabs') + BOX) is not None,
    'C6  and the cell NAMES the tabs rather than ticking a box')
 
 # ══════════════════════════════════════════════════════════════════════════
-print('\n== D. /!\\ ONE WORST PER ROW, WITH A CALLER, DRIVEN ==')
+print('\n== D. /!\\ v12.180 - THE PER-GROUP COLLAPSE LEFT WITH ITS READER ==')
 # ══════════════════════════════════════════════════════════════════════════
-eq('D1  /!\\ upAttentionWorstPerRow has exactly one declaration',
-   len(re.findall(r'\nfunction upAttentionWorstPerRow\s*\(', js)), 1)
-# /!\ THE FIRST CUT INLINED THE DEDUPE AND LEFT THIS WITH NO CALLER - a second
-#     copy of a decision that already had a function (the v12.161 rule).
-eq('D1b and at least one caller',
-   len(re.findall(r'upAttentionWorstPerRow\(', js)) - 1 >= 1, True)
-ok('upAttentionWorstPerRow(' in REN,
-   'D1c and the renderer is one of them')
-
-# /!\ THE SHIPPED ONE HAD A REAL DEFECT: its test was
-#     `cur.state === it.state && age >` plus a never-beats-all clause, so
-#     'late' against 'current' matched NEITHER branch and arrival order
-#     decided. Driven here rather than read.
-drive = os.path.join(HERE, '_v12173_worst.js')
-io.open(drive, 'w', encoding='utf-8', newline='\n').write(
-    fn('upAttentionRank') + '\n' + WORST + '\n' + r"""
-const out = [];
-// late must beat current WHICHEVER ORDER THEY ARRIVE IN - this is the defect.
-out.push(upAttentionWorstPerRow([
-  {grpId:'g', state:'current', age:0}, {grpId:'g', state:'late', age:9}])[0].state);
-out.push(upAttentionWorstPerRow([
-  {grpId:'g', state:'late', age:9}, {grpId:'g', state:'current', age:0}])[0].state);
-// never beats late, both ways
-out.push(upAttentionWorstPerRow([
-  {grpId:'g', state:'late', age:99}, {grpId:'g', state:'never', age:0}])[0].state);
-out.push(upAttentionWorstPerRow([
-  {grpId:'g', state:'never', age:0}, {grpId:'g', state:'late', age:99}])[0].state);
-// same state -> the older one wins
-out.push(upAttentionWorstPerRow([
-  {grpId:'g', state:'late', age:3}, {grpId:'g', state:'late', age:40}])[0].age);
-// and two groups stay two rows
-out.push(upAttentionWorstPerRow([
-  {grpId:'a', state:'late', age:1}, {grpId:'b', state:'late', age:2}]).length);
-console.log(JSON.stringify(out));
-""")
-try:
-    r = subprocess.run(['node', drive], capture_output=True, text=True, timeout=60)
-    got = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else r.stderr[:200]
-except Exception as e:                                    # pragma: no cover
-    got = 'node failed: %s' % e
-eq('D2  /!\\ late beats current in BOTH arrival orders, never beats late '
-   'both ways, the older of two late wins, and two groups stay two rows',
-   got, ['late', 'late', 'never', 'never', 40, 2])
-try:
-    os.remove(drive)
-except OSError:
-    pass
+# /!\ IT TOOK THE WORST FEED IN A GROUP AND RENDERED THAT FEED'S LATENESS,
+#     ITS FRESHNESS RULE AND ITS SHEET TABS UNDER THE GROUP'S NAME. The
+#     Walmart Ad Center group holds three different reports; the monthly
+#     Keywords export won the contest at 61d and carries no Sheet tab, so
+#     the row read '-' in the Sheet column while the Item x Day feed under
+#     the same title was 21 days behind and feeds TWO tabs of the Sheet.
+#     Re-pulling what that row named would not have moved the Sheet a day.
+# A name left in a tombstone COMMENT is the record of what went; a
+# declaration or a CALL is the defect. Both are counted at zero.
+eq('D1  /!\\ neither helper is declared any more',
+   len(re.findall(r'function upAttention(?:WorstPerRow|Rank)\s*\(', js)), 0)
+eq('D1b and nothing calls either one',
+   len(re.findall(r'upAttention(?:WorstPerRow|Rank)\s*\(', js)), 0)
+# /!\ AND NOTHING SPELLED THE COLLAPSE AGAIN INLINE. A dedupe by grpId in
+#     the renderer would be the deleted decision copied back in, which is
+#     the v12.161 defect from the other side.
+ok(not re.search(r'by\.set\(\s*it\.grpId|new Map\(\)[^;]*grpId', REN),
+   'D2  /!\\ and the renderer did not inline it')
+ok('_feedStatusAll = items' in REN,
+   'D3  the renderer hands the WHOLE list to the paint')
+# The label is what made the collapse necessary: a per-table list drew two
+# rows both reading 'Walmart Ads'. A row is named for its FEED now.
+FEEDS = fn('upAttentionFeeds')
+ok('UH_SOURCES[table]' in FEEDS and 'label' in FEEDS,
+   'D4  /!\\ a row is named by its FEED, falling back to the group')
+ok('grpId' in FEEDS,
+   'D5  and the group is still what the row OPENS')
 
 # ══════════════════════════════════════════════════════════════════════════
 print('\n== E. sales_weekly is registered, at the offset Amazon needs ==')
